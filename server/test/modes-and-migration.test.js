@@ -1,0 +1,466 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, it } from "node:test";
+import WebSocket from "ws";
+import { buildApp } from "../src/app.js";
+import { migrateStoreData } from "../src/migrate.js";
+import { CouchDbStore } from "../src/store/couchdb-store.js";
+import { SqliteStore } from "../src/store/sqlite-store.js";
+
+const TEST_API_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+/**
+ * Minimal in-memory CouchDB REST test double supporting DB creation,
+ * document GET/PUT with _rev conflict checking, and _all_docs range queries.
+ */
+async function startMockCouchDb() {
+  /** @type {Map<string, Map<string, any>>} */
+  const dbs = new Map();
+
+  const readJsonBody = (req) =>
+    new Promise((resolve, reject) => {
+      const chunks = [];
+      req.on("data", (chunk) => chunks.push(chunk));
+      req.on("end", () => {
+        if (chunks.length === 0) return resolve(null);
+        try {
+          resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        } catch (error) {
+          reject(error);
+        }
+      });
+      req.on("error", reject);
+    });
+
+  const readBinaryBody = (req) =>
+    new Promise((resolve, reject) => {
+      const chunks = [];
+      req.on("data", (chunk) => chunks.push(chunk));
+      req.on("end", () => resolve(Buffer.concat(chunks)));
+      req.on("error", reject);
+    });
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url || "/", "http://127.0.0.1");
+    const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+
+    const send = (status, payload) => {
+      res.writeHead(status, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(payload));
+    };
+
+    if (url.pathname === "/_up") {
+      return send(200, { status: "ok" });
+    }
+
+    if (parts.length === 1) {
+      const dbName = parts[0];
+      if (req.method === "PUT") {
+        if (dbs.has(dbName)) {
+          return send(412, { error: "file_exists" });
+        }
+        dbs.set(dbName, new Map());
+        return send(201, { ok: true });
+      }
+      if (req.method === "GET") {
+        if (!dbs.has(dbName)) return send(404, { error: "not_found" });
+        return send(200, { db_name: dbName, doc_count: dbs.get(dbName).size });
+      }
+    }
+
+    if (parts.length === 2) {
+      const [dbName, docId] = parts;
+      const db = dbs.get(dbName);
+      if (!db) return send(404, { error: "not_found" });
+
+      if (docId === "_all_docs" && req.method === "GET") {
+        const startRaw = url.searchParams.get("startkey");
+        const endRaw = url.searchParams.get("endkey");
+        const startKey = startRaw ? JSON.parse(startRaw) : "";
+        const endKey = endRaw ? JSON.parse(endRaw) : "\ufff0";
+
+        const rows = Array.from(db.entries())
+          .filter(([id]) => id >= startKey && id <= endKey)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([id, doc]) => ({ id, key: id, value: { rev: doc._rev }, doc: { ...doc } }));
+
+        return send(200, { total_rows: rows.length, rows });
+      }
+
+      if (req.method === "GET") {
+        const doc = db.get(docId);
+        if (!doc) return send(404, { error: "not_found" });
+        return send(200, { ...doc });
+      }
+
+      if (req.method === "PUT") {
+        const body = await readJsonBody(req);
+        const existing = db.get(docId);
+        if (existing && body._rev !== existing._rev) {
+          return send(409, { error: "conflict" });
+        }
+        const revNum = existing ? Number(existing._rev.split("-")[0]) + 1 : 1;
+        const nextDoc = { ...body, _id: docId, _rev: `${revNum}-mock` };
+        db.set(docId, nextDoc);
+        return send(201, { ok: true, id: docId, rev: nextDoc._rev });
+      }
+
+      if (req.method === "DELETE") {
+        const existing = db.get(docId);
+        if (!existing) return send(404, { error: "not_found" });
+        db.delete(docId);
+        return send(200, { ok: true });
+      }
+    }
+
+    if (parts.length === 3) {
+      const [dbName, docId, attName] = parts;
+      const db = dbs.get(dbName);
+      if (!db) return send(404, { error: "not_found" });
+      const doc = db.get(docId);
+
+      if (req.method === "PUT") {
+        const bytes = await readBinaryBody(req);
+        if (!doc) return send(404, { error: "not_found" });
+        const revParam = url.searchParams.get("rev");
+        if (revParam !== doc._rev) return send(409, { error: "conflict" });
+        const revNum = Number(doc._rev.split("-")[0]) + 1;
+        const attachments = { ...(doc._attachments ?? {}), [attName]: { data: bytes } };
+        const nextDoc = { ...doc, _rev: `${revNum}-mock`, _attachments: attachments };
+        db.set(docId, nextDoc);
+        return send(201, { ok: true, id: docId, rev: nextDoc._rev });
+      }
+
+      if (req.method === "GET") {
+        const att = doc?._attachments?.[attName];
+        if (!att) return send(404, { error: "not_found" });
+        res.writeHead(200, { "Content-Type": "application/octet-stream" });
+        res.end(att.data);
+        return;
+      }
+    }
+
+    return send(404, { error: "not_found" });
+  });
+
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = /** @type {import("node:net").AddressInfo} */ (server.address());
+  return {
+    url: `http://127.0.0.1:${address.port}`,
+    close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+describe("Synora deployment modes, WebSocket, and Lite -> Standard migration", () => {
+  const cleanups = [];
+
+  afterEach(async () => {
+    while (cleanups.length > 0) {
+      await cleanups.pop()();
+    }
+  });
+
+  it("supports Standard Mode (CouchDB) with identical plugin-facing API responses", async () => {
+    const couch = await startMockCouchDb();
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-std-"));
+    const app = await buildApp({
+      apiKey: TEST_API_KEY,
+      dataDir,
+      dbDriver: "couchdb",
+      couchdbUrl: couch.url,
+      couchdbUser: "synora",
+      couchdbPassword: "secret",
+      logger: false,
+    });
+    cleanups.push(async () => {
+      await app.close();
+      await couch.close();
+      await fs.rm(dataDir, { recursive: true, force: true });
+    });
+
+    const health = await app.inject({ method: "GET", url: "/health" });
+    assert.equal(health.statusCode, 200);
+    assert.deepEqual(health.json(), { ok: true, service: "Synora" });
+
+    const vaultRes = await app.inject({
+      method: "POST",
+      url: "/api/vaults",
+      headers: { authorization: `Bearer ${TEST_API_KEY}` },
+      payload: { vaultName: "Standard Vault", deviceName: "Workstation", platform: "desktop" },
+    });
+    assert.equal(vaultRes.statusCode, 201);
+    const created = vaultRes.json();
+
+    const pairStart = await app.inject({
+      method: "POST",
+      url: "/api/pair/start",
+      headers: { authorization: `Bearer ${created.deviceToken}` },
+    });
+    assert.equal(pairStart.statusCode, 201);
+
+    const pairDone = await app.inject({
+      method: "POST",
+      url: "/api/pair/complete",
+      payload: { pairingCode: pairStart.json().pairingCode, deviceName: "Phone", platform: "ios" },
+    });
+    assert.equal(pairDone.statusCode, 201);
+
+    const status = await app.inject({
+      method: "GET",
+      url: "/api/status",
+      headers: { authorization: `Bearer ${pairDone.json().deviceToken}` },
+    });
+    assert.equal(status.statusCode, 200);
+    assert.equal(status.json().vault.name, "Standard Vault");
+    assert.equal(status.json().syncEnabled, true);
+  });
+
+  it("authenticates WebSocket connections and disconnects revoked devices", async () => {
+    const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-ws-"));
+    const app = await buildApp({
+      apiKey: TEST_API_KEY,
+      dataDir,
+      dbDriver: "sqlite",
+      logger: false,
+    });
+    const address = await app.listen({ host: "127.0.0.1", port: 0 });
+    cleanups.push(async () => {
+      await app.close();
+      await fs.rm(dataDir, { recursive: true, force: true });
+    });
+
+    const created = (
+      await app.inject({
+        method: "POST",
+        url: "/api/vaults",
+        headers: { authorization: `Bearer ${TEST_API_KEY}` },
+        payload: { vaultName: "WS Vault", deviceName: "Laptop", platform: "desktop" },
+      })
+    ).json();
+
+    const start = (
+      await app.inject({
+        method: "POST",
+        url: "/api/pair/start",
+        headers: { authorization: `Bearer ${created.deviceToken}` },
+      })
+    ).json();
+
+    const phone = (
+      await app.inject({
+        method: "POST",
+        url: "/api/pair/complete",
+        payload: { pairingCode: start.pairingCode, deviceName: "Phone", platform: "android" },
+      })
+    ).json();
+
+    const wsUrl = address.replace("http://", "ws://") + "/ws";
+    const ws = new WebSocket(wsUrl);
+
+    const messages = [];
+    await new Promise((resolve, reject) => {
+      ws.on("open", () => {
+        ws.send(JSON.stringify({ type: "auth", token: phone.deviceToken }));
+      });
+      ws.on("message", (buf) => {
+        const msg = JSON.parse(buf.toString("utf8"));
+        messages.push(msg);
+        if (msg.type === "welcome") {
+          ws.send(JSON.stringify({ type: "ping" }));
+        } else if (msg.type === "pong") {
+          resolve();
+        }
+      });
+      ws.on("error", reject);
+    });
+
+    assert.equal(messages[0].type, "welcome");
+    assert.equal(messages[0].vaultId, created.vault.id);
+    assert.equal(messages[1].type, "pong");
+
+    const closeCodePromise = new Promise((resolve) => {
+      ws.on("close", (code) => resolve(code));
+    });
+
+    const revokeRes = await app.inject({
+      method: "POST",
+      url: `/api/devices/${phone.device.id}/revoke`,
+      headers: { authorization: `Bearer ${created.deviceToken}` },
+    });
+    assert.equal(revokeRes.statusCode, 200);
+    assert.equal(await closeCodePromise, 4001);
+  });
+
+  it("migrates Lite SQLite data to Standard CouchDB while preserving tokens, revocations, and pairing state", async () => {
+    const liteDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-mig-lite-"));
+    const couch = await startMockCouchDb();
+    let liteApp = await buildApp({
+      apiKey: TEST_API_KEY,
+      dataDir: liteDir,
+      dbDriver: "sqlite",
+      logger: false,
+    });
+
+    let stdApp = null;
+    cleanups.push(async () => {
+      if (stdApp) await stdApp.close();
+      await couch.close();
+      await fs.rm(liteDir, { recursive: true, force: true });
+    });
+
+    // Populate Lite Mode with vault, 2 devices (1 revoked), 1 used code, 1 active unused code.
+    const laptop = (
+      await liteApp.inject({
+        method: "POST",
+        url: "/api/vaults",
+        headers: { authorization: `Bearer ${TEST_API_KEY}` },
+        payload: { vaultName: "Migrated Vault", deviceName: "Laptop", platform: "desktop" },
+      })
+    ).json();
+
+    const usedStart = (
+      await liteApp.inject({
+        method: "POST",
+        url: "/api/pair/start",
+        headers: { authorization: `Bearer ${laptop.deviceToken}` },
+      })
+    ).json();
+
+    const tablet = (
+      await liteApp.inject({
+        method: "POST",
+        url: "/api/pair/complete",
+        payload: { pairingCode: usedStart.pairingCode, deviceName: "Tablet", platform: "ios" },
+      })
+    ).json();
+
+    await liteApp.inject({
+      method: "POST",
+      url: `/api/devices/${tablet.device.id}/revoke`,
+      headers: { authorization: `Bearer ${laptop.deviceToken}` },
+    });
+
+    const activeStart = (
+      await liteApp.inject({
+        method: "POST",
+        url: "/api/pair/start",
+        headers: { authorization: `Bearer ${laptop.deviceToken}` },
+      })
+    ).json();
+
+    // Also add a synced note in Lite Mode before upgrading.
+    const noteBytes = Buffer.from("# Migrated Note\nPreserved across mode switch.\n", "utf8");
+    const { sha256Hex } = await import("../src/crypto.js");
+    const noteHash = sha256Hex(noteBytes);
+    await liteApp.inject({
+      method: "PUT",
+      url: `/api/sync/blobs/${noteHash}`,
+      headers: {
+        authorization: `Bearer ${laptop.deviceToken}`,
+        "content-type": "application/octet-stream",
+      },
+      payload: noteBytes,
+    });
+    await liteApp.inject({
+      method: "POST",
+      url: "/api/sync/commit",
+      headers: { authorization: `Bearer ${laptop.deviceToken}` },
+      payload: {
+        op: "upsert",
+        path: "Migrated.md",
+        expectedRevision: 0,
+        contentHash: noteHash,
+        size: noteBytes.byteLength,
+        mtimeMs: 1733330000000,
+      },
+    });
+
+    await liteApp.close();
+
+    // Migrate SQLite -> CouchDB and verify integrity.
+    const sourceStore = new SqliteStore({ dataDir: liteDir });
+    const targetStore = new CouchDbStore({
+      url: couch.url,
+      user: "synora",
+      password: "secret",
+    });
+
+    const summary = await migrateStoreData(sourceStore, targetStore);
+    await sourceStore.close();
+    await targetStore.close();
+
+    assert.equal(summary.vaults, 1);
+    assert.equal(summary.devices, 2);
+    assert.equal(summary.pairings, 2);
+    assert.equal(summary.files, 1);
+    assert.equal(summary.blobs, 1);
+    assert.ok(summary.auditEvents >= 4);
+
+    // Start Standard Mode against the migrated CouchDB.
+    stdApp = await buildApp({
+      apiKey: TEST_API_KEY,
+      dataDir: liteDir,
+      dbDriver: "couchdb",
+      couchdbUrl: couch.url,
+      couchdbUser: "synora",
+      couchdbPassword: "secret",
+      logger: false,
+    });
+
+    // Verify synced file and blob survived Lite -> Standard migration.
+    const changesRes = await stdApp.inject({
+      method: "GET",
+      url: "/api/sync/changes?since=0",
+      headers: { authorization: `Bearer ${laptop.deviceToken}` },
+    });
+    assert.equal(changesRes.statusCode, 200);
+    assert.equal(changesRes.json().changes.length, 1);
+    assert.equal(changesRes.json().changes[0].path, "Migrated.md");
+
+    const blobRes = await stdApp.inject({
+      method: "GET",
+      url: `/api/sync/blobs/${noteHash}`,
+      headers: { authorization: `Bearer ${laptop.deviceToken}` },
+    });
+    assert.equal(blobRes.statusCode, 200);
+    assert.equal(blobRes.rawPayload.toString("utf8"), noteBytes.toString("utf8"));
+
+    // Laptop's existing deviceToken continues working seamlessly without re-pairing.
+    const laptopStatus = await stdApp.inject({
+      method: "GET",
+      url: "/api/status",
+      headers: { authorization: `Bearer ${laptop.deviceToken}` },
+    });
+    assert.equal(laptopStatus.statusCode, 200);
+    assert.equal(laptopStatus.json().vault.name, "Migrated Vault");
+
+    // Revoked tablet stays revoked.
+    const tabletStatus = await stdApp.inject({
+      method: "GET",
+      url: "/api/status",
+      headers: { authorization: `Bearer ${tablet.deviceToken}` },
+    });
+    assert.equal(tabletStatus.statusCode, 401);
+    assert.equal(tabletStatus.json().error, "device_revoked");
+
+    // Previously used pairing code cannot be replayed after migration.
+    const replayAttempt = await stdApp.inject({
+      method: "POST",
+      url: "/api/pair/complete",
+      payload: { pairingCode: usedStart.pairingCode, deviceName: "Replay", platform: "android" },
+    });
+    assert.equal(replayAttempt.statusCode, 409);
+
+    // Unused pairing code created before upgrade still works once on Standard Mode.
+    const freshPair = await stdApp.inject({
+      method: "POST",
+      url: "/api/pair/complete",
+      payload: { pairingCode: activeStart.pairingCode, deviceName: "Android", platform: "android" },
+    });
+    assert.equal(freshPair.statusCode, 201);
+    assert.equal(freshPair.json().vault.id, laptop.vault.id);
+  });
+});

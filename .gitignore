@@ -1,0 +1,14 @@
+node_modules/
+plugin/main.js
+plugin/main.js.map
+plugin/.obsidian/
+deployment/.env
+deployment/data/
+deployment/lite/.env
+deployment/lite/data/
+deployment/standard/.env
+deployment/standard/data/
+deployment/standard/config/
+deployment/backups/
+server/data/
+*.log

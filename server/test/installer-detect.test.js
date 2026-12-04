@@ -1,0 +1,175 @@
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(THIS_DIR, "../..");
+const DETECT_SCRIPT = path.join(REPO_ROOT, "installer/lib/system-detect.sh");
+
+async function runDetect({ memTotalKb, memAvailKb, cpuCores, arch, rootDir }) {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-detect-"));
+  const meminfoPath = path.join(tmpDir, "meminfo");
+  const osReleasePath = path.join(tmpDir, "os-release");
+
+  await fs.writeFile(
+    meminfoPath,
+    `MemTotal:       ${memTotalKb} kB\nMemAvailable:   ${memAvailKb ?? memTotalKb} kB\n`,
+    "utf8",
+  );
+  await fs.writeFile(
+    osReleasePath,
+    'ID=ubuntu\nVERSION_ID="24.04"\nPRETTY_NAME="Ubuntu 24.04 LTS"\n',
+    "utf8",
+  );
+
+  try {
+    const { stdout } = await execFileAsync("bash", [DETECT_SCRIPT, "--json", rootDir ?? tmpDir], {
+      env: {
+        ...process.env,
+        SYNORA_MEMINFO_FILE: meminfoPath,
+        SYNORA_OS_RELEASE_FILE: osReleasePath,
+        SYNORA_CPU_CORES: String(cpuCores),
+        SYNORA_ARCH: arch,
+        SYNORA_DISK_KB: String(20 * 1048576),
+        SYNORA_DOCKER_STATUS: "ready",
+        SYNORA_PORTS_IN_USE: "",
+      },
+    });
+    return JSON.parse(stdout);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+}
+
+describe("Synora installer system detection and mode recommendations", () => {
+  const tempDirs = [];
+
+  afterEach(async () => {
+    while (tempDirs.length > 0) {
+      await fs.rm(tempDirs.pop(), { recursive: true, force: true });
+    }
+  });
+
+  it("recommends Lite Mode for 1 GB RAM / 1 CPU", async () => {
+    const report = await runDetect({
+      memTotalKb: 1024 * 1024,
+      cpuCores: 1,
+      arch: "x86_64",
+    });
+    assert.equal(report.totalRamMb, 1024);
+    assert.equal(report.cpuCores, 1);
+    assert.equal(report.recommendedMode, "lite");
+    assert.equal(report.lowRamWarning, false);
+  });
+
+  it("recommends Standard Mode for 2 GB RAM / 2 CPUs", async () => {
+    const report = await runDetect({
+      memTotalKb: 2048 * 1024,
+      cpuCores: 2,
+      arch: "x86_64",
+    });
+    assert.equal(report.totalRamMb, 2048);
+    assert.equal(report.cpuCores, 2);
+    assert.equal(report.recommendedMode, "standard");
+    assert.equal(report.lowRamWarning, false);
+  });
+
+  it("recommends Standard Mode for 4 GB RAM / 4 CPUs", async () => {
+    const report = await runDetect({
+      memTotalKb: 4096 * 1024,
+      cpuCores: 4,
+      arch: "aarch64",
+    });
+    assert.equal(report.totalRamMb, 4096);
+    assert.equal(report.cpuCores, 4);
+    assert.equal(report.recommendedMode, "standard");
+    assert.equal(report.lowRamWarning, false);
+  });
+
+  it("recommends Lite Mode for mixed configuration (2 GB RAM / 1 CPU)", async () => {
+    const report = await runDetect({
+      memTotalKb: 2048 * 1024,
+      cpuCores: 1,
+      arch: "x86_64",
+    });
+    assert.equal(report.recommendedMode, "lite");
+    assert.equal(report.lowRamWarning, false);
+  });
+
+  it("triggers low RAM warning below 1 GB RAM", async () => {
+    const report = await runDetect({
+      memTotalKb: 512 * 1024,
+      cpuCores: 1,
+      arch: "x86_64",
+    });
+    assert.equal(report.totalRamMb, 512);
+    assert.equal(report.lowRamWarning, true);
+    assert.equal(report.recommendedMode, "lite");
+  });
+
+  it("detects ARM64 and AMD64 architectures accurately", async () => {
+    const armReport = await runDetect({
+      memTotalKb: 2048 * 1024,
+      cpuCores: 2,
+      arch: "aarch64",
+    });
+    assert.equal(armReport.arch, "ARM64");
+
+    const amdReport = await runDetect({
+      memTotalKb: 2048 * 1024,
+      cpuCores: 2,
+      arch: "x86_64",
+    });
+    assert.equal(amdReport.arch, "AMD64");
+  });
+
+  it("detects none, lite, standard, and legacy existing installations", async () => {
+    const fakeRoot = await fs.mkdtemp(path.join(os.tmpdir(), "synora-existing-"));
+    tempDirs.push(fakeRoot);
+
+    const noneReport = await runDetect({
+      memTotalKb: 2048 * 1024,
+      cpuCores: 2,
+      arch: "x86_64",
+      rootDir: fakeRoot,
+    });
+    assert.equal(noneReport.existingInstall, "none");
+
+    await fs.mkdir(path.join(fakeRoot, "deployment/lite"), { recursive: true });
+    await fs.writeFile(path.join(fakeRoot, "deployment/lite/.env"), "SYNORA_MODE=lite\n");
+    const liteReport = await runDetect({
+      memTotalKb: 2048 * 1024,
+      cpuCores: 2,
+      arch: "x86_64",
+      rootDir: fakeRoot,
+    });
+    assert.equal(liteReport.existingInstall, "lite");
+
+    await fs.mkdir(path.join(fakeRoot, "deployment/standard"), { recursive: true });
+    await fs.writeFile(path.join(fakeRoot, "deployment/standard/.env"), "SYNORA_MODE=standard\n");
+    const stdReport = await runDetect({
+      memTotalKb: 2048 * 1024,
+      cpuCores: 2,
+      arch: "x86_64",
+      rootDir: fakeRoot,
+    });
+    assert.equal(stdReport.existingInstall, "standard");
+
+    await fs.rm(path.join(fakeRoot, "deployment/lite"), { recursive: true, force: true });
+    await fs.rm(path.join(fakeRoot, "deployment/standard"), { recursive: true, force: true });
+    await fs.writeFile(path.join(fakeRoot, "deployment/.env"), "SYNORA_API_KEY=abc\n");
+    const legacyReport = await runDetect({
+      memTotalKb: 2048 * 1024,
+      cpuCores: 2,
+      arch: "x86_64",
+      rootDir: fakeRoot,
+    });
+    assert.equal(legacyReport.existingInstall, "legacy");
+  });
+});

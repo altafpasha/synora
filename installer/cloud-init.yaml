@@ -1,0 +1,11 @@
+# Optional cloud-init template for a newly-created Ubuntu VPS.
+# Paste into your VPS provider's user-data field, then SSH in and run
+# the Synora installer. Replace the repository URL with your own.
+#cloud-config
+package_update: true
+packages:
+  - git
+  - curl
+  - ca-certificates
+runcmd:
+  - [ bash, -lc, "echo 'Synora prerequisites installed. SSH in and run the installer from your cloned repository.'"]

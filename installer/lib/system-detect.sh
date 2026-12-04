@@ -1,0 +1,251 @@
+#!/usr/bin/env bash
+# System capability detection and deployment mode recommendation helpers for Synora.
+
+detect_total_ram_kb() {
+  local meminfo="${SYNORA_MEMINFO_FILE:-/proc/meminfo}"
+  if [[ -r "$meminfo" ]]; then
+    awk '/^MemTotal:/ { print $2; exit }' "$meminfo"
+    return 0
+  fi
+  if command -v sysctl >/dev/null 2>&1; then
+    local bytes
+    bytes="$(sysctl -n hw.memsize 2>/dev/null || echo 0)"
+    echo $(( bytes / 1024 ))
+    return 0
+  fi
+  echo 0
+}
+
+detect_available_ram_kb() {
+  local meminfo="${SYNORA_MEMINFO_FILE:-/proc/meminfo}"
+  if [[ -r "$meminfo" ]]; then
+    local avail
+    avail="$(awk '/^MemAvailable:/ { print $2; exit }' "$meminfo")"
+    if [[ -n "$avail" ]]; then
+      echo "$avail"
+      return 0
+    fi
+    awk '/^MemFree:/ { print $2; exit }' "$meminfo"
+    return 0
+  fi
+  detect_total_ram_kb
+}
+
+detect_cpu_cores() {
+  if [[ -n "${SYNORA_CPU_CORES:-}" ]]; then
+    echo "$SYNORA_CPU_CORES"
+    return 0
+  fi
+  if command -v nproc >/dev/null 2>&1; then
+    nproc
+    return 0
+  fi
+  if [[ -r /proc/cpuinfo ]]; then
+    grep -c '^processor' /proc/cpuinfo
+    return 0
+  fi
+  if command -v sysctl >/dev/null 2>&1; then
+    sysctl -n hw.ncpu 2>/dev/null || echo 1
+    return 0
+  fi
+  echo 1
+}
+
+detect_arch() {
+  local raw="${SYNORA_ARCH:-$(uname -m)}"
+  case "$raw" in
+    x86_64|amd64) echo "AMD64" ;;
+    aarch64|arm64) echo "ARM64" ;;
+    armv7l|armhf) echo "ARMv7" ;;
+    *) echo "$raw" ;;
+  esac
+}
+
+detect_disk_gb() {
+  if [[ -n "${SYNORA_DISK_KB:-}" ]]; then
+    echo $(( SYNORA_DISK_KB / 1048576 ))
+    return 0
+  fi
+  local target_dir="${SYNORA_ROOT_DIR:-/}"
+  if [[ ! -d "$target_dir" ]]; then
+    target_dir="/"
+  fi
+  local avail_kb
+  avail_kb="$(df -Pk "$target_dir" 2>/dev/null | awk 'NR==2 { print $4 }')"
+  avail_kb="${avail_kb:-0}"
+  echo $(( avail_kb / 1048576 ))
+}
+
+detect_os_info() {
+  local os_file="${SYNORA_OS_RELEASE_FILE:-/etc/os-release}"
+  OS_ID="unknown"
+  OS_VERSION="unknown"
+  OS_PRETTY="Unknown Linux"
+  if [[ -r "$os_file" ]]; then
+    OS_ID="$(awk -F= '/^ID=/{gsub(/"/,"",$2); print $2; exit}' "$os_file")"
+    OS_VERSION="$(awk -F= '/^VERSION_ID=/{gsub(/"/,"",$2); print $2; exit}' "$os_file")"
+    OS_PRETTY="$(awk -F= '/^PRETTY_NAME=/{gsub(/"/,"",$2); print $2; exit}' "$os_file")"
+  fi
+}
+
+detect_docker_status() {
+  if [[ -n "${SYNORA_DOCKER_STATUS:-}" ]]; then
+    echo "$SYNORA_DOCKER_STATUS"
+    return 0
+  fi
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "missing"
+    return 0
+  fi
+  if docker compose version >/dev/null 2>&1; then
+    echo "ready"
+  else
+    echo "docker_no_compose"
+  fi
+}
+
+detect_existing_installation() {
+  local root_dir="${1:-${SYNORA_ROOT_DIR:-.}}"
+  local deploy_dir="$root_dir/deployment"
+
+  EXISTING_INSTALL="none"
+  EXISTING_PATH=""
+
+  if [[ -f "$deploy_dir/standard/.env" ]] || [[ -d "$deploy_dir/standard/data/couchdb" && -n "$(ls -A "$deploy_dir/standard/data/couchdb" 2>/dev/null)" ]]; then
+    EXISTING_INSTALL="standard"
+    EXISTING_PATH="$deploy_dir/standard"
+    return 0
+  fi
+
+  if [[ -f "$deploy_dir/lite/.env" ]] || [[ -f "$deploy_dir/lite/data/api/synora.db" ]]; then
+    EXISTING_INSTALL="lite"
+    EXISTING_PATH="$deploy_dir/lite"
+    return 0
+  fi
+
+  if [[ -f "$deploy_dir/.env" ]] || [[ -d "$deploy_dir/data/couchdb" && -n "$(ls -A "$deploy_dir/data/couchdb" 2>/dev/null)" ]]; then
+    EXISTING_INSTALL="legacy"
+    EXISTING_PATH="$deploy_dir"
+    return 0
+  fi
+}
+
+check_port_status() {
+  local port="$1"
+  if [[ -n "${SYNORA_PORTS_IN_USE:-}" ]]; then
+    if [[ " $SYNORA_PORTS_IN_USE " == *" $port "* ]]; then
+      echo "in_use"
+    else
+      echo "free"
+    fi
+    return 0
+  fi
+  if command -v ss >/dev/null 2>&1; then
+    if ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${port}$"; then
+      echo "in_use"
+    else
+      echo "free"
+    fi
+    return 0
+  fi
+  if command -v lsof >/dev/null 2>&1; then
+    if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+      echo "in_use"
+    else
+      echo "free"
+    fi
+    return 0
+  fi
+  echo "unknown"
+}
+
+format_ram_display() {
+  local ram_mb="$1"
+  if (( ram_mb >= 1024 )); then
+    awk -v mb="$ram_mb" 'BEGIN { printf "%.1f GB (%d MB)", mb/1024, mb }'
+  else
+    echo "${ram_mb} MB"
+  fi
+}
+
+recommend_mode() {
+  local total_ram_mb="$1"
+  local cpu_cores="$2"
+
+  LOW_RAM_WARNING=0
+  RECOMMENDED_MODE="lite"
+  RECOMMENDATION_REASON=""
+
+  if (( total_ram_mb < 950 )); then
+    LOW_RAM_WARNING=1
+    RECOMMENDED_MODE="lite"
+    RECOMMENDATION_REASON="Below 1 GB minimum RAM (${total_ram_mb} MB detected)"
+  elif (( total_ram_mb >= 1900 && cpu_cores >= 2 )); then
+    LOW_RAM_WARNING=0
+    RECOMMENDED_MODE="standard"
+    RECOMMENDATION_REASON="2+ GB RAM and 2+ vCPU detected"
+  else
+    LOW_RAM_WARNING=0
+    RECOMMENDED_MODE="lite"
+    if (( total_ram_mb >= 1900 && cpu_cores < 2 )); then
+      RECOMMENDATION_REASON="Single vCPU mixed configuration; Lite Mode recommended"
+    else
+      RECOMMENDATION_REASON="1 GB to <2 GB RAM target; Lite Mode recommended"
+    fi
+  fi
+}
+
+collect_system_report() {
+  local root_dir="${1:-${SYNORA_ROOT_DIR:-.}}"
+  TOTAL_RAM_KB="$(detect_total_ram_kb)"
+  AVAIL_RAM_KB="$(detect_available_ram_kb)"
+  TOTAL_RAM_MB=$(( TOTAL_RAM_KB / 1024 ))
+  AVAIL_RAM_MB=$(( AVAIL_RAM_KB / 1024 ))
+  TOTAL_RAM_DISPLAY="$(format_ram_display "$TOTAL_RAM_MB")"
+  AVAIL_RAM_DISPLAY="$(format_ram_display "$AVAIL_RAM_MB")"
+  CPU_CORES="$(detect_cpu_cores)"
+  ARCH="$(detect_arch)"
+  DISK_GB="$(detect_disk_gb)"
+  detect_os_info
+  DOCKER_STATUS="$(detect_docker_status)"
+  detect_existing_installation "$root_dir"
+  PORT_80_STATUS="$(check_port_status 80)"
+  PORT_443_STATUS="$(check_port_status 443)"
+  PORT_3000_STATUS="$(check_port_status 3000)"
+  recommend_mode "$TOTAL_RAM_MB" "$CPU_CORES"
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  set -Eeuo pipefail
+  MODE_FLAG="${1:-}"
+  ROOT_ARG="${2:-${SYNORA_ROOT_DIR:-.}}"
+  collect_system_report "$ROOT_ARG"
+  if [[ "$MODE_FLAG" == "--json" ]]; then
+    cat <<EOF
+{
+  "totalRamMb": ${TOTAL_RAM_MB},
+  "availableRamMb": ${AVAIL_RAM_MB},
+  "cpuCores": ${CPU_CORES},
+  "arch": "${ARCH}",
+  "diskGb": ${DISK_GB},
+  "osId": "${OS_ID}",
+  "osVersion": "${OS_VERSION}",
+  "osPretty": "${OS_PRETTY}",
+  "dockerStatus": "${DOCKER_STATUS}",
+  "existingInstall": "${EXISTING_INSTALL}",
+  "existingPath": "${EXISTING_PATH}",
+  "ports": { "80": "${PORT_80_STATUS}", "443": "${PORT_443_STATUS}", "3000": "${PORT_3000_STATUS}" },
+  "recommendedMode": "${RECOMMENDED_MODE}",
+  "lowRamWarning": $([[ "$LOW_RAM_WARNING" -eq 1 ]] && echo "true" || echo "false"),
+  "recommendationReason": "${RECOMMENDATION_REASON}"
+}
+EOF
+  else
+    echo "RECOMMENDED_MODE=${RECOMMENDED_MODE}"
+    echo "LOW_RAM_WARNING=${LOW_RAM_WARNING}"
+    echo "TOTAL_RAM_MB=${TOTAL_RAM_MB}"
+    echo "CPU_CORES=${CPU_CORES}"
+    echo "ARCH=${ARCH}"
+    echo "EXISTING_INSTALL=${EXISTING_INSTALL}"
+  fi
+fi

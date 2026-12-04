@@ -1,0 +1,288 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=installer/lib/system-detect.sh
+source "$ROOT_DIR/installer/lib/system-detect.sh"
+
+if [[ "${EUID}" -ne 0 ]]; then
+  echo "Please run with sudo: sudo bash installer/install.sh"
+  exit 1
+fi
+
+collect_system_report "$ROOT_DIR"
+
+if [[ "$OS_ID" != "ubuntu" ]]; then
+  echo "Warning: Detected OS '${OS_PRETTY}'. This installer targets Ubuntu 22.04/24.04."
+  read -r -p "Continue anyway? [y/N]: " OS_CONFIRM
+  if [[ ! "${OS_CONFIRM:-N}" =~ ^[Yy]$ ]]; then
+    exit 1
+  fi
+fi
+
+REC_LABEL="$([[ "$RECOMMENDED_MODE" == "standard" ]] && echo "STANDARD MODE" || echo "LITE MODE")"
+LITE_TAG="$([[ "$RECOMMENDED_MODE" == "lite" ]] && echo " (Recommended)" || echo "")"
+STD_TAG="$([[ "$RECOMMENDED_MODE" == "standard" ]] && echo " (Recommended)" || echo "")"
+DEFAULT_CHOICE="$([[ "$RECOMMENDED_MODE" == "standard" ]] && echo "2" || echo "1")"
+
+echo
+echo "========================================"
+echo "          SYNORA INSTALLER"
+echo "========================================"
+echo
+echo "System detected:"
+echo
+echo "CPU: ${CPU_CORES} vCPU"
+echo "RAM: ${TOTAL_RAM_DISPLAY} (Available: ${AVAIL_RAM_DISPLAY})"
+echo "Disk: ${DISK_GB} GB available"
+echo "Architecture: ${ARCH}"
+echo "OS: ${OS_PRETTY}"
+echo "Docker: ${DOCKER_STATUS}"
+echo "Existing installation: ${EXISTING_INSTALL}"
+echo "Ports (80/443/3000): ${PORT_80_STATUS} / ${PORT_443_STATUS} / ${PORT_3000_STATUS}"
+echo
+
+if [[ "$LOW_RAM_WARNING" -eq 1 ]]; then
+  echo "WARNING: Detected RAM (${TOTAL_RAM_MB} MB) is below the 1 GB minimum requirement."
+  echo "Synora may experience out-of-memory pressure without swap enabled."
+  read -r -p "Do you explicitly confirm continuing below minimum RAM? [y/N]: " LOW_RAM_CONFIRM
+  if [[ ! "${LOW_RAM_CONFIRM:-N}" =~ ^[Yy]$ ]]; then
+    echo "Installation cancelled."
+    exit 1
+  fi
+  echo
+fi
+
+echo "Recommended installation: ${REC_LABEL}"
+echo "Reason: ${RECOMMENDATION_REASON}"
+echo
+echo "Choose your installation:"
+echo
+echo "[1] Lite Mode${LITE_TAG}"
+echo "    - Optimized for 1 GB RAM / 1 vCPU"
+echo "    - Lightweight synchronization server (Node.js + Fastify + WebSocket)"
+echo "    - SQLite"
+echo "    - Cloudflare Tunnel"
+echo "    - Low resource usage"
+echo
+echo "[2] Standard Mode${STD_TAG}"
+echo "    - For larger VPS servers (2+ GB RAM, 2+ vCPU)"
+echo "    - CouchDB + Fastify + WebSocket services"
+echo "    - Additional performance headroom"
+echo "    - Suitable for larger vaults and more devices"
+echo
+echo "[3] Exit"
+echo
+
+read -r -p "Select installation [1/2/3] (default ${DEFAULT_CHOICE}): " SELECTION
+SELECTION="${SELECTION:-$DEFAULT_CHOICE}"
+
+case "$SELECTION" in
+  1) SELECTED_MODE="lite" ;;
+  2) SELECTED_MODE="standard" ;;
+  3) echo "Exiting installer."; exit 0 ;;
+  *) echo "Invalid selection."; exit 1 ;;
+esac
+
+if [[ "$SELECTED_MODE" == "standard" ]] && (( TOTAL_RAM_MB < 1900 || CPU_CORES < 2 )); then
+  echo
+  echo "Warning: Standard Mode targets >= 2 GB RAM and >= 2 vCPU."
+  echo "Detected: ${TOTAL_RAM_DISPLAY}, ${CPU_CORES} vCPU."
+  read -r -p "Continue with Standard Mode anyway? [y/N]: " FORCE_STD
+  if [[ ! "${FORCE_STD:-N}" =~ ^[Yy]$ ]]; then
+    echo "Installation cancelled."
+    exit 1
+  fi
+fi
+
+# Install Docker Engine + Compose if missing.
+if [[ "$DOCKER_STATUS" != "ready" ]]; then
+  echo
+  echo "Installing Docker Engine and Compose plugin..."
+  apt-get update
+  apt-get install -y ca-certificates curl
+  install -m 0755 -d /etc/apt/keyrings
+  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  chmod a+r /etc/apt/keyrings/docker.asc
+  . /etc/os-release
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" \
+    > /etc/apt/sources.list.d/docker.list
+  apt-get update
+  apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+fi
+
+docker compose version >/dev/null
+
+# Handle upgrade from existing Lite installation to Standard Mode safely.
+if [[ "$EXISTING_INSTALL" == "lite" && "$SELECTED_MODE" == "standard" ]]; then
+  echo
+  echo "Existing Lite Mode installation detected at ${EXISTING_PATH}."
+  read -r -p "Migrate existing Lite vaults and devices to Standard Mode? [Y/n]: " DO_UPGRADE
+  DO_UPGRADE="${DO_UPGRADE:-Y}"
+  if [[ "$DO_UPGRADE" =~ ^[Yy]$ ]]; then
+    exec bash "$ROOT_DIR/installer/upgrade-to-standard.sh"
+  else
+    echo "Aborted to avoid overwriting existing Lite installation."
+    exit 1
+  fi
+fi
+
+DEPLOY_DIR="$ROOT_DIR/deployment/$SELECTED_MODE"
+ENV_FILE="$DEPLOY_DIR/.env"
+
+echo
+echo "HTTPS exposure method:"
+echo "[1] Cloudflare Quick Tunnel (instant HTTPS URL, no domain required)"
+echo "[2] Permanent Cloudflare Tunnel (use your own domain + tunnel token)"
+if [[ "$SELECTED_MODE" == "standard" ]]; then
+  echo "[3] Direct Caddy HTTPS (own domain, ports 80/443 must be free)"
+fi
+read -r -p "Select HTTPS mode (default 1): " HTTPS_CHOICE
+HTTPS_CHOICE="${HTTPS_CHOICE:-1}"
+
+COMPOSE_PROFILES="quick"
+CLOUDFLARE_TUNNEL_TOKEN=""
+DOMAIN=""
+EMAIL=""
+
+if [[ "$HTTPS_CHOICE" == "2" ]]; then
+  COMPOSE_PROFILES="named"
+  read -r -p "Public hostname configured in Cloudflare Tunnel (e.g. sync.example.com): " DOMAIN
+  if [[ ! "$DOMAIN" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$ ]]; then
+    echo "Invalid hostname."
+    exit 1
+  fi
+  read -r -s -p "Cloudflare Tunnel token: " CLOUDFLARE_TUNNEL_TOKEN
+  echo
+  if [[ -z "$CLOUDFLARE_TUNNEL_TOKEN" ]]; then
+    echo "Cloudflare Tunnel token cannot be empty."
+    exit 1
+  fi
+elif [[ "$HTTPS_CHOICE" == "3" && "$SELECTED_MODE" == "standard" ]]; then
+  COMPOSE_PROFILES="caddy"
+  if [[ "$PORT_80_STATUS" == "in_use" || "$PORT_443_STATUS" == "in_use" ]]; then
+    echo "Warning: Port 80 or 443 appears to be in use. Caddy requires ports 80 and 443."
+  fi
+  read -r -p "Public hostname (e.g. sync.example.com): " DOMAIN
+  read -r -p "Email for HTTPS certificate notices: " EMAIL
+  if [[ ! "$DOMAIN" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$ ]]; then
+    echo "Invalid hostname."
+    exit 1
+  fi
+  if [[ ! "$EMAIL" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]]; then
+    echo "Invalid email address."
+    exit 1
+  fi
+fi
+
+mkdir -p "$DEPLOY_DIR/data/api"
+chmod 700 "$DEPLOY_DIR/data" "$DEPLOY_DIR/data/api"
+chown 1000:1000 "$DEPLOY_DIR/data/api"
+
+if [[ "$SELECTED_MODE" == "standard" ]]; then
+  mkdir -p "$DEPLOY_DIR/data/couchdb" "$DEPLOY_DIR/data/caddy" "$DEPLOY_DIR/config/caddy"
+  chmod 700 "$DEPLOY_DIR/data/couchdb"
+fi
+
+REUSE_ENV="n"
+if [[ -f "$ENV_FILE" ]]; then
+  echo
+  echo "Existing ${SELECTED_MODE} configuration detected at $ENV_FILE."
+  read -r -p "Reuse existing credentials and update tunnel/domain settings only? [Y/n]: " REUSE_ENV
+  REUSE_ENV="${REUSE_ENV:-Y}"
+fi
+
+if [[ "$REUSE_ENV" =~ ^[Yy]$ ]]; then
+  # shellcheck disable=SC1090
+  source "$ENV_FILE"
+  API_KEY="${SYNORA_API_KEY:-$(openssl rand -hex 32)}"
+  COUCH_USER="${COUCHDB_USER:-synora}"
+  COUCH_PASS="${COUCHDB_PASSWORD:-$(openssl rand -hex 24)}"
+  KEY_NOTE="Reused existing key stored in ${ENV_FILE} (hidden; inspect with sudo cat ${ENV_FILE})."
+  SHOW_ROTATE_NOTE=1
+else
+  API_KEY="$(openssl rand -hex 32)"
+  COUCH_USER="synora"
+  COUCH_PASS="$(openssl rand -hex 24)"
+  KEY_NOTE="${API_KEY}"
+  SHOW_ROTATE_NOTE=1
+fi
+
+umask 077
+if [[ "$SELECTED_MODE" == "lite" ]]; then
+  cat > "$ENV_FILE" <<EOF
+COMPOSE_PROFILES=${COMPOSE_PROFILES}
+SYNORA_MODE=lite
+SYNORA_API_KEY=${API_KEY}
+CLOUDFLARE_TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+SYNORA_DOMAIN=${DOMAIN}
+EOF
+else
+  cat > "$ENV_FILE" <<EOF
+COMPOSE_PROFILES=${COMPOSE_PROFILES}
+SYNORA_MODE=standard
+SYNORA_API_KEY=${API_KEY}
+COUCHDB_USER=${COUCH_USER}
+COUCHDB_PASSWORD=${COUCH_PASS}
+COUCHDB_DB=synora_meta
+CLOUDFLARE_TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+SYNORA_DOMAIN=${DOMAIN}
+ACME_EMAIL=${EMAIL}
+EOF
+fi
+chmod 600 "$ENV_FILE"
+
+cd "$DEPLOY_DIR"
+docker compose up -d --build
+
+SERVER_URL="https://${DOMAIN}"
+TUNNEL_STATUS="Connected"
+if [[ "$COMPOSE_PROFILES" == "quick" ]]; then
+  echo "Waiting for Cloudflare Quick Tunnel URL..."
+  SERVER_URL=""
+  for _ in $(seq 1 20); do
+    SERVER_URL="$(docker compose logs --no-color cloudflared-quick 2>/dev/null | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
+    if [[ -n "$SERVER_URL" ]]; then
+      break
+    fi
+    sleep 2
+  done
+  if [[ -z "$SERVER_URL" ]]; then
+    SERVER_URL="Check 'docker compose -f ${DEPLOY_DIR}/docker-compose.yml logs cloudflared-quick'"
+    TUNNEL_STATUS="Starting (check logs for trycloudflare.com URL)"
+  fi
+elif [[ "$COMPOSE_PROFILES" == "caddy" ]]; then
+  TUNNEL_STATUS="Disabled (Caddy direct HTTPS active)"
+fi
+
+MODE_DISPLAY="$([[ "$SELECTED_MODE" == "lite" ]] && echo "Lite" || echo "Standard")"
+
+echo
+echo "Installation completed!"
+echo
+echo "Mode: ${MODE_DISPLAY}"
+echo "Server URL: ${SERVER_URL}"
+echo "Connection key: ${KEY_NOTE}"
+echo
+echo "RAM: ${TOTAL_RAM_DISPLAY}"
+echo "CPU: ${CPU_CORES} vCPU (${ARCH})"
+echo
+echo "Services:"
+echo "- API: Running"
+if [[ "$SELECTED_MODE" == "lite" ]]; then
+  echo "- Database: Running (SQLite)"
+else
+  echo "- Database: Running (CouchDB)"
+fi
+echo "- Cloudflare Tunnel: ${TUNNEL_STATUS}"
+echo
+echo "Next step:"
+echo "Open Obsidian -> Synora -> Connect Server (Create new vault with the URL and Connection key above)."
+echo
+if [[ "$SHOW_ROTATE_NOTE" -eq 1 ]]; then
+  echo "Credential security:"
+  echo "- Store this Connection key in a password manager; it is not written to application logs."
+  echo "- Recover later: sudo grep SYNORA_API_KEY ${ENV_FILE}"
+  echo "- Rotate securely: update SYNORA_API_KEY in ${ENV_FILE} and run 'cd ${DEPLOY_DIR} && docker compose up -d --force-recreate api'."
+  echo "  (Already-paired devices keep working with their per-device tokens.)"
+fi

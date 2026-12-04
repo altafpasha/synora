@@ -1,0 +1,9 @@
+{
+  "id": "synora",
+  "name": "Synora",
+  "version": "0.3.0",
+  "minAppVersion": "1.5.0",
+  "description": "Simple self-hosted sync for Obsidian across desktop, Android, and iOS with QR device pairing, offline queue, and conflict preservation.",
+  "author": "Synora contributors",
+  "isDesktopOnly": false
+}

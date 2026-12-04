@@ -1,0 +1,306 @@
+import { requestUrl } from "obsidian";
+import type { DevicePlatform } from "./pairing";
+import type { E2eeConfig } from "./sync/crypto";
+import type { ChangesResponse, CommitResult, SyncTransport } from "./sync/types";
+
+export interface VaultInfo {
+  id: string;
+  name: string;
+  createdAt: string;
+  e2ee?: E2eeConfig | null;
+}
+
+export interface AuditEventInfo {
+  id: string;
+  vaultId: string;
+  eventType: string;
+  actorDeviceId: string | null;
+  targetId: string | null;
+  detail: string | null;
+  createdAt: string;
+}
+
+export interface DeviceInfo {
+  id: string;
+  name: string;
+  platform: DevicePlatform;
+  createdAt: string;
+  lastSeenAt: string | null;
+  revokedAt: string | null;
+  isCurrent: boolean;
+}
+
+export interface StatusResponse {
+  service: string;
+  milestone: string;
+  status: string;
+  syncEnabled: boolean;
+  authType: "bootstrap" | "device";
+  vault?: VaultInfo;
+  device?: DeviceInfo;
+}
+
+export interface VaultCreateResponse {
+  vault: VaultInfo;
+  device: DeviceInfo;
+  deviceToken: string;
+}
+
+export interface PairingStartResponse {
+  pairingId: string;
+  pairingCode: string;
+  expiresAt: string;
+  ttlSeconds: number;
+  vault: VaultInfo;
+}
+
+export interface PairingCompleteResponse {
+  vault: VaultInfo;
+  device: DeviceInfo;
+  deviceToken: string;
+}
+
+export interface DeviceListResponse {
+  vault: VaultInfo;
+  devices: DeviceInfo[];
+}
+
+export class SynoraApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = "SynoraApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function apiRequest<T>(options: {
+  serverUrl: string;
+  path: string;
+  method: "GET" | "POST";
+  bearerToken?: string;
+  body?: unknown;
+}): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (options.bearerToken) {
+    headers.Authorization = `Bearer ${options.bearerToken}`;
+  }
+  if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  const response = await requestUrl({
+    url: `${options.serverUrl}${options.path}`,
+    method: options.method,
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    throw: false,
+  });
+
+  const json = response.json as Record<string, unknown> | undefined;
+  if (response.status < 200 || response.status >= 300) {
+    const code = typeof json?.error === "string" ? json.error : "server_error";
+    const message =
+      typeof json?.message === "string"
+        ? json.message
+        : `Synora request failed (${response.status}).`;
+    throw new SynoraApiError(response.status, code, message);
+  }
+
+  return response.json as T;
+}
+
+export function getServerStatus(serverUrl: string, token: string): Promise<StatusResponse> {
+  return apiRequest<StatusResponse>({
+    serverUrl,
+    path: "/api/status",
+    method: "GET",
+    bearerToken: token,
+  });
+}
+
+export function createVault(
+  serverUrl: string,
+  setupKey: string,
+  payload: {
+    vaultName: string;
+    deviceName: string;
+    platform: DevicePlatform;
+    e2ee?: E2eeConfig | null;
+  },
+): Promise<VaultCreateResponse> {
+  return apiRequest<VaultCreateResponse>({
+    serverUrl,
+    path: "/api/vaults",
+    method: "POST",
+    bearerToken: setupKey,
+    body: payload,
+  });
+}
+
+export function enableVaultE2ee(
+  serverUrl: string,
+  deviceToken: string,
+  e2ee: E2eeConfig,
+): Promise<{ vault: VaultInfo }> {
+  return apiRequest<{ vault: VaultInfo }>({
+    serverUrl,
+    path: "/api/vault/e2ee",
+    method: "POST",
+    bearerToken: deviceToken,
+    body: e2ee,
+  });
+}
+
+export function listAuditEvents(
+  serverUrl: string,
+  deviceToken: string,
+  limit = 50,
+): Promise<{ vaultId: string; events: AuditEventInfo[] }> {
+  return apiRequest<{ vaultId: string; events: AuditEventInfo[] }>({
+    serverUrl,
+    path: `/api/audit?limit=${encodeURIComponent(String(limit))}`,
+    method: "GET",
+    bearerToken: deviceToken,
+  });
+}
+
+export function startPairing(
+  serverUrl: string,
+  deviceToken: string,
+  ttlSeconds = 300,
+): Promise<PairingStartResponse> {
+  return apiRequest<PairingStartResponse>({
+    serverUrl,
+    path: "/api/pair/start",
+    method: "POST",
+    bearerToken: deviceToken,
+    body: { ttlSeconds },
+  });
+}
+
+export function completePairing(
+  serverUrl: string,
+  payload: { pairingCode: string; deviceName: string; platform: DevicePlatform },
+): Promise<PairingCompleteResponse> {
+  return apiRequest<PairingCompleteResponse>({
+    serverUrl,
+    path: "/api/pair/complete",
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function listDevices(serverUrl: string, deviceToken: string): Promise<DeviceListResponse> {
+  return apiRequest<DeviceListResponse>({
+    serverUrl,
+    path: "/api/devices",
+    method: "GET",
+    bearerToken: deviceToken,
+  });
+}
+
+export function revokeDevice(
+  serverUrl: string,
+  deviceToken: string,
+  deviceId: string,
+): Promise<{ device: DeviceInfo }> {
+  return apiRequest<{ device: DeviceInfo }>({
+    serverUrl,
+    path: `/api/devices/${encodeURIComponent(deviceId)}/revoke`,
+    method: "POST",
+    bearerToken: deviceToken,
+    body: {},
+  });
+}
+
+export function createSyncTransport(serverUrl: string, deviceToken: string): SyncTransport {
+  const authHeaders = { Authorization: `Bearer ${deviceToken}` };
+
+  return {
+    async getChanges(sinceSeq: number, limit = 200): Promise<ChangesResponse> {
+      return apiRequest<ChangesResponse>({
+        serverUrl,
+        path: `/api/sync/changes?since=${encodeURIComponent(String(sinceSeq))}&limit=${encodeURIComponent(String(limit))}`,
+        method: "GET",
+        bearerToken: deviceToken,
+      });
+    },
+
+    async uploadBlob(sha256: string, bytes: ArrayBuffer): Promise<void> {
+      const response = await requestUrl({
+        url: `${serverUrl}/api/sync/blobs/${encodeURIComponent(sha256)}`,
+        method: "PUT",
+        headers: authHeaders,
+        contentType: "application/octet-stream",
+        body: bytes,
+        throw: false,
+      });
+      if (response.status < 200 || response.status >= 300) {
+        const json = response.json as Record<string, unknown> | undefined;
+        const code = typeof json?.error === "string" ? json.error : "upload_failed";
+        const message =
+          typeof json?.message === "string"
+            ? json.message
+            : `Blob upload failed (${response.status}).`;
+        throw new SynoraApiError(response.status, code, message);
+      }
+    },
+
+    async downloadBlob(sha256: string): Promise<ArrayBuffer> {
+      const response = await requestUrl({
+        url: `${serverUrl}/api/sync/blobs/${encodeURIComponent(sha256)}`,
+        method: "GET",
+        headers: authHeaders,
+        throw: false,
+      });
+      if (response.status < 200 || response.status >= 300) {
+        throw new SynoraApiError(
+          response.status,
+          "download_failed",
+          `Blob download failed (${response.status}).`,
+        );
+      }
+      return response.arrayBuffer;
+    },
+
+    async commitMutation(payload): Promise<CommitResult> {
+      const response = await requestUrl({
+        url: `${serverUrl}/api/sync/commit`,
+        method: "POST",
+        headers: {
+          ...authHeaders,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+        throw: false,
+      });
+
+      const json = (response.json ?? {}) as Record<string, unknown>;
+      if (response.status >= 200 && response.status < 300) {
+        return {
+          status: response.status,
+          ok: true,
+          file: json.file as CommitResult["file"],
+        };
+      }
+      if (response.status === 401) {
+        const code = typeof json.error === "string" ? json.error : "unauthorized";
+        const message =
+          typeof json.message === "string" ? json.message : "Device credential rejected.";
+        throw new SynoraApiError(401, code, message);
+      }
+
+      return {
+        status: response.status,
+        ok: false,
+        serverRecord: (json.serverRecord as CommitResult["serverRecord"]) ?? null,
+        error: typeof json.error === "string" ? json.error : "commit_failed",
+        message: typeof json.message === "string" ? json.message : "Sync commit failed.",
+      };
+    },
+  };
+}

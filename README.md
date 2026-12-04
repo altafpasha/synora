@@ -1,0 +1,178 @@
+# Synora
+
+**Simple, self-hosted synchronization for Obsidian across Desktop, Android, and iOS.**
+
+Synora lets you run your own private Obsidian sync server on an Ubuntu VPS in one guided command, connect your first vault with a URL and setup key, pair additional devices using a short-lived QR code, and optionally encrypt your notes end-to-end before they ever leave your device.
+
+---
+
+## Overview
+
+Existing self-hosted sync setups often require configuring databases, reverse proxies, CORS rules, and complex client settings by hand. Synora hides that complexity behind:
+
+- **One guided VPS installer** (`installer/install.sh`) that inspects your server's hardware and automatically selects **Lite Mode** (1 GB RAM / 1 vCPU) or **Standard Mode** (2+ GB RAM / 2+ vCPU).
+- **Zero-config HTTPS via Cloudflare Tunnel** (instant Quick Tunnel or your own Permanent Cloudflare Tunnel, plus optional Caddy HTTPS in Standard Mode).
+- **QR-code device pairing** that uses short-lived, single-use enrollment codes (`obsidian://synora-pair?...`) and never embeds permanent credentials or encryption keys in QR codes.
+- **Bidirectional incremental sync** for Markdown notes and binary attachments, with an offline queue and non-destructive `.conflict-...` copies instead of silent overwrites.
+- **Optional client-side End-to-End Encryption (E2EE)** using Web Crypto (`PBKDF2-SHA256` + `HKDF-SHA256` + `AES-256-GCM` + `HMAC-SHA256` blinded paths).
+- **Desktop & mobile compatibility** — built purely with Obsidian APIs and standard browser/WebView APIs (no Node.js or Electron dependencies inside the plugin).
+
+> **Important notes & current status**
+> - **Mobile background limits:** Android and iOS suspend background apps and WebViews, so Synora focuses on fast foreground sync, real-time WebSocket updates while active, and reliable reconnect/resume sync rather than continuous background syncing.
+> - **Testing scope:** All automated unit and integration suites pass locally (`20` server tests, `8` plugin tests). Physical Android/iOS device QA ([docs/MOBILE_QA.md](docs/MOBILE_QA.md)) and live Ubuntu VPS container runs should still be validated on your target hardware.
+
+---
+
+## How It Works
+
+### 1. Adaptive Server Architecture (Lite & Standard)
+
+The Obsidian plugin uses the exact same HTTP + WebSocket API regardless of which mode your server runs:
+
+```text
+Obsidian (Desktop / Android / iOS)
+        │  HTTPS + WSS (Bearer deviceToken)
+        ▼
+Cloudflare Tunnel (or Caddy HTTPS)
+        │
+        ▼
+Synora API (Node.js 22 + Fastify + WebSocket)
+   ├── Lite Mode     ──▶ SQLite (WAL) + Content-Addressed Blobs   [1 GB RAM / 1 vCPU]
+   └── Standard Mode ──▶ CouchDB 3.4 (internal Docker network)    [2+ GB RAM / 2+ vCPU]
+```
+
+- **Lite Mode (`deployment/lite/docker-compose.yml`):** Lightweight stack (`api` + `cloudflared`) backed by Node.js built-in SQLite (`node:sqlite`) and memory caps tuned for 1 GB RAM VPS instances.
+- **Standard Mode (`deployment/standard/docker-compose.yml`):** Backed by CouchDB 3.4 on a private Docker bridge network (port `5984` is never exposed publicly), suitable for larger vaults and more devices.
+- **Non-destructive upgrades:** You can upgrade from Lite Mode to Standard Mode anytime with `installer/upgrade-to-standard.sh`, which backs up SQLite data, migrates vaults, devices, pairings, files, blobs, and audit logs to CouchDB, verifies integrity, and keeps existing device tokens working.
+
+### 2. Security, Pairing & Encryption
+
+1. **Vault creation:** Your first device sends the one-time server setup key (`SYNORA_API_KEY`) to `POST /api/vaults`, receives a per-device bearer token (`syn_dev_...`), and discards the setup key.
+2. **QR device pairing:** An already-connected device calls `POST /api/pair/start` to generate a single-use, 5-minute code (`XXXX-XXXX-XXXX`) encoded in `obsidian://synora-pair?url=...&code=...&exp=...&vault=...`. Scanning it opens a confirmation prompt on the new device, which exchanges the code at `POST /api/pair/complete` for its own unique revocable token.
+3. **Device revocation & audit log:** Any active device in a vault can list devices (`GET /api/devices`), immediately revoke a lost device (`POST /api/devices/:id/revoke`, disconnecting its WebSocket and invalidating its tokens/unused codes), and inspect vault security events (`GET /api/audit`).
+4. **End-to-End Encryption (optional):** When enabled with a passphrase:
+   - Your device derives keys locally with `PBKDF2-SHA256` (210,000 iterations) + `HKDF-SHA256`.
+   - File contents and metadata (`path`, `size`, `mtimeMs`, `plaintextHash`) are encrypted with `AES-256-GCM` before upload.
+   - Server paths are blinded with `HMAC-SHA256` (`e2ee/<digest>`), so the server stores only opaque ciphertext and never sees plaintext notes, attachments, or filenames.
+
+### 3. Bidirectional Sync & Conflict Safety
+
+- **Incremental cursor & blobs:** Devices upload binary content once (`PUT /api/sync/blobs/:hash` verified by SHA-256), commit revisions (`POST /api/sync/commit`), and pull changes monotonically (`GET /api/sync/changes?since=<seq>`).
+- **Real-time + offline recovery:** Active clients receive `sync_available` notifications over `/ws`; offline edits persist in a local queue and flush automatically on startup, network reconnect (`online`), or mobile foreground resume (`visibilitychange` / `pageshow`).
+- **Conflict preservation:** If two devices edit the same note concurrently—or one deletes a note edited offline on another—Synora never overwrites silently. It saves the local edit as `<name>.conflict-<timestamp>-<device>.<ext>` and surfaces it in **Synora: Review sync conflicts**.
+- **Default exclusions:** `.obsidian/`, `.git/`, `.trash/`, `.DS_Store`, and `Thumbs.db` are excluded by default (configurable in plugin settings).
+
+---
+
+## How to Use
+
+### Step 1: Deploy the Synora Server (Ubuntu 22.04 / 24.04 VPS)
+
+Requirements:
+- An Ubuntu 22.04 or 24.04 VPS (AMD64 or ARM64, minimum 1 GB RAM recommended).
+- No domain name or open ports needed if using **Cloudflare Quick Tunnel** (default). Use a Cloudflare Tunnel token or open ports `80`/`443` for a permanent custom hostname.
+
+SSH into your VPS and run:
+
+```bash
+sudo apt-get update && sudo apt-get install -y git
+git clone https://github.com/altafpasha/synora.git
+cd synora
+sudo bash installer/install.sh
+```
+
+The installer detects your CPU, RAM, disk, architecture, OS, Docker, ports, and existing installations, recommends **Lite** or **Standard**, asks how you want HTTPS exposed, starts the containers, and prints your **Server URL** and one-time **Connection key** (save it in a password manager).
+
+### Step 2: Build & Install the Obsidian Plugin
+
+Requirements: Node.js 22+ and npm.
+
+```bash
+cd plugin
+npm install
+npm run build
+```
+
+Copy `plugin/main.js`, `plugin/manifest.json`, and `plugin/styles.css` into your vault's plugin directory:
+
+```text
+<YourVault>/.obsidian/plugins/synora/
+```
+
+Then in Obsidian: **Settings → Community plugins → Turn on community plugins → Reload → Enable Synora**.
+
+### Step 3: Connect Your First Device
+
+1. Open Obsidian → **Settings → Synora**.
+2. Select **Create new vault (First device)**.
+3. Enter:
+   - **Server URL** (e.g. `https://...trycloudflare.com` or `https://sync.example.com`)
+   - **Server setup key** (printed once by `install.sh`)
+   - **Vault name** and **This device name**
+   - **Encryption passphrase** *(optional, 8+ chars — recommended)*
+4. Click **Create vault & connect**. Sync starts automatically.
+
+### Step 4: Pair Additional Devices (Phone, Tablet, Second Computer)
+
+1. On your connected device, click **Generate QR code** in **Settings → Synora** (or run the command **Synora: Pair another device (QR code)**).
+2. On the new device:
+   - Scan the QR code with your camera to open Obsidian's pairing confirmation modal, **or**
+   - Paste the `obsidian://synora-pair?...` link or 12-character code (`XXXX-XXXX-XXXX`) under **Pair existing vault (QR / code)**.
+3. If your vault uses E2EE, enter your **Vault passphrase** when prompted to unlock decryption and sync.
+
+---
+
+## Operations: Upgrade, Backup & Restore
+
+- **Upgrade Lite Mode → Standard Mode** (preserves all vaults, devices, tokens, files, blobs, and audit logs):
+  ```bash
+  sudo bash installer/upgrade-to-standard.sh
+  ```
+- **Back up your server** (`lite` or `standard`):
+  ```bash
+  sudo bash installer/backup-and-restore.sh backup lite
+  ```
+- **Restore from backup**:
+  ```bash
+  sudo bash installer/backup-and-restore.sh restore lite deployment/backups/<archive>.tar.gz
+  ```
+
+---
+
+## Development & Automated Tests
+
+```bash
+# Server unit & integration tests (detection, Lite/Standard, WebSocket, pairing, sync, E2EE/audit)
+cd server
+npm install
+npm test
+
+# Plugin type-check, browser bundle, and sync/E2EE unit tests
+cd ../plugin
+npm install
+npm run build
+npm test
+
+# Validate installer scripts and Docker Compose definitions
+bash -n installer/install.sh installer/upgrade-to-standard.sh installer/backup-and-restore.sh installer/lib/system-detect.sh
+SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com ACME_EMAIL=test@example.com COUCHDB_USER=synora COUCHDB_PASSWORD=testpass CLOUDFLARE_TUNNEL_TOKEN=test-token docker compose -f deployment/lite/docker-compose.yml --profile quick --profile named config --quiet
+SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com ACME_EMAIL=test@example.com COUCHDB_USER=synora COUCHDB_PASSWORD=testpass CLOUDFLARE_TUNNEL_TOKEN=test-token docker compose -f deployment/standard/docker-compose.yml --profile quick --profile named --profile caddy config --quiet
+```
+
+---
+
+## Repository Structure
+
+```text
+├── plugin/          # Obsidian TypeScript plugin (Desktop, Android, iOS)
+├── server/          # Fastify + WebSocket API (SQLite Lite & CouchDB Standard stores)
+├── deployment/      # Separated lite/, standard/, and shared/ Docker Compose configs
+├── installer/       # Hardware detection, guided installer, Lite->Standard upgrade, backups
+└── docs/            # Roadmap and mobile QA checklist
+```
+
+## Further Documentation
+
+- [docs/ROADMAP.md](docs/ROADMAP.md) — milestone status from M1 through M7
+- [docs/MOBILE_QA.md](docs/MOBILE_QA.md) — physical Android & iOS verification checklist
+- [context.md](context.md) — architecture & platform constraints

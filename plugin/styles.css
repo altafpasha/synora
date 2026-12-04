@@ -1,0 +1,74 @@
+.synora-status {
+  font-size: 12px;
+}
+
+.synora-setting-note {
+  color: var(--text-muted);
+}
+
+.synora-text-error {
+  color: var(--text-error);
+}
+
+.synora-text-warning {
+  color: var(--text-warning);
+}
+
+.synora-mode-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.synora-summary-card,
+.synora-pairing-card {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  padding: 14px;
+  margin-bottom: 16px;
+  background-color: var(--background-secondary);
+}
+
+.synora-summary-title,
+.synora-pairing-title {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.synora-pairing-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+}
+
+.synora-qr-box {
+  background: #ffffff;
+  padding: 8px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.synora-qr-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.synora-pairing-info {
+  flex: 1 1 220px;
+}
+
+.synora-pairing-code {
+  display: inline-block;
+  font-size: 1.15em;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  padding: 6px 10px;
+  margin: 4px 0 8px;
+  border-radius: 6px;
+  background-color: var(--background-primary);
+}
