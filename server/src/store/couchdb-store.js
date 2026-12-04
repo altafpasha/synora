@@ -180,6 +180,16 @@ export class CouchDbStore {
     return { ...stripped, e2ee: stripped.e2ee ?? null };
   }
 
+  async listVaults() {
+    const docs = await this.listByPrefix("vault:");
+    return docs
+      .map((doc) => {
+        const stripped = this.stripMeta(doc);
+        return { ...stripped, e2ee: stripped.e2ee ?? null };
+      })
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
   async getDeviceById(deviceId) {
     const doc = await this.getDoc(`device:${deviceId}`);
     return this.stripMeta(doc);

@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { buildApp } from "../src/app.js";
+import { issueCliPairing } from "../src/pair-cli.js";
+import { SqliteStore } from "../src/store/sqlite-store.js";
 
 const TEST_API_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -417,5 +419,39 @@ describe("Synora M3 server API", () => {
     });
     assert.equal(limitedRes.statusCode, 429);
     assert.equal(limitedRes.json().error, "rate_limited");
+  });
+
+  it("issues short-lived terminal QR pairing codes via VPS CLI without permanent credentials", async () => {
+    const ctx = await createTestServer();
+    cleanups.push(async () => {
+      await ctx.app.close();
+      await fs.rm(ctx.dataDir, { recursive: true, force: true });
+    });
+
+    const cliStore = new SqliteStore({ dataDir: ctx.dataDir });
+    const cliResult = await issueCliPairing({
+      store: cliStore,
+      serverUrl: "https://sync.example.com",
+      initVaultName: "VPS Vault",
+    });
+    await cliStore.close();
+
+    assert.equal(cliResult.ok, true);
+    assert.ok(cliResult.qrTerminal.length > 50);
+    assert.ok(cliResult.pairingUri.startsWith("obsidian://synora-pair?"));
+    assert.equal(cliResult.pairingUri.includes(TEST_API_KEY), false);
+    assert.equal(cliResult.pairingUri.includes("syn_dev_"), false);
+
+    const completeRes = await ctx.app.inject({
+      method: "POST",
+      url: "/api/pair/complete",
+      payload: {
+        pairingCode: cliResult.pairingCode,
+        deviceName: "Phone",
+        platform: "android",
+      },
+    });
+    assert.equal(completeRes.statusCode, 201);
+    assert.equal(completeRes.json().vault.name, "VPS Vault");
   });
 });

@@ -11,4 +11,5 @@ deployment/standard/data/
 deployment/standard/config/
 deployment/backups/
 server/data/
+.DS_Store
 *.log

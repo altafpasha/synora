@@ -672,8 +672,15 @@ export async function buildApp(options) {
       return reply.code(400).send({ error: "invalid_hash", message: "Blob hash must be 64 hex chars." });
     }
 
-    const body = request.body;
+    let body = request.body;
+    if ((body === undefined || body === null) && request.headers["content-length"] === "0") {
+      body = Buffer.alloc(0);
+    }
     if (!Buffer.isBuffer(body)) {
+      request.log.warn(
+        { vaultId: auth.vault.id, deviceId: auth.device.id },
+        "Rejected blob upload without binary body",
+      );
       return reply.code(400).send({
         error: "invalid_request",
         message: "Blob upload requires application/octet-stream binary body.",
@@ -684,10 +691,24 @@ export async function buildApp(options) {
     }
 
     if (sha256Hex(body) !== hash) {
+      request.log.warn(
+        { vaultId: auth.vault.id, deviceId: auth.device.id, size: body.byteLength },
+        "Rejected blob upload due to hash mismatch",
+      );
       return reply.code(400).send({ error: "hash_mismatch", message: "Uploaded bytes do not match hash." });
     }
 
     const outcome = await store.putBlob(auth.vault.id, hash, body);
+    request.log.info(
+      {
+        vaultId: auth.vault.id,
+        deviceId: auth.device.id,
+        hashPrefix: hash.slice(0, 12),
+        size: body.byteLength,
+        created: outcome.created,
+      },
+      "Persisted sync blob",
+    );
     return reply.code(outcome.created ? 201 : 200).send({
       hash,
       size: body.byteLength,
@@ -727,6 +748,16 @@ export async function buildApp(options) {
     }
 
     const result = await store.listChanges(auth.vault.id, rawSince, rawLimit);
+    request.log.info(
+      {
+        vaultId: auth.vault.id,
+        deviceId: auth.device.id,
+        since: rawSince,
+        returned: result.changes.length,
+        latestSeq: result.latestSeq,
+      },
+      "Served sync changes",
+    );
     return {
       vaultId: auth.vault.id,
       since: rawSince,
@@ -819,6 +850,15 @@ export async function buildApp(options) {
     });
 
     if (!outcome.ok) {
+      request.log.warn(
+        {
+          vaultId: auth.vault.id,
+          deviceId: auth.device.id,
+          op,
+          reason: outcome.reason,
+        },
+        "Sync commit rejected",
+      );
       if (outcome.reason === "blob_missing") {
         return reply.code(400).send({
           error: "blob_missing",
@@ -834,6 +874,19 @@ export async function buildApp(options) {
         serverRecord: outcome.serverRecord ?? null,
       });
     }
+
+    request.log.info(
+      {
+        vaultId: auth.vault.id,
+        deviceId: auth.device.id,
+        op,
+        fileId: outcome.file.fileId,
+        revision: outcome.file.revision,
+        seq: outcome.file.seq,
+        convergent: Boolean(outcome.convergent),
+      },
+      "Committed sync mutation",
+    );
 
     if (!outcome.convergent) {
       wsHub.broadcastToVault(auth.vault.id, {

@@ -242,12 +242,12 @@ describe("Synora plugin sync core", () => {
     vaultA.setText(".obsidian/workspace.json", "{}");
 
     const s1 = await engineA.syncNow();
-    assert.equal(s1.pushed, 1);
+    assert.equal(s1.uploaded, 1);
     assert.equal(server.files.size, 1);
 
     // Device B pulls Plan.md (never receives .obsidian).
     const s2 = await engineB.syncNow();
-    assert.equal(s2.pulled, 1);
+    assert.equal(s2.downloaded, 1);
     assert.equal(vaultB.getText("Notes/Plan.md"), "Initial plan");
     assert.equal(vaultB.getText(".obsidian/workspace.json"), null);
 

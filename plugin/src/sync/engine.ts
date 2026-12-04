@@ -1,13 +1,19 @@
+import type { DiagnosticLogger } from "./diagnostics.ts";
 import {
   createConflictCopyPath,
   isPathExcluded,
   sha256HexBrowser,
 } from "./filters.ts";
-import { enqueueDeleteOp, enqueueUpsertOp } from "./queue.ts";
+import {
+  enqueueDeleteOp,
+  enqueueUpsertOp,
+  reconcileCompletedOp,
+} from "./queue.ts";
 import type {
   LocalSyncRecord,
   PendingSyncOp,
   RemoteChangeRecord,
+  SyncPhase,
   SyncStateSnapshot,
   SyncTransport,
   VaultAdapter,
@@ -15,10 +21,12 @@ import type {
 } from "./types";
 
 export interface SyncRunSummary {
-  pulled: number;
-  pushed: number;
+  uploaded: number;
+  downloaded: number;
   conflicts: number;
   errors: number;
+  lastError: string | null;
+  phase: SyncPhase;
 }
 
 export interface VaultSyncEngineOptions {
@@ -27,6 +35,8 @@ export interface VaultSyncEngineOptions {
   state: SyncStateSnapshot;
   deviceName: string;
   cryptoProvider?: VaultCryptoAdapter | null;
+  diagnostics?: DiagnosticLogger;
+  onPhaseChange?: (phase: SyncPhase) => void;
   onPersistState: (state: SyncStateSnapshot) => Promise<void>;
   onRemoteWriteStart?: (path: string) => void;
   onRemoteWriteEnd?: (path: string) => void;
@@ -35,8 +45,9 @@ export interface VaultSyncEngineOptions {
 }
 
 /**
- * Bidirectional incremental vault sync engine with offline queue,
- * remote-write loop prevention, optional end-to-end encryption, and non-destructive conflict copies.
+ * Bidirectional incremental vault sync engine with content-hash scanning,
+ * race-safe persisted offline queue, remote-write loop prevention,
+ * optional end-to-end encryption, and non-destructive conflict preservation.
  */
 export class VaultSyncEngine {
   private readonly vault: VaultAdapter;
@@ -44,6 +55,8 @@ export class VaultSyncEngine {
   readonly state: SyncStateSnapshot;
   private readonly deviceName: string;
   private readonly cryptoProvider: VaultCryptoAdapter | null;
+  private readonly diagnostics?: DiagnosticLogger;
+  private readonly onPhaseChange?: (phase: SyncPhase) => void;
   private readonly onPersistState: (state: SyncStateSnapshot) => Promise<void>;
   private readonly onRemoteWriteStart?: (path: string) => void;
   private readonly onRemoteWriteEnd?: (path: string) => void;
@@ -59,6 +72,8 @@ export class VaultSyncEngine {
     this.state = options.state;
     this.deviceName = options.deviceName;
     this.cryptoProvider = options.cryptoProvider ?? null;
+    this.diagnostics = options.diagnostics;
+    this.onPhaseChange = options.onPhaseChange;
     this.onPersistState = options.onPersistState;
     this.onRemoteWriteStart = options.onRemoteWriteStart;
     this.onRemoteWriteEnd = options.onRemoteWriteEnd;
@@ -73,14 +88,23 @@ export class VaultSyncEngine {
     }
 
     const execute = async (): Promise<SyncRunSummary> => {
-      const totals: SyncRunSummary = { pulled: 0, pushed: 0, conflicts: 0, errors: 0 };
+      const totals: SyncRunSummary = {
+        uploaded: 0,
+        downloaded: 0,
+        conflicts: 0,
+        errors: 0,
+        lastError: null,
+        phase: "up_to_date",
+      };
       do {
         this.rerunRequested = false;
         const pass = await this.runSinglePass();
-        totals.pulled += pass.pulled;
-        totals.pushed += pass.pushed;
+        totals.uploaded += pass.uploaded;
+        totals.downloaded += pass.downloaded;
         totals.conflicts += pass.conflicts;
         totals.errors += pass.errors;
+        if (pass.lastError) totals.lastError = pass.lastError;
+        totals.phase = pass.phase;
       } while (this.rerunRequested);
       return totals;
     };
@@ -92,26 +116,71 @@ export class VaultSyncEngine {
   }
 
   private async runSinglePass(): Promise<SyncRunSummary> {
-    const summary: SyncRunSummary = { pulled: 0, pushed: 0, conflicts: 0, errors: 0 };
+    const summary: SyncRunSummary = {
+      uploaded: 0,
+      downloaded: 0,
+      conflicts: 0,
+      errors: 0,
+      lastError: null,
+      phase: "up_to_date",
+    };
 
+    this.onPhaseChange?.("scanning");
     await this.reconcileLocalFiles();
 
+    this.onPhaseChange?.("downloading");
     const pullResult = await this.pullRemoteChanges();
-    summary.pulled += pullResult.pulled;
+    summary.downloaded += pullResult.downloaded;
     summary.conflicts += pullResult.conflicts;
 
+    if (this.state.pendingQueue.length > 0) {
+      this.onPhaseChange?.("uploading");
+    }
     const pushResult = await this.flushPendingQueue();
-    summary.pushed += pushResult.pushed;
+    summary.uploaded += pushResult.uploaded;
     summary.conflicts += pushResult.conflicts;
     summary.errors += pushResult.errors;
+    summary.lastError = pushResult.lastError;
+
+    // If a conflict copy was just generated during push or pull, try flushing it immediately.
+    if (
+      summary.errors === 0 &&
+      this.state.pendingQueue.some((op) => op.status === "pending")
+    ) {
+      this.onPhaseChange?.("uploading");
+      const followUp = await this.flushPendingQueue();
+      summary.uploaded += followUp.uploaded;
+      summary.conflicts += followUp.conflicts;
+      summary.errors += followUp.errors;
+      if (followUp.lastError) summary.lastError = followUp.lastError;
+    }
+
+    if (summary.conflicts > 0) {
+      summary.phase = "conflict";
+    } else if (summary.errors > 0) {
+      summary.phase = "failed";
+    } else {
+      summary.phase = "up_to_date";
+    }
 
     this.state.lastSyncAt = this.now().toISOString();
     this.state.lastConflictCount = summary.conflicts;
+    this.state.lastSyncError = summary.lastError;
     await this.onPersistState(this.state);
+    this.diagnostics?.log("persist", "Saved sync pass state", {
+      uploaded: summary.uploaded,
+      downloaded: summary.downloaded,
+      conflicts: summary.conflicts,
+      errors: summary.errors,
+      lastSeq: this.state.lastSeq,
+      pending: this.state.pendingQueue.length,
+    });
+
+    this.onPhaseChange?.(summary.phase);
 
     if (summary.conflicts > 0) {
       this.onNotice?.(
-        `Synora saved ${summary.conflicts} conflict ${summary.conflicts === 1 ? "copy" : "copies"} so no notes were overwritten.`,
+        `Synora detected ${summary.conflicts} conflict ${summary.conflicts === 1 ? "copy" : "copies"} and preserved your notes safely.`,
       );
     }
 
@@ -119,12 +188,13 @@ export class VaultSyncEngine {
   }
 
   /**
-   * Detect files created, modified, or deleted while Obsidian was offline or closed.
+   * Scan all eligible vault files and detect changes reliably by content hash
+   * (never relying solely on timestamps).
    */
   async reconcileLocalFiles(): Promise<void> {
     const diskFiles = await this.vault.listFiles();
     const diskByPath = new Map(diskFiles.map((f) => [f.path, f]));
-    const queuedPaths = new Set(this.state.pendingQueue.map((op) => op.path));
+    const queuedByPath = new Map(this.state.pendingQueue.map((op) => [op.path, op]));
     const queuedOldPaths = new Set(
       this.state.pendingQueue.map((op) => op.oldPath).filter((p): p is string => Boolean(p)),
     );
@@ -132,47 +202,79 @@ export class VaultSyncEngine {
     let changed = false;
 
     for (const file of diskFiles) {
-      if (isPathExcluded(file.path, this.state.excludePatterns)) continue;
-      if (queuedPaths.has(file.path)) continue;
+      if (isPathExcluded(file.path, this.state.excludePatterns)) {
+        this.diagnostics?.log("filter", "Excluded vault file during scan", { path: file.path });
+        continue;
+      }
 
+      const read = await this.vault.readFile(file.path);
+      if (!read) continue;
+      const diskHash = await sha256HexBrowser(read.bytes);
       const tracked = this.state.syncedFiles[file.path];
+      const existingQueued = queuedByPath.get(file.path);
+
+      if (existingQueued) {
+        // If disk changed again since it was queued, refresh the queued contentHash.
+        if (existingQueued.op === "upsert" && existingQueued.contentHash !== diskHash) {
+          this.state.pendingQueue = enqueueUpsertOp(this.state.pendingQueue, {
+            path: file.path,
+            contentHash: diskHash,
+            tracked,
+            nowIso: this.now().toISOString(),
+          });
+          changed = true;
+        }
+        continue;
+      }
+
       if (!tracked) {
         this.state.pendingQueue = enqueueUpsertOp(this.state.pendingQueue, {
           path: file.path,
+          contentHash: diskHash,
           nowIso: this.now().toISOString(),
+        });
+        this.diagnostics?.log("queue", "Queued untracked local file for upload", {
+          path: file.path,
+          hashPrefix: diskHash.slice(0, 12),
+          size: read.size,
         });
         changed = true;
         continue;
       }
 
-      if (file.size !== tracked.size || Math.trunc(file.mtimeMs) !== Math.trunc(tracked.mtimeMs)) {
-        const read = await this.vault.readFile(file.path);
-        if (!read) continue;
-        const hash = await sha256HexBrowser(read.bytes);
-        if (hash !== tracked.contentHash) {
-          this.state.pendingQueue = enqueueUpsertOp(this.state.pendingQueue, {
-            path: file.path,
-            tracked,
-            nowIso: this.now().toISOString(),
-          });
-          changed = true;
-        } else {
-          tracked.size = read.size;
-          tracked.mtimeMs = read.mtimeMs;
-          changed = true;
-        }
+      if (diskHash !== tracked.contentHash) {
+        this.state.pendingQueue = enqueueUpsertOp(this.state.pendingQueue, {
+          path: file.path,
+          contentHash: diskHash,
+          tracked,
+          nowIso: this.now().toISOString(),
+        });
+        this.diagnostics?.log("queue", "Detected modified local file via content hash", {
+          path: file.path,
+          expectedRevision: tracked.revision,
+          hashPrefix: diskHash.slice(0, 12),
+        });
+        changed = true;
+      } else if (read.size !== tracked.size || Math.trunc(read.mtimeMs) !== Math.trunc(tracked.mtimeMs)) {
+        tracked.size = read.size;
+        tracked.mtimeMs = read.mtimeMs;
+        changed = true;
       }
     }
 
     for (const [trackedPath, tracked] of Object.entries(this.state.syncedFiles)) {
       if (isPathExcluded(trackedPath, this.state.excludePatterns)) continue;
       if (diskByPath.has(trackedPath)) continue;
-      if (queuedPaths.has(trackedPath) || queuedOldPaths.has(trackedPath)) continue;
+      if (queuedByPath.has(trackedPath) || queuedOldPaths.has(trackedPath)) continue;
 
       this.state.pendingQueue = enqueueDeleteOp(this.state.pendingQueue, {
         path: trackedPath,
         tracked,
         nowIso: this.now().toISOString(),
+      });
+      this.diagnostics?.log("queue", "Queued missing tracked file for deletion", {
+        path: trackedPath,
+        expectedRevision: tracked.revision,
       });
       changed = true;
     }
@@ -182,15 +284,22 @@ export class VaultSyncEngine {
     }
   }
 
-  private async pullRemoteChanges(): Promise<{ pulled: number; conflicts: number }> {
-    let pulled = 0;
+  private async pullRemoteChanges(): Promise<{ downloaded: number; conflicts: number }> {
+    let downloaded = 0;
     let conflicts = 0;
 
     while (true) {
       const response = await this.transport.getChanges(this.state.lastSeq, 200);
+      this.diagnostics?.log("download", "Fetched remote change batch", {
+        since: this.state.lastSeq,
+        count: response.changes.length,
+        latestSeq: response.latestSeq,
+        hasMore: response.hasMore,
+      });
+
       for (const change of response.changes) {
         const outcome = await this.applyRemoteChange(change);
-        if (outcome.applied) pulled += 1;
+        if (outcome.applied) downloaded += 1;
         if (outcome.conflict) conflicts += 1;
         this.state.lastSeq = Math.max(this.state.lastSeq, change.seq);
       }
@@ -203,7 +312,7 @@ export class VaultSyncEngine {
       if (!response.hasMore) break;
     }
 
-    return { pulled, conflicts };
+    return { downloaded, conflicts };
   }
 
   private findTrackedByFileId(fileId: string): LocalSyncRecord | null {
@@ -217,14 +326,23 @@ export class VaultSyncEngine {
     const existing = new Set((await this.vault.listFiles()).map((f) => f.path));
     const conflictPath = createConflictCopyPath(originalPath, this.deviceName, this.now(), existing);
     await this.writeRemoteSafe(conflictPath, localBytes);
+    const conflictHash = await sha256HexBrowser(localBytes);
     this.state.pendingQueue = enqueueUpsertOp(this.state.pendingQueue, {
       path: conflictPath,
+      contentHash: conflictHash,
       nowIso: this.now().toISOString(),
+    });
+    this.diagnostics?.log("queue", "Created and queued conflict copy", {
+      originalPath,
+      conflictPath,
     });
     return conflictPath;
   }
 
-  private async writeRemoteSafe(filePath: string, bytes: ArrayBuffer): Promise<{ size: number; mtimeMs: number }> {
+  private async writeRemoteSafe(
+    filePath: string,
+    bytes: ArrayBuffer,
+  ): Promise<{ size: number; mtimeMs: number }> {
     this.onRemoteWriteStart?.(filePath);
     try {
       return await this.vault.writeFile(filePath, bytes);
@@ -290,6 +408,10 @@ export class VaultSyncEngine {
           await this.deleteRemoteSafe(targetPath);
           delete this.state.syncedFiles[targetPath];
           this.state.pendingQueue = this.state.pendingQueue.filter((op) => op.path !== targetPath);
+          this.diagnostics?.log("download", "Applied remote deletion", {
+            path: targetPath,
+            revision: change.revision,
+          });
           return { applied: true, conflict: false };
         }
         await this.saveConflictCopy(targetPath, local.bytes);
@@ -311,6 +433,7 @@ export class VaultSyncEngine {
     const { plainPath, targetHash } = decoded;
 
     if (isPathExcluded(plainPath, this.state.excludePatterns)) {
+      this.diagnostics?.log("filter", "Ignored remote change for excluded path", { path: plainPath });
       return { applied: false, conflict: false };
     }
 
@@ -374,132 +497,259 @@ export class VaultSyncEngine {
       mtimeMs: stat.mtimeMs,
     };
     this.state.pendingQueue = this.state.pendingQueue.filter((op) => op.path !== plainPath);
+    this.diagnostics?.log("download", "Downloaded and wrote remote file", {
+      path: plainPath,
+      revision: change.revision,
+      seq: change.seq,
+      size: stat.size,
+    });
     return { applied: true, conflict: hadConflict };
   }
 
-  private async flushPendingQueue(): Promise<{ pushed: number; conflicts: number; errors: number }> {
-    let pushed = 0;
+  private async flushPendingQueue(): Promise<{
+    uploaded: number;
+    conflicts: number;
+    errors: number;
+    lastError: string | null;
+  }> {
+    let uploaded = 0;
     let conflicts = 0;
     let errors = 0;
+    let lastError: string | null = null;
 
-    let index = 0;
-    while (index < this.state.pendingQueue.length) {
-      const op: PendingSyncOp = this.state.pendingQueue[index];
+    const opIds = this.state.pendingQueue.map((item) => item.id);
+
+    for (const opId of opIds) {
+      const op: PendingSyncOp | undefined = this.state.pendingQueue.find((item) => item.id === opId);
+      if (!op) continue;
+
       if (isPathExcluded(op.path, this.state.excludePatterns)) {
-        this.state.pendingQueue.splice(index, 1);
+        this.state.pendingQueue = this.state.pendingQueue.filter((item) => item.id !== op.id);
         continue;
       }
+
+      op.status = "processing";
+      await this.onPersistState(this.state);
 
       if (op.op === "upsert") {
         const local = await this.vault.readFile(op.path);
         if (!local) {
-          this.state.pendingQueue.splice(index, 1);
+          this.state.pendingQueue = this.state.pendingQueue.filter((item) => item.id !== op.id);
           continue;
         }
 
         const plainHash = await sha256HexBrowser(local.bytes);
-        let uploadBytes = local.bytes;
-        let uploadHash = plainHash;
-        let commitPath = op.path;
-        let encryptedMeta: string | null = null;
-
-        if (this.cryptoProvider) {
-          uploadBytes = await this.cryptoProvider.encryptBytes(local.bytes);
-          uploadHash = await sha256HexBrowser(uploadBytes);
-          commitPath = await this.cryptoProvider.blindPath(op.path);
-          encryptedMeta = await this.cryptoProvider.encryptMeta({
-            path: op.path,
-            size: local.size,
-            mtimeMs: local.mtimeMs,
-            plaintextHash: plainHash,
-          });
+        const tracked = this.state.syncedFiles[op.path];
+        if (
+          tracked &&
+          tracked.contentHash === plainHash &&
+          (!op.oldPath || op.oldPath === op.path)
+        ) {
+          // Local file already matches last confirmed server state; drop redundant op.
+          this.state.pendingQueue = reconcileCompletedOp(
+            this.state.pendingQueue,
+            op.id,
+            op.path,
+            { fileId: tracked.fileId, revision: tracked.revision },
+          );
+          continue;
         }
 
-        await this.transport.uploadBlob(uploadHash, uploadBytes);
-        const commit = await this.transport.commitMutation({
-          op: "upsert",
-          fileId: op.fileId,
-          path: commitPath,
+        op.contentHash = plainHash;
+
+        try {
+          let uploadBytes = local.bytes;
+          let uploadHash = plainHash;
+          let commitPath = op.path;
+          let encryptedMeta: string | null = null;
+
+          if (this.cryptoProvider) {
+            uploadBytes = await this.cryptoProvider.encryptBytes(local.bytes);
+            uploadHash = await sha256HexBrowser(uploadBytes);
+            commitPath = await this.cryptoProvider.blindPath(op.path);
+            encryptedMeta = await this.cryptoProvider.encryptMeta({
+              path: op.path,
+              size: local.size,
+              mtimeMs: local.mtimeMs,
+              plaintextHash: plainHash,
+            });
+          }
+
+          this.diagnostics?.log("upload", "Uploading file blob and committing mutation", {
+            path: op.path,
+            expectedRevision: op.expectedRevision,
+            size: uploadBytes.byteLength,
+            hashPrefix: uploadHash.slice(0, 12),
+            retryCount: op.retryCount,
+          });
+
+          await this.transport.uploadBlob(uploadHash, uploadBytes);
+          const commit = await this.transport.commitMutation({
+            op: "upsert",
+            fileId: op.fileId,
+            path: commitPath,
+            expectedRevision: op.expectedRevision,
+            contentHash: uploadHash,
+            size: uploadBytes.byteLength,
+            mtimeMs: local.mtimeMs,
+            encryptedMeta,
+          });
+
+          this.diagnostics?.log("response", "Received commit response", {
+            path: op.path,
+            status: commit.status,
+            ok: commit.ok,
+            revision: commit.file?.revision ?? null,
+            seq: commit.file?.seq ?? null,
+            error: commit.error ?? null,
+          });
+
+          if (commit.ok && commit.file) {
+            if (op.oldPath && op.oldPath !== op.path) {
+              delete this.state.syncedFiles[op.oldPath];
+            }
+            this.state.syncedFiles[op.path] = {
+              fileId: commit.file.fileId,
+              path: op.path,
+              revision: commit.file.revision,
+              contentHash: plainHash,
+              size: local.size,
+              mtimeMs: local.mtimeMs,
+            };
+            this.state.pendingQueue = reconcileCompletedOp(
+              this.state.pendingQueue,
+              op.id,
+              op.path,
+              { fileId: commit.file.fileId, revision: commit.file.revision },
+            );
+            if (!commit.convergent) {
+              uploaded += 1;
+            }
+            await this.onPersistState(this.state);
+            continue;
+          }
+
+          if (commit.status === 409) {
+            conflicts += 1;
+            await this.resolvePushConflict(op, local.bytes, commit.serverRecord ?? null);
+            this.state.pendingQueue = reconcileCompletedOp(
+              this.state.pendingQueue,
+              op.id,
+              op.path,
+            );
+            await this.onPersistState(this.state);
+            continue;
+          }
+
+          const message = commit.message || `Commit failed (${commit.status})`;
+          this.markOpFailed(op, message);
+          errors += 1;
+          lastError = message;
+          await this.onPersistState(this.state);
+          continue;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Upload failed";
+          this.markOpFailed(op, message);
+          errors += 1;
+          lastError = message;
+          await this.onPersistState(this.state);
+          continue;
+        }
+      }
+
+      // op.op === "delete"
+      try {
+        const deletePath = this.cryptoProvider
+          ? await this.cryptoProvider.blindPath(op.path)
+          : op.path;
+
+        this.diagnostics?.log("upload", "Committing file deletion", {
+          path: op.path,
           expectedRevision: op.expectedRevision,
-          contentHash: uploadHash,
-          size: uploadBytes.byteLength,
-          mtimeMs: local.mtimeMs,
-          encryptedMeta,
+          retryCount: op.retryCount,
         });
 
-        if (commit.ok && commit.file) {
-          if (op.oldPath && op.oldPath !== op.path) {
-            delete this.state.syncedFiles[op.oldPath];
+        const commit = await this.transport.commitMutation({
+          op: "delete",
+          fileId: op.fileId,
+          path: deletePath,
+          expectedRevision: op.expectedRevision,
+        });
+
+        this.diagnostics?.log("response", "Received delete commit response", {
+          path: op.path,
+          status: commit.status,
+          ok: commit.ok,
+          error: commit.error ?? null,
+        });
+
+        if (commit.ok || commit.status === 404) {
+          delete this.state.syncedFiles[op.path];
+          this.state.pendingQueue = reconcileCompletedOp(
+            this.state.pendingQueue,
+            op.id,
+            op.path,
+          );
+          if (commit.ok && !commit.convergent) {
+            uploaded += 1;
           }
-          this.state.syncedFiles[op.path] = {
-            fileId: commit.file.fileId,
-            path: op.path,
-            revision: commit.file.revision,
-            contentHash: plainHash,
-            size: local.size,
-            mtimeMs: local.mtimeMs,
-          };
-          this.state.pendingQueue.splice(index, 1);
-          pushed += 1;
+          await this.onPersistState(this.state);
           continue;
         }
 
         if (commit.status === 409) {
           conflicts += 1;
-          await this.resolvePushConflict(op, local.bytes, commit.serverRecord ?? null);
-          this.state.pendingQueue.splice(index, 1);
+          this.state.pendingQueue = reconcileCompletedOp(
+            this.state.pendingQueue,
+            op.id,
+            op.path,
+          );
+          if (commit.serverRecord && !commit.serverRecord.deletedAt && commit.serverRecord.contentHash) {
+            const decoded = await this.decodeRemoteChange(commit.serverRecord);
+            if (decoded) {
+              const remotePlainBytes = await this.downloadRemotePlainBytes(commit.serverRecord);
+              const stat = await this.writeRemoteSafe(decoded.plainPath, remotePlainBytes);
+              this.state.syncedFiles[decoded.plainPath] = {
+                fileId: commit.serverRecord.fileId,
+                path: decoded.plainPath,
+                revision: commit.serverRecord.revision,
+                contentHash: decoded.targetHash,
+                size: stat.size,
+                mtimeMs: stat.mtimeMs,
+              };
+            }
+          }
+          await this.onPersistState(this.state);
           continue;
         }
 
+        const message = commit.message || `Delete commit failed (${commit.status})`;
+        this.markOpFailed(op, message);
         errors += 1;
-        index += 1;
-        continue;
+        lastError = message;
+        await this.onPersistState(this.state);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Delete failed";
+        this.markOpFailed(op, message);
+        errors += 1;
+        lastError = message;
+        await this.onPersistState(this.state);
       }
-
-      const deletePath = this.cryptoProvider
-        ? await this.cryptoProvider.blindPath(op.path)
-        : op.path;
-
-      const commit = await this.transport.commitMutation({
-        op: "delete",
-        fileId: op.fileId,
-        path: deletePath,
-        expectedRevision: op.expectedRevision,
-      });
-
-      if (commit.ok || commit.status === 404) {
-        delete this.state.syncedFiles[op.path];
-        this.state.pendingQueue.splice(index, 1);
-        pushed += 1;
-        continue;
-      }
-
-      if (commit.status === 409) {
-        conflicts += 1;
-        this.state.pendingQueue.splice(index, 1);
-        if (commit.serverRecord && !commit.serverRecord.deletedAt && commit.serverRecord.contentHash) {
-          const decoded = await this.decodeRemoteChange(commit.serverRecord);
-          if (decoded) {
-            const remotePlainBytes = await this.downloadRemotePlainBytes(commit.serverRecord);
-            const stat = await this.writeRemoteSafe(decoded.plainPath, remotePlainBytes);
-            this.state.syncedFiles[decoded.plainPath] = {
-              fileId: commit.serverRecord.fileId,
-              path: decoded.plainPath,
-              revision: commit.serverRecord.revision,
-              contentHash: decoded.targetHash,
-              size: stat.size,
-              mtimeMs: stat.mtimeMs,
-            };
-          }
-        }
-        continue;
-      }
-
-      errors += 1;
-      index += 1;
     }
 
-    return { pushed, conflicts, errors };
+    return { uploaded, conflicts, errors, lastError };
+  }
+
+  private markOpFailed(op: PendingSyncOp, message: string): void {
+    op.retryCount += 1;
+    op.status = "failed";
+    op.lastError = message;
+    this.diagnostics?.log("retry", "Sync operation failed and remains queued for retry", {
+      path: op.path,
+      op: op.op,
+      retryCount: op.retryCount,
+      error: message,
+    });
   }
 
   private async resolvePushConflict(

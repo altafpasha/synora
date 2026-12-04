@@ -238,10 +238,10 @@ docker compose up -d --build
 SERVER_URL="https://${DOMAIN}"
 TUNNEL_STATUS="Connected"
 if [[ "$COMPOSE_PROFILES" == "quick" ]]; then
-  echo "Waiting for Cloudflare Quick Tunnel URL..."
+  echo "Waiting for Cloudflare Quick Tunnel URL (this can take up to 60s on first start)..."
   SERVER_URL=""
-  for _ in $(seq 1 20); do
-    SERVER_URL="$(docker compose logs --no-color cloudflared-quick 2>/dev/null | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
+  for _ in $(seq 1 30); do
+    SERVER_URL="$(docker compose logs --no-color cloudflared-quick 2>/dev/null | grep -oE 'https://[A-Za-z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
     if [[ -n "$SERVER_URL" ]]; then
       break
     fi
@@ -277,7 +277,12 @@ fi
 echo "- Cloudflare Tunnel: ${TUNNEL_STATUS}"
 echo
 echo "Next step:"
-echo "Open Obsidian -> Synora -> Connect Server (Create new vault with the URL and Connection key above)."
+echo "1. On your first device: Open Obsidian -> Settings -> Synora -> Create new vault (First device)"
+echo "   and enter the Server URL and Connection key above."
+echo "2. To pair additional devices with a QR code:"
+echo "   - Click 'Generate QR code' inside Obsidian on your connected device, OR"
+echo "   - Run 'sudo bash ${ROOT_DIR}/installer/pair.sh' on this VPS to display a 5-minute QR code."
+echo "   (For security, permanent Connection keys are never placed in QR codes.)"
 echo
 if [[ "$SHOW_ROTATE_NOTE" -eq 1 ]]; then
   echo "Credential security:"

@@ -114,7 +114,7 @@ export class SynoraSettingTab extends PluginSettingTab {
   private renderPairDeviceForm(containerEl: HTMLElement): void {
     containerEl.createEl("h3", { text: "Pair this device" });
     containerEl.createEl("p", {
-      text: "Scan the QR code from a connected device with your phone camera, or paste the pairing link or 12-character code below.",
+      text: "First device? Switch to 'Create new vault (First device)' above and enter your VPS Server URL and Connection key. To pair an additional device, scan the QR code from a connected device or run 'sudo bash installer/pair.sh' on your VPS.",
       cls: "synora-setting-note",
     });
 
@@ -340,6 +340,18 @@ export class SynoraSettingTab extends PluginSettingTab {
       : "Never";
 
     summary.createEl("div", {
+      text: `Sync status: ${this.plugin.getSyncPhaseLabel()}`,
+      cls: this.plugin.settings.syncState.lastSyncError ? "synora-text-error" : "synora-setting-note",
+    });
+
+    if (this.plugin.settings.syncState.lastSyncError) {
+      summary.createEl("div", {
+        text: `Last error: ${this.plugin.settings.syncState.lastSyncError}`,
+        cls: "synora-text-error",
+      });
+    }
+
+    summary.createEl("div", {
       text: `Tracked files: ${trackedCount} · Queued offline changes: ${queuedCount} · Last synced: ${lastSyncText}`,
       cls: "synora-setting-note",
     });
@@ -487,7 +499,7 @@ export class SynoraSettingTab extends PluginSettingTab {
       );
 
     containerEl.createEl("h3", { text: "Pair another device" });
-    const pairingHost = containerEl.createDiv();
+    let pairingHost: HTMLElement;
 
     new Setting(containerEl)
       .setName("QR code enrollment")
@@ -518,6 +530,8 @@ export class SynoraSettingTab extends PluginSettingTab {
           }),
       );
 
+    pairingHost = containerEl.createDiv();
+
     if (this.activePairing) {
       this.cleanupPairingTimer = renderPairingCard(
         pairingHost,
@@ -544,7 +558,7 @@ export class SynoraSettingTab extends PluginSettingTab {
     const auditHost = containerEl.createDiv();
     new Setting(containerEl)
       .setName("Recent vault security events")
-      .setDesc("Shows vault creation, pairing, E2EE activation, and revocation events (no secrets or note contents).")
+      .setDesc("Shows vault creation, E2EE activation, pairing, and revocation events (no secrets or note contents).")
       .addButton((button) =>
         button.setButtonText("Refresh").onClick(async () => {
           await this.loadAuditLog(auditHost);
@@ -552,6 +566,66 @@ export class SynoraSettingTab extends PluginSettingTab {
       );
 
     void this.loadAuditLog(auditHost);
+
+    containerEl.createEl("h3", { text: "Sync diagnostics" });
+    const diagHost = containerEl.createDiv();
+    new Setting(containerEl)
+      .setName("Recent sync events & queue")
+      .setDesc("Diagnostic log of file events, queue operations, uploads, and downloads (never includes tokens or note text).")
+      .addButton((button) =>
+        button.setButtonText("Copy logs").onClick(async () => {
+          try {
+            await navigator.clipboard.writeText(this.plugin.diagnostics.formatText() || "No diagnostic events yet.");
+            new Notice("Diagnostic logs copied.");
+          } catch {
+            new Notice("Could not copy diagnostic logs.");
+          }
+        }),
+      )
+      .addButton((button) =>
+        button.setButtonText("Refresh").onClick(() => {
+          this.renderDiagnostics(diagHost);
+        }),
+      );
+
+    this.renderDiagnostics(diagHost);
+  }
+
+  private renderDiagnostics(container: HTMLElement): void {
+    container.empty();
+    const queue = this.plugin.settings.syncState.pendingQueue;
+    if (queue.length > 0) {
+      container.createEl("div", {
+        text: `Pending queue (${queue.length}):`,
+        cls: "synora-summary-title",
+      });
+      for (const op of queue.slice(0, 10)) {
+        const err = op.lastError ? ` · Error: ${op.lastError}` : "";
+        container.createEl("div", {
+          text: `${op.op.toUpperCase()} ${op.path} [${op.status}, retries=${op.retryCount}]${err}`,
+          cls: op.status === "failed" ? "synora-text-error" : "synora-setting-note",
+        });
+      }
+    }
+
+    const entries = this.plugin.diagnostics.getEntries().slice(-15).reverse();
+    if (entries.length === 0) {
+      container.createEl("p", {
+        text: "No sync diagnostic events recorded in this session yet.",
+        cls: "synora-setting-note",
+      });
+      return;
+    }
+
+    const pre = container.createEl("pre", { cls: "synora-diag-log" });
+    pre.setText(
+      entries
+        .map((e) => {
+          const meta = e.meta ? ` ${JSON.stringify(e.meta)}` : "";
+          return `[${e.timestamp.slice(11, 19)}] [${e.category}] ${e.message}${meta}`;
+        })
+        .join("\n"),
+    );
   }
 
   private async loadDeviceList(container: HTMLElement): Promise<void> {

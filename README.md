@@ -18,8 +18,8 @@ Existing self-hosted sync setups often require configuring databases, reverse pr
 - **Desktop & mobile compatibility** — built purely with Obsidian APIs and standard browser/WebView APIs (no Node.js or Electron dependencies inside the plugin).
 
 > **Important notes & current status**
-> - **Mobile background limits:** Android and iOS suspend background apps and WebViews, so Synora focuses on fast foreground sync, real-time WebSocket updates while active, and reliable reconnect/resume sync rather than continuous background syncing.
-> - **Testing scope:** All automated unit and integration suites pass locally (`20` server tests, `8` plugin tests). Physical Android/iOS device QA ([docs/MOBILE_QA.md](docs/MOBILE_QA.md)) and live Ubuntu VPS container runs should still be validated on your target hardware.
+> - **Mobile background limits:** Android and iOS suspend background apps and WebViews, so Synora focuses on fast foreground sync, real-time WebSocket updates + 15s active-window polling fallback, and reliable reconnect/resume sync rather than continuous background syncing.
+> - **Testing scope:** All automated unit and integration suites pass locally (`21` server tests including a real two-vault HTTP + server-restart E2E test, `10` plugin tests). Physical Android/iOS device QA ([docs/MOBILE_QA.md](docs/MOBILE_QA.md)) and live Ubuntu VPS container runs should still be validated on your target hardware.
 
 ---
 
@@ -58,7 +58,9 @@ Synora API (Node.js 22 + Fastify + WebSocket)
 ### 3. Bidirectional Sync & Conflict Safety
 
 - **Incremental cursor & blobs:** Devices upload binary content once (`PUT /api/sync/blobs/:hash` verified by SHA-256), commit revisions (`POST /api/sync/commit`), and pull changes monotonically (`GET /api/sync/changes?since=<seq>`).
-- **Real-time + offline recovery:** Active clients receive `sync_available` notifications over `/ws`; offline edits persist in a local queue and flush automatically on startup, network reconnect (`online`), or mobile foreground resume (`visibilitychange` / `pageshow`).
+- **Content-hash scanning & race-safe queue:** Startup/sync scans verify files by SHA-256 content hash (not timestamps alone). Each queued operation tracks `path`, `op`, `contentHash`, `expectedRevision`, `retryCount`, `status`, and `lastError`, using operation IDs so concurrent edits made mid-upload are preserved and rebased instead of dropped.
+- **Real-time + polling + offline recovery:** Active clients receive `sync_available` notifications over `/ws`, fall back to 15-second polling while visible, flush active editor buffers before manual sync, and flush persisted offline changes on startup, network reconnect (`online`), or mobile foreground resume (`visibilitychange` / `pageshow`).
+- **Accurate status & diagnostics:** Status distinguishes `Connected`, `Scanning vault`, `Uploading`, `Downloading`, `Up to date`, `Offline`, `Failed`, and `Conflict detected`, reports exact uploaded/downloaded/conflict counts (or `Already up to date.`), and records sanitized diagnostic logs in **Settings → Synora → Sync diagnostics** without logging tokens or note contents.
 - **Conflict preservation:** If two devices edit the same note concurrently—or one deletes a note edited offline on another—Synora never overwrites silently. It saves the local edit as `<name>.conflict-<timestamp>-<device>.<ext>` and surfaces it in **Synora: Review sync conflicts**.
 - **Default exclusions:** `.obsidian/`, `.git/`, `.trash/`, `.DS_Store`, and `Thumbs.db` are excluded by default (configurable in plugin settings).
 
@@ -114,7 +116,9 @@ Then in Obsidian: **Settings → Community plugins → Turn on community plugins
 
 ### Step 4: Pair Additional Devices (Phone, Tablet, Second Computer)
 
-1. On your connected device, click **Generate QR code** in **Settings → Synora** (or run the command **Synora: Pair another device (QR code)**).
+1. Generate a 5-minute, single-use pairing QR code in **either** of two ways:
+   - **In Obsidian (on any connected device):** Click **Generate QR code** in **Settings → Synora** (or run **Synora: Pair another device (QR code)**), **or**
+   - **On your VPS terminal:** Run `sudo bash installer/pair.sh` to print a scannable QR code and 12-character code directly in SSH.
 2. On the new device:
    - Scan the QR code with your camera to open Obsidian's pairing confirmation modal, **or**
    - Paste the `obsidian://synora-pair?...` link or 12-character code (`XXXX-XXXX-XXXX`) under **Pair existing vault (QR / code)**.

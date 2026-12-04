@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --experimental-strip-types --test test/*.test.js"
   },
   "dependencies": {
     "@fastify/websocket": "^11.3.8",
-    "fastify": "^5.2.1"
+    "fastify": "^5.2.1",
+    "uqr": "^0.1.3"
   }
 }

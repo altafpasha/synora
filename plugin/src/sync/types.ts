@@ -7,15 +7,31 @@ export interface LocalSyncRecord {
   mtimeMs: number;
 }
 
+export type PendingOpStatus = "pending" | "processing" | "failed";
+
 export interface PendingSyncOp {
   id: string;
   op: "upsert" | "delete";
   path: string;
   oldPath?: string;
   fileId?: string;
+  contentHash?: string;
   expectedRevision: number;
+  retryCount: number;
+  status: PendingOpStatus;
+  lastError: string | null;
   queuedAt: string;
 }
+
+export type SyncPhase =
+  | "connected"
+  | "scanning"
+  | "uploading"
+  | "downloading"
+  | "up_to_date"
+  | "offline"
+  | "failed"
+  | "conflict";
 
 export interface RemoteChangeRecord {
   fileId: string;
@@ -58,6 +74,7 @@ export interface ChangesResponse {
 export interface CommitResult {
   status: number;
   ok: boolean;
+  convergent?: boolean;
   file?: RemoteChangeRecord;
   serverRecord?: RemoteChangeRecord | null;
   error?: string;
@@ -71,6 +88,7 @@ export interface SyncStateSnapshot {
   excludePatterns: string[];
   lastSyncAt: string | null;
   lastConflictCount: number;
+  lastSyncError?: string | null;
 }
 
 export interface VaultFileStat {

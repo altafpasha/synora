@@ -1,4 +1,4 @@
-import { Notice, Platform, Plugin, TFile } from "obsidian";
+import { Notice, Platform, Plugin, TFile, TextFileView } from "obsidian";
 import {
   SynoraApiError,
   completePairing,
@@ -38,27 +38,48 @@ import {
   unlockE2eeWithPassphrase,
   type E2eeConfig,
 } from "./sync/crypto";
+import { DiagnosticLogger } from "./sync/diagnostics";
 import { VaultSyncEngine } from "./sync/engine";
 import { DEFAULT_EXCLUDE_PATTERNS, isPathExcluded } from "./sync/filters";
 import { ObsidianVaultAdapter } from "./sync/obsidian-vault-adapter";
-import { enqueueDeleteOp, enqueueRenameOp, enqueueUpsertOp } from "./sync/queue";
-import type { SyncStateSnapshot, VaultCryptoAdapter } from "./sync/types";
+import {
+  enqueueDeleteOp,
+  enqueueRenameOp,
+  enqueueUpsertOp,
+  normalizePendingQueue,
+} from "./sync/queue";
+import type { SyncPhase, SyncStateSnapshot, VaultCryptoAdapter } from "./sync/types";
 
 const SYNC_DEBOUNCE_MS = 1200;
+const POLL_SYNC_INTERVAL_MS = 15000;
 const RETRY_SYNC_MIN_MS = 5000;
 const RETRY_SYNC_MAX_MS = 60000;
 const WS_RECONNECT_MIN_MS = 2000;
 const WS_RECONNECT_MAX_MS = 30000;
 const CONFLICT_FILE_RE = /\.conflict-\d{8}-\d{6}-[a-z0-9-]+(?:-\d+)?(?:\.[^./]+)?$/;
 
+const PHASE_LABELS: Record<SyncPhase, string> = {
+  connected: "Connected",
+  scanning: "Scanning vault",
+  uploading: "Uploading",
+  downloading: "Downloading",
+  up_to_date: "Up to date",
+  offline: "Offline",
+  failed: "Failed",
+  conflict: "Conflict detected",
+};
+
 export default class SynoraPlugin extends Plugin {
   settings: SynoraSettings;
+  readonly diagnostics = new DiagnosticLogger();
+  private currentPhase: SyncPhase = "connected";
   private statusEl: HTMLElement | null = null;
   private syncEngine: VaultSyncEngine | null = null;
   private cryptoAdapter: VaultCryptoAdapter | null = null;
   private remoteWritePaths = new Map<string, number>();
   private syncDebounceTimer: number | null = null;
   private retrySyncTimer: number | null = null;
+  private pollSyncTimer: number | null = null;
   private retrySyncDelayMs = RETRY_SYNC_MIN_MS;
   private ws: WebSocket | null = null;
   private wsReconnectTimer: number | null = null;
@@ -72,7 +93,7 @@ export default class SynoraPlugin extends Plugin {
     this.addSettingTab(new SynoraSettingTab(this.app, this));
     this.statusEl = this.addStatusBarItem();
     this.statusEl.addClass("synora-status");
-    this.renderStatus(this.isConnected() ? "Ready" : "Not connected");
+    this.renderStatus(this.isConnected() ? "Connected" : "Not connected");
 
     this.addCommand({
       id: "test-connection",
@@ -142,6 +163,7 @@ export default class SynoraPlugin extends Plugin {
       if (this.settings.syncEnabled) {
         this.rebuildSyncEngine();
         this.connectWebSocket();
+        this.startPollTimer();
         void this.syncNow(false);
       }
     });
@@ -150,6 +172,7 @@ export default class SynoraPlugin extends Plugin {
   onunload(): void {
     this.unloading = true;
     this.clearTimers();
+    this.stopPollTimer();
     this.disconnectWebSocket();
     this.statusEl?.remove();
   }
@@ -175,7 +198,7 @@ export default class SynoraPlugin extends Plugin {
           rawSync.syncedFiles && typeof rawSync.syncedFiles === "object"
             ? rawSync.syncedFiles
             : {},
-        pendingQueue: Array.isArray(rawSync.pendingQueue) ? rawSync.pendingQueue : [],
+        pendingQueue: normalizePendingQueue(rawSync.pendingQueue),
         excludePatterns:
           Array.isArray(rawSync.excludePatterns) && rawSync.excludePatterns.length > 0
             ? rawSync.excludePatterns
@@ -183,6 +206,7 @@ export default class SynoraPlugin extends Plugin {
         lastSyncAt: typeof rawSync.lastSyncAt === "string" ? rawSync.lastSyncAt : null,
         lastConflictCount:
           typeof rawSync.lastConflictCount === "number" ? rawSync.lastConflictCount : 0,
+        lastSyncError: typeof rawSync.lastSyncError === "string" ? rawSync.lastSyncError : null,
       },
     };
   }
@@ -197,6 +221,13 @@ export default class SynoraPlugin extends Plugin {
 
   isE2eeLocked(): boolean {
     return Boolean(this.settings.vaultE2ee?.enabled && !this.cryptoAdapter);
+  }
+
+  getSyncPhaseLabel(): string {
+    if (!this.isConnected()) return "Not connected";
+    if (this.isE2eeLocked()) return "Locked (passphrase required)";
+    if (!this.settings.syncEnabled) return "Sync paused";
+    return PHASE_LABELS[this.currentPhase];
   }
 
   findConflictFiles(): TFile[] {
@@ -225,15 +256,22 @@ export default class SynoraPlugin extends Plugin {
     }
   }
 
+  private setPhase(phase: SyncPhase): void {
+    this.currentPhase = phase;
+    this.renderStatus(PHASE_LABELS[phase]);
+  }
+
   async setSyncEnabled(enabled: boolean): Promise<void> {
     this.settings.syncEnabled = enabled;
     await this.saveSettings();
     if (enabled && this.isConnected() && !this.isE2eeLocked()) {
       this.rebuildSyncEngine();
       this.connectWebSocket();
+      this.startPollTimer();
       void this.syncNow(false);
     } else {
       this.disconnectWebSocket();
+      this.stopPollTimer();
       this.clearRetryTimer();
       this.syncEngine = null;
       this.renderStatus(this.isConnected() ? "Sync paused" : "Not connected");
@@ -243,6 +281,7 @@ export default class SynoraPlugin extends Plugin {
   async clearConnection(): Promise<void> {
     const preservedUrl = this.settings.serverUrl;
     this.clearTimers();
+    this.stopPollTimer();
     this.disconnectWebSocket();
     this.syncEngine = null;
     this.cryptoAdapter = null;
@@ -302,12 +341,13 @@ export default class SynoraPlugin extends Plugin {
         syncState: createDefaultSyncState(),
       };
       await this.saveSettings();
-      this.renderStatus("Connected");
+      this.setPhase("connected");
       new Notice(`Connected vault "${response.vault.name}" to Synora.`);
 
       if (this.settings.syncEnabled) {
         this.rebuildSyncEngine();
         this.connectWebSocket();
+        this.startPollTimer();
         void this.syncNow(false);
       }
       return true;
@@ -358,11 +398,12 @@ export default class SynoraPlugin extends Plugin {
         return true;
       }
 
-      this.renderStatus("Connected");
+      this.setPhase("connected");
       new Notice(`Paired "${response.device.name}" with vault "${response.vault.name}".`);
       if (this.settings.syncEnabled) {
         this.rebuildSyncEngine();
         this.connectWebSocket();
+        this.startPollTimer();
         void this.syncNow(false);
       }
       return true;
@@ -383,11 +424,12 @@ export default class SynoraPlugin extends Plugin {
       this.cryptoAdapter = createVaultCryptoAdapter(keys);
       this.settings.e2eeMasterKeyB64 = masterKeyB64;
       await this.saveSettings();
-      this.renderStatus("Unlocked");
+      this.setPhase("connected");
       new Notice("Vault encryption unlocked.");
       if (this.settings.syncEnabled) {
         this.rebuildSyncEngine();
         this.connectWebSocket();
+        this.startPollTimer();
         void this.syncNow(false);
       }
       return true;
@@ -434,41 +476,90 @@ export default class SynoraPlugin extends Plugin {
       return;
     }
 
+    await this.flushActiveEditor();
+
     if (!this.syncEngine) {
       this.rebuildSyncEngine();
     }
     if (!this.syncEngine) return;
 
     this.clearRetryTimer();
-    this.renderStatus("Syncing...");
+    this.setPhase("scanning");
     try {
       const summary = await this.syncEngine.syncNow();
       const queued = this.settings.syncState.pendingQueue.length;
-      if (summary.errors > 0 || queued > 0) {
-        this.renderStatus(`Queued (${queued})`);
+
+      if (summary.errors > 0) {
+        this.setPhase("failed");
         this.scheduleRetrySync();
-      } else {
-        this.retrySyncDelayMs = RETRY_SYNC_MIN_MS;
-        this.renderStatus("Synced");
+        if (showNotice) {
+          new Notice(
+            `Synora sync failed (${queued} queued): ${summary.lastError ?? "See diagnostics."}`,
+          );
+        }
+        return;
       }
+
+      this.retrySyncDelayMs = RETRY_SYNC_MIN_MS;
+      if (summary.conflicts > 0) {
+        this.setPhase("conflict");
+      } else {
+        this.setPhase("up_to_date");
+      }
+
       if (showNotice) {
-        new Notice(
-          `Synora sync complete: ${summary.pulled} pulled, ${summary.pushed} pushed${summary.conflicts > 0 ? `, ${summary.conflicts} conflicts preserved` : ""}.`,
-        );
+        if (summary.uploaded === 0 && summary.downloaded === 0 && summary.conflicts === 0) {
+          new Notice("Already up to date.");
+        } else {
+          new Notice(
+            `Sync complete:\n${summary.uploaded} uploaded\n${summary.downloaded} downloaded\n${summary.conflicts} conflicts`,
+          );
+        }
       }
     } catch (error) {
       this.logSafeError("Vault sync failed", error);
       if (error instanceof SynoraApiError && error.code === "device_revoked") {
         this.renderStatus("Revoked");
         this.disconnectWebSocket();
+        this.stopPollTimer();
         if (showNotice) new Notice("This device has been revoked.");
         return;
       }
-      this.renderStatus("Offline (queued)");
-      this.scheduleRetrySync();
-      if (showNotice) {
-        new Notice("Synora is offline. Local edits stay safely queued until reconnect.");
+
+      const isServerOrAuthError = error instanceof SynoraApiError && error.status >= 400 && error.status < 500;
+      const errMessage = this.describeError(
+        error,
+        "Could not reach Synora. Local edits remain queued.",
+      );
+      this.settings.syncState.lastSyncError = errMessage;
+      await this.saveSettings();
+      this.diagnostics.log("retry", "Sync pass interrupted", { error: errMessage });
+
+      if (isServerOrAuthError) {
+        this.setPhase("failed");
+      } else {
+        this.setPhase("offline");
+        this.scheduleRetrySync();
       }
+
+      if (showNotice) {
+        new Notice(
+          isServerOrAuthError
+            ? `Synora sync failed: ${errMessage}`
+            : "Synora is offline. Local edits stay safely queued until reconnect.",
+        );
+      }
+    }
+  }
+
+  private async flushActiveEditor(): Promise<void> {
+    try {
+      const activeView = this.app.workspace.getActiveViewOfType(TextFileView);
+      if (activeView) {
+        await activeView.save();
+      }
+    } catch {
+      // Best-effort flush before scanning disk.
     }
   }
 
@@ -548,13 +639,7 @@ export default class SynoraPlugin extends Plugin {
         this.settings.vaultE2ee = data.vault.e2ee;
         await this.saveSettings();
       }
-      this.renderStatus(
-        this.isE2eeLocked()
-          ? "Locked (passphrase required)"
-          : this.settings.syncEnabled
-            ? "Connected"
-            : "Sync paused",
-      );
+      this.renderStatus(this.getSyncPhaseLabel());
       if (showNotice) {
         const vaultPart = data.vault ? ` · Vault "${data.vault.name}"` : "";
         new Notice(
@@ -570,10 +655,10 @@ export default class SynoraPlugin extends Plugin {
         } else if (error.status === 401) {
           this.renderStatus("Unauthorized");
         } else {
-          this.renderStatus("Server error");
+          this.setPhase("failed");
         }
       } else {
-        this.renderStatus("Offline");
+        this.setPhase("offline");
       }
       if (showNotice) {
         new Notice(this.describeError(error, "Could not reach Synora. Check the URL and network."));
@@ -614,6 +699,10 @@ export default class SynoraPlugin extends Plugin {
       state: this.settings.syncState,
       deviceName: this.settings.deviceName || this.getDefaultDeviceName(),
       cryptoProvider: this.cryptoAdapter,
+      diagnostics: this.diagnostics,
+      onPhaseChange: (phase) => {
+        this.setPhase(phase);
+      },
       onPersistState: async (nextState) => {
         this.settings.syncState = nextState;
         await this.saveSettings();
@@ -630,7 +719,7 @@ export default class SynoraPlugin extends Plugin {
           } else {
             this.remoteWritePaths.set(filePath, count - 1);
           }
-        }, 250);
+        }, 500);
       },
       onNotice: (message) => {
         new Notice(message);
@@ -646,6 +735,7 @@ export default class SynoraPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("create", (file) => {
         if (!(file instanceof TFile)) return;
+        this.diagnostics.log("event", "Vault create event received", { path: file.path });
         this.handleLocalUpsertEvent(file.path);
       }),
     );
@@ -653,6 +743,7 @@ export default class SynoraPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
         if (!(file instanceof TFile)) return;
+        this.diagnostics.log("event", "Vault modify event received", { path: file.path });
         this.handleLocalUpsertEvent(file.path);
       }),
     );
@@ -660,15 +751,23 @@ export default class SynoraPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("delete", (file) => {
         if (!(file instanceof TFile)) return;
+        this.diagnostics.log("event", "Vault delete event received", { path: file.path });
         if (!this.isConnected() || !this.settings.syncEnabled) return;
-        if (this.isSuppressedRemotePath(file.path)) return;
-        if (isPathExcluded(file.path, this.settings.syncState.excludePatterns)) return;
+        if (this.isSuppressedRemotePath(file.path)) {
+          this.diagnostics.log("filter", "Ignored remote-write delete event", { path: file.path });
+          return;
+        }
+        if (isPathExcluded(file.path, this.settings.syncState.excludePatterns)) {
+          this.diagnostics.log("filter", "Excluded delete path", { path: file.path });
+          return;
+        }
 
         const tracked = this.settings.syncState.syncedFiles[file.path];
         this.settings.syncState.pendingQueue = enqueueDeleteOp(
           this.settings.syncState.pendingQueue,
           { path: file.path, tracked },
         );
+        this.diagnostics.log("queue", "Enqueued delete operation", { path: file.path });
         void this.saveSettings();
         this.scheduleDebouncedSync();
       }),
@@ -677,8 +776,15 @@ export default class SynoraPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
         if (!(file instanceof TFile)) return;
+        this.diagnostics.log("event", "Vault rename event received", {
+          oldPath,
+          newPath: file.path,
+        });
         if (!this.isConnected() || !this.settings.syncEnabled) return;
-        if (this.isSuppressedRemotePath(file.path) || this.isSuppressedRemotePath(oldPath)) return;
+        if (this.isSuppressedRemotePath(file.path) || this.isSuppressedRemotePath(oldPath)) {
+          this.diagnostics.log("filter", "Ignored remote-write rename event", { path: file.path });
+          return;
+        }
 
         const oldExcluded = isPathExcluded(oldPath, this.settings.syncState.excludePatterns);
         const newExcluded = isPathExcluded(file.path, this.settings.syncState.excludePatterns);
@@ -701,6 +807,10 @@ export default class SynoraPlugin extends Plugin {
             { oldPath, newPath: file.path, trackedOld },
           );
         }
+        this.diagnostics.log("queue", "Enqueued rename operation", {
+          oldPath,
+          newPath: file.path,
+        });
         void this.saveSettings();
         this.scheduleDebouncedSync();
       }),
@@ -709,14 +819,24 @@ export default class SynoraPlugin extends Plugin {
 
   private handleLocalUpsertEvent(filePath: string): void {
     if (!this.isConnected() || !this.settings.syncEnabled) return;
-    if (this.isSuppressedRemotePath(filePath)) return;
-    if (isPathExcluded(filePath, this.settings.syncState.excludePatterns)) return;
+    if (this.isSuppressedRemotePath(filePath)) {
+      this.diagnostics.log("filter", "Ignored remote-write upsert event", { path: filePath });
+      return;
+    }
+    if (isPathExcluded(filePath, this.settings.syncState.excludePatterns)) {
+      this.diagnostics.log("filter", "Excluded path", { path: filePath });
+      return;
+    }
 
     const tracked = this.settings.syncState.syncedFiles[filePath];
     this.settings.syncState.pendingQueue = enqueueUpsertOp(
       this.settings.syncState.pendingQueue,
       { path: filePath, tracked },
     );
+    this.diagnostics.log("queue", "Enqueued upsert operation", {
+      path: filePath,
+      expectedRevision: tracked?.revision ?? 0,
+    });
     void this.saveSettings();
     this.scheduleDebouncedSync();
   }
@@ -744,6 +864,28 @@ export default class SynoraPlugin extends Plugin {
     }, delay);
   }
 
+  private startPollTimer(): void {
+    if (this.pollSyncTimer !== null) return;
+    this.pollSyncTimer = window.setInterval(() => {
+      if (
+        !this.unloading &&
+        document.visibilityState === "visible" &&
+        this.isConnected() &&
+        this.settings.syncEnabled &&
+        !this.isE2eeLocked()
+      ) {
+        void this.syncNow(false);
+      }
+    }, POLL_SYNC_INTERVAL_MS);
+  }
+
+  private stopPollTimer(): void {
+    if (this.pollSyncTimer !== null) {
+      window.clearInterval(this.pollSyncTimer);
+      this.pollSyncTimer = null;
+    }
+  }
+
   private clearRetryTimer(): void {
     if (this.retrySyncTimer !== null) {
       window.clearTimeout(this.retrySyncTimer);
@@ -763,6 +905,7 @@ export default class SynoraPlugin extends Plugin {
     const resumeSync = () => {
       if (this.isConnected() && this.settings.syncEnabled && !this.isE2eeLocked()) {
         this.retrySyncDelayMs = RETRY_SYNC_MIN_MS;
+        this.startPollTimer();
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
           this.connectWebSocket();
         }
@@ -773,9 +916,9 @@ export default class SynoraPlugin extends Plugin {
     this.registerDomEvent(window, "online", resumeSync);
     this.registerDomEvent(window, "pageshow", resumeSync);
     this.registerDomEvent(window, "pagehide", () => {
-      // Mobile OS suspension flush: persist queue state & pause timers cleanly.
       void this.saveSettings();
       this.clearTimers();
+      this.stopPollTimer();
     });
 
     this.registerDomEvent(document, "visibilitychange", () => {
@@ -815,6 +958,9 @@ export default class SynoraPlugin extends Plugin {
           return;
         }
         if (msg.type === "sync_available" && msg.updatedByDeviceId !== this.settings.deviceId) {
+          this.diagnostics.log("download", "WebSocket sync_available received", {
+            seq: typeof msg.seq === "number" ? msg.seq : null,
+          });
           void this.syncNow(false);
           return;
         }
@@ -871,6 +1017,7 @@ export default class SynoraPlugin extends Plugin {
     if (error instanceof SynoraApiError && error.code === "device_revoked") {
       this.renderStatus("Revoked");
       this.disconnectWebSocket();
+      this.stopPollTimer();
     }
   }
 

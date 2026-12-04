@@ -296,6 +296,11 @@ export class SqliteStore {
     return this.mapVault(row);
   }
 
+  async listVaults() {
+    const rows = this.requireDb().prepare("SELECT * FROM vaults ORDER BY created_at ASC").all();
+    return rows.map((row) => this.mapVault(row));
+  }
+
   async getDeviceById(deviceId) {
     const row = this.requireDb().prepare("SELECT * FROM devices WHERE id = ?").get(deviceId);
     return this.mapDevice(row);

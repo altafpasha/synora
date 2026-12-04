@@ -72,3 +72,15 @@
   border-radius: 6px;
   background-color: var(--background-primary);
 }
+
+.synora-diag-log {
+  font-size: 11px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
