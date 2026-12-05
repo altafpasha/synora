@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { VaultSyncEngine } from "../../plugin/src/sync/engine.ts";
-import { DEFAULT_EXCLUDE_PATTERNS } from "../../plugin/src/sync/filters.ts";
+import { getDefaultExcludePatterns } from "../../plugin/src/sync/filters.ts";
 import { buildApp } from "../src/app.js";
 
 const TEST_API_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -129,7 +129,7 @@ function makeState() {
     lastSeq: 0,
     syncedFiles: {},
     pendingQueue: [],
-    excludePatterns: [...DEFAULT_EXCLUDE_PATTERNS],
+    excludePatterns: getDefaultExcludePatterns(".obsidian"),
     lastSyncAt: null,
     lastConflictCount: 0,
     lastSyncError: null,
