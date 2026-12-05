@@ -42,7 +42,7 @@ import {
 } from "./sync/crypto";
 import { DiagnosticLogger } from "./sync/diagnostics";
 import { VaultSyncEngine } from "./sync/engine";
-import { DEFAULT_EXCLUDE_PATTERNS, isPathExcluded } from "./sync/filters";
+import { getDefaultExcludePatterns, isPathExcluded } from "./sync/filters";
 import { ObsidianVaultAdapter } from "./sync/obsidian-vault-adapter";
 import {
   enqueueDeleteOp,
@@ -99,7 +99,7 @@ export default class SynoraPlugin extends Plugin {
 
     this.addCommand({
       id: "test-connection",
-      name: "Synora: Test server connection",
+      name: "Test server connection",
       callback: () => {
         void this.testConnection(true);
       },
@@ -107,7 +107,7 @@ export default class SynoraPlugin extends Plugin {
 
     this.addCommand({
       id: "sync-now",
-      name: "Synora: Sync vault now",
+      name: "Sync vault now",
       callback: () => {
         void this.syncNow(true);
       },
@@ -115,7 +115,7 @@ export default class SynoraPlugin extends Plugin {
 
     this.addCommand({
       id: "pair-device",
-      name: "Synora: Pair another device (QR code)",
+      name: "Pair another device (QR code)",
       callback: () => {
         new PairDeviceModal(this.app, this).open();
       },
@@ -123,7 +123,7 @@ export default class SynoraPlugin extends Plugin {
 
     this.addCommand({
       id: "scan-pairing-qr",
-      name: "Synora: Scan pairing QR code",
+      name: "Scan pairing QR code",
       callback: () => {
         new QrScanModal(this.app, (rawPayload) => {
           const parsed = parsePairingInput(rawPayload);
@@ -143,7 +143,7 @@ export default class SynoraPlugin extends Plugin {
 
     this.addCommand({
       id: "review-conflicts",
-      name: "Synora: Review sync conflicts",
+      name: "Review sync conflicts",
       callback: () => {
         new ConflictRecoveryModal(this.app, this).open();
       },
@@ -202,7 +202,7 @@ export default class SynoraPlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const raw = (await this.loadData()) as Partial<SynoraSettings> | null;
     const rawSync = (raw?.syncState ?? {}) as Partial<SyncStateSnapshot>;
-    const defaults = createDefaultSyncState();
+    const defaults = createDefaultSyncState(this.app.vault.configDir);
 
     this.settings = {
       serverUrl: typeof raw?.serverUrl === "string" ? raw.serverUrl : DEFAULT_SETTINGS.serverUrl,
@@ -224,7 +224,7 @@ export default class SynoraPlugin extends Plugin {
         excludePatterns:
           Array.isArray(rawSync.excludePatterns) && rawSync.excludePatterns.length > 0
             ? rawSync.excludePatterns
-            : [...DEFAULT_EXCLUDE_PATTERNS],
+            : getDefaultExcludePatterns(this.app.vault.configDir),
         lastSyncAt: typeof rawSync.lastSyncAt === "string" ? rawSync.lastSyncAt : null,
         lastConflictCount:
           typeof rawSync.lastConflictCount === "number" ? rawSync.lastConflictCount : 0,
@@ -310,7 +310,7 @@ export default class SynoraPlugin extends Plugin {
     this.settings = {
       ...DEFAULT_SETTINGS,
       serverUrl: preservedUrl,
-      syncState: createDefaultSyncState(),
+      syncState: createDefaultSyncState(this.app.vault.configDir),
     };
     await this.saveSettings();
     this.renderStatus("Not connected");
@@ -360,7 +360,7 @@ export default class SynoraPlugin extends Plugin {
         deviceToken: response.deviceToken,
         vaultE2ee: response.vault.e2ee ?? null,
         e2eeMasterKeyB64: masterKeyB64,
-        syncState: createDefaultSyncState(),
+        syncState: createDefaultSyncState(this.app.vault.configDir),
       };
       await this.saveSettings();
       this.setPhase("connected");
@@ -409,7 +409,7 @@ export default class SynoraPlugin extends Plugin {
         deviceToken: response.deviceToken,
         vaultE2ee: response.vault.e2ee ?? null,
         e2eeMasterKeyB64: "",
-        syncState: createDefaultSyncState(),
+        syncState: createDefaultSyncState(this.app.vault.configDir),
       };
       await this.saveSettings();
 

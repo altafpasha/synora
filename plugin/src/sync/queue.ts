@@ -1,8 +1,8 @@
 import type { LocalSyncRecord, PendingSyncOp } from "./types";
 
 function makeOpId(): string {
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    return globalThis.crypto.randomUUID();
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
   }
   return `op_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }

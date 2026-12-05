@@ -47,14 +47,14 @@ async function deriveMasterBytes(
   iterations: number,
 ): Promise<Uint8Array> {
   const enc = new TextEncoder();
-  const baseKey = await globalThis.crypto.subtle.importKey(
+  const baseKey = await crypto.subtle.importKey(
     "raw",
     toExactBuffer(enc.encode(passphrase)),
     "PBKDF2",
     false,
     ["deriveBits"],
   );
-  const bits = await globalThis.crypto.subtle.deriveBits(
+  const bits = await crypto.subtle.deriveBits(
     {
       name: "PBKDF2",
       hash: "SHA-256",
@@ -69,7 +69,7 @@ async function deriveMasterBytes(
 
 export async function importMasterKey(masterKeyB64: string): Promise<DerivedVaultKeys> {
   const masterBytes = fromBase64Url(masterKeyB64);
-  const hkdfKey = await globalThis.crypto.subtle.importKey(
+  const hkdfKey = await crypto.subtle.importKey(
     "raw",
     toExactBuffer(masterBytes),
     "HKDF",
@@ -79,7 +79,7 @@ export async function importMasterKey(masterKeyB64: string): Promise<DerivedVaul
   const enc = new TextEncoder();
   const zeroSalt = new Uint8Array(32);
 
-  const contentKey = await globalThis.crypto.subtle.deriveKey(
+  const contentKey = await crypto.subtle.deriveKey(
     {
       name: "HKDF",
       hash: "SHA-256",
@@ -92,7 +92,7 @@ export async function importMasterKey(masterKeyB64: string): Promise<DerivedVaul
     ["encrypt", "decrypt"],
   );
 
-  const pathMacKey = await globalThis.crypto.subtle.deriveKey(
+  const pathMacKey = await crypto.subtle.deriveKey(
     {
       name: "HKDF",
       hash: "SHA-256",
@@ -109,9 +109,9 @@ export async function importMasterKey(masterKeyB64: string): Promise<DerivedVaul
 }
 
 async function encryptRawGcm(contentKey: CryptoKey, plaintext: Uint8Array): Promise<Uint8Array> {
-  const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
   const encrypted = new Uint8Array(
-    await globalThis.crypto.subtle.encrypt(
+    await crypto.subtle.encrypt(
       { name: "AES-GCM", iv },
       contentKey,
       toExactBuffer(plaintext),
@@ -135,7 +135,7 @@ async function decryptRawGcm(contentKey: CryptoKey, envelope: Uint8Array): Promi
   }
   const iv = envelope.slice(MAGIC_HEADER.length, MAGIC_HEADER.length + 12);
   const ciphertext = envelope.slice(MAGIC_HEADER.length + 12);
-  const plain = await globalThis.crypto.subtle.decrypt(
+  const plain = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv },
     contentKey,
     toExactBuffer(ciphertext),
@@ -153,7 +153,7 @@ export async function createE2eeVaultConfig(
   if (!passphrase || passphrase.length < 8) {
     throw new Error("Encryption passphrase must be at least 8 characters.");
   }
-  const saltBytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const saltBytes = crypto.getRandomValues(new Uint8Array(16));
   const masterBytes = await deriveMasterBytes(passphrase, saltBytes, iterations);
   const masterKeyB64 = toBase64Url(masterBytes);
   const keys = await importMasterKey(masterKeyB64);
@@ -207,7 +207,7 @@ export async function unlockE2eeWithPassphrase(
 export function createVaultCryptoAdapter(keys: DerivedVaultKeys): VaultCryptoAdapter {
   return {
     async blindPath(plainPath: string): Promise<string> {
-      const mac = await globalThis.crypto.subtle.sign(
+      const mac = await crypto.subtle.sign(
         "HMAC",
         keys.pathMacKey,
         toExactBuffer(new TextEncoder().encode(plainPath)),

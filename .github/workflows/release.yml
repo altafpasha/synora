@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -37,9 +39,18 @@ jobs:
           npm run build
           npm test
 
+      - name: Attest Obsidian plugin build artifacts
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            plugin/main.js
+            manifest.json
+            plugin/styles.css
+
       - name: Create GitHub Release with Obsidian plugin assets
         uses: softprops/action-gh-release@v2
         with:
+          generate_release_notes: true
           files: |
             plugin/main.js
             manifest.json

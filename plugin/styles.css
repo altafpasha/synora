@@ -93,3 +93,18 @@
   margin-bottom: 12px;
   display: block;
 }
+
+.synora-hidden {
+  display: none;
+}
+
+.synora-setting-block {
+  display: block;
+  border-top: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.synora-setting-block .setting-item-info {
+  display: none;
+}

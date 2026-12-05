@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DiagnosticLogger } from "../src/sync/diagnostics.ts";
 import { VaultSyncEngine } from "../src/sync/engine.ts";
-import { DEFAULT_EXCLUDE_PATTERNS, sha256HexBrowser } from "../src/sync/filters.ts";
+import { getDefaultExcludePatterns, sha256HexBrowser } from "../src/sync/filters.ts";
 import { enqueueDeleteOp, enqueueRenameOp, enqueueUpsertOp } from "../src/sync/queue.ts";
 import type {
   ChangesResponse,
@@ -179,7 +179,7 @@ function makeState(): SyncStateSnapshot {
     lastSeq: 0,
     syncedFiles: {},
     pendingQueue: [],
-    excludePatterns: [...DEFAULT_EXCLUDE_PATTERNS],
+    excludePatterns: getDefaultExcludePatterns(".obsidian"),
     lastSyncAt: null,
     lastConflictCount: 0,
     lastSyncError: null,

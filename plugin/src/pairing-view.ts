@@ -25,7 +25,7 @@ export function renderPairingCard(
   renderQrCodeSvg(qrBox, qrPayload, 200);
 
   const info = card.createDiv({ cls: "synora-pairing-info" });
-  info.createEl("div", {
+  info.createDiv({
     text: `Pairing code for "${pairing.vault.name}"`,
     cls: "synora-pairing-title",
   });

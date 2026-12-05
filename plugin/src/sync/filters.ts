@@ -1,5 +1,4 @@
-export const DEFAULT_EXCLUDE_PATTERNS: string[] = [
-  ".obsidian/",
+export const BASE_EXCLUDE_PATTERNS: string[] = [
   ".git/",
   ".trash/",
   ".DS_Store",
@@ -7,9 +6,17 @@ export const DEFAULT_EXCLUDE_PATTERNS: string[] = [
 ];
 
 /**
+ * Build default exclusion patterns anchored to the active Vault#configDir.
+ */
+export function getDefaultExcludePatterns(configDir?: string): string[] {
+  const normalized = configDir?.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "") ?? "";
+  return normalized ? [`${normalized}/`, ...BASE_EXCLUDE_PATTERNS] : [...BASE_EXCLUDE_PATTERNS];
+}
+
+/**
  * Check whether a vault-relative file path matches exclusion rules.
  */
-export function isPathExcluded(filePath: string, patterns: string[] = DEFAULT_EXCLUDE_PATTERNS): boolean {
+export function isPathExcluded(filePath: string, patterns: string[] = BASE_EXCLUDE_PATTERNS): boolean {
   const normalized = filePath.replace(/\\/g, "/").replace(/^\/+/, "");
   if (!normalized) return true;
 
@@ -46,7 +53,7 @@ export async function sha256HexBrowser(data: ArrayBuffer | Uint8Array): Promise<
   const view = data instanceof Uint8Array ? data : new Uint8Array(data);
   const copy = new Uint8Array(view.byteLength);
   copy.set(view);
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", copy.buffer);
+  const digest = await crypto.subtle.digest("SHA-256", copy.buffer);
   const bytes = new Uint8Array(digest);
   let hex = "";
   for (let i = 0; i < bytes.length; i += 1) {

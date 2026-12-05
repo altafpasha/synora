@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  DEFAULT_EXCLUDE_PATTERNS,
   createConflictCopyPath,
+  getDefaultExcludePatterns,
   isPathExcluded,
   sha256HexBrowser,
 } from "../src/sync/filters.ts";
@@ -174,7 +174,7 @@ function makeEmptyState(): SyncStateSnapshot {
     lastSeq: 0,
     syncedFiles: {},
     pendingQueue: [],
-    excludePatterns: [...DEFAULT_EXCLUDE_PATTERNS],
+    excludePatterns: getDefaultExcludePatterns(".obsidian"),
     lastSyncAt: null,
     lastConflictCount: 0,
   };
@@ -182,7 +182,11 @@ function makeEmptyState(): SyncStateSnapshot {
 
 describe("Synora plugin sync core", () => {
   it("excludes .obsidian and hidden system paths by default and formats conflict copies safely", async () => {
-    assert.equal(isPathExcluded(".obsidian/plugins/synora/data.json"), true);
+    assert.equal(isPathExcluded(".obsidian/plugins/synora/data.json", getDefaultExcludePatterns(".obsidian")), true);
+    assert.equal(
+      isPathExcluded(".obsidian-work/plugins/synora/data.json", getDefaultExcludePatterns(".obsidian-work")),
+      true,
+    );
     assert.equal(isPathExcluded(".git/HEAD"), true);
     assert.equal(isPathExcluded("Notes/.DS_Store"), true);
     assert.equal(isPathExcluded("Notes/Daily.md"), false);

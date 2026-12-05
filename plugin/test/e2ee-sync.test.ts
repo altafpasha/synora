@@ -7,7 +7,7 @@ import {
   unlockE2eeWithPassphrase,
 } from "../src/sync/crypto.ts";
 import { VaultSyncEngine } from "../src/sync/engine.ts";
-import { DEFAULT_EXCLUDE_PATTERNS } from "../src/sync/filters.ts";
+import { getDefaultExcludePatterns } from "../src/sync/filters.ts";
 import type {
   ChangesResponse,
   CommitResult,
@@ -171,7 +171,7 @@ function emptyState(): SyncStateSnapshot {
     lastSeq: 0,
     syncedFiles: {},
     pendingQueue: [],
-    excludePatterns: [...DEFAULT_EXCLUDE_PATTERNS],
+    excludePatterns: getDefaultExcludePatterns(".obsidian"),
     lastSyncAt: null,
     lastConflictCount: 0,
   };

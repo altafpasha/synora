@@ -1,11 +1,18 @@
-import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import {
+  App,
+  Notice,
+  PluginSettingTab,
+  Setting,
+  type SettingDefinitionItem,
+  type SettingGroup,
+} from "obsidian";
 import type { AuditEventInfo, DeviceInfo, PairingStartResponse } from "./api";
 import type SynoraPlugin from "./main";
 import { ConfirmActionModal, ConflictRecoveryModal, PassphraseUnlockModal, QrScanModal } from "./modals";
 import { normalizeAndValidateServerUrl, parsePairingInput } from "./pairing";
 import { renderPairingCard } from "./pairing-view";
 import type { E2eeConfig } from "./sync/crypto";
-import { DEFAULT_EXCLUDE_PATTERNS } from "./sync/filters";
+import { getDefaultExcludePatterns } from "./sync/filters";
 import type { SyncStateSnapshot } from "./sync/types";
 
 export interface SynoraSettings {
@@ -21,12 +28,12 @@ export interface SynoraSettings {
   syncState: SyncStateSnapshot;
 }
 
-export function createDefaultSyncState(): SyncStateSnapshot {
+export function createDefaultSyncState(configDir?: string): SyncStateSnapshot {
   return {
     lastSeq: 0,
     syncedFiles: {},
     pendingQueue: [],
-    excludePatterns: [...DEFAULT_EXCLUDE_PATTERNS],
+    excludePatterns: getDefaultExcludePatterns(configDir),
     lastSyncAt: null,
     lastConflictCount: 0,
   };
@@ -64,6 +71,249 @@ export class SynoraSettingTab extends PluginSettingTab {
     super.hide();
   }
 
+  private getConfigDirPattern(): string {
+    const clean = this.app.vault.configDir.replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+    return clean ? `${clean}/` : `${this.app.vault.configDir}/`;
+  }
+
+  private rerender(): void {
+    if (typeof this.update === "function") {
+      this.update();
+    } else {
+      this.display();
+    }
+  }
+
+  private makeBlockHost(setting: Setting): HTMLElement {
+    setting.settingEl.empty();
+    setting.settingEl.addClass("synora-setting-block");
+    return setting.settingEl;
+  }
+
+  getControlValue(key: string): unknown {
+    if (key === "syncEnabled") {
+      return this.plugin.settings.syncEnabled;
+    }
+    if (key === "excludePatterns") {
+      return this.plugin.settings.syncState.excludePatterns.join(", ");
+    }
+    return undefined;
+  }
+
+  async setControlValue(key: string, value: unknown): Promise<void> {
+    if (key === "syncEnabled") {
+      await this.plugin.setSyncEnabled(Boolean(value));
+      return;
+    }
+    if (key === "excludePatterns") {
+      await this.saveExcludePatternsInput(String(value ?? ""));
+    }
+  }
+
+  private async saveExcludePatternsInput(rawValue: string): Promise<void> {
+    const parsed = rawValue
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    this.plugin.settings.syncState.excludePatterns =
+      parsed.length > 0 ? parsed : getDefaultExcludePatterns(this.app.vault.configDir);
+    await this.plugin.saveSettings();
+  }
+
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    const defaultConfigDir = this.getConfigDirPattern();
+
+    return [
+      {
+        type: "group",
+        id: "synora-intro",
+        items: [
+          {
+            name: "Synora overview",
+            searchable: false,
+            render: (setting) => {
+              const host = this.makeBlockHost(setting);
+              host.createEl("p", {
+                text: "Simple self-hosted sync for Obsidian across desktop, Android, and iOS.",
+                cls: "synora-setting-note",
+              });
+              if (!this.plugin.isConnected()) {
+                this.renderSetupModeTabs(host);
+              } else {
+                this.renderVaultSummaryCard(host);
+              }
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "synora-setup-pair",
+        heading: "Pair this device",
+        visible: () => !this.plugin.isConnected() && this.setupMode === "pair",
+        items: [
+          {
+            name: "Pair existing vault",
+            aliases: ["QR code", "pairing code", "server URL"],
+            render: (setting) => {
+              const host = this.makeBlockHost(setting);
+              this.renderPairDeviceForm(host, false);
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "synora-setup-create",
+        heading: "Create a new vault connection",
+        visible: () => !this.plugin.isConnected() && this.setupMode === "create",
+        items: [
+          {
+            name: "Create new vault",
+            aliases: ["setup key", "encryption passphrase", "E2EE"],
+            render: (setting) => {
+              const host = this.makeBlockHost(setting);
+              this.renderCreateVaultForm(host, false);
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "synora-connected-security",
+        visible: () => this.plugin.isConnected(),
+        items: [
+          {
+            name: "Unlock vault encryption",
+            desc: "Syncing is paused until you enter the vault passphrase on this device.",
+            visible: () => this.plugin.isConnected() && this.plugin.isE2eeLocked(),
+            render: (setting) => {
+              this.configureUnlockSetting(setting);
+            },
+          },
+          {
+            name: "Enable end-to-end encryption",
+            desc: "Encrypt notes, attachments, and filenames before upload (set before syncing files).",
+            visible: () =>
+              this.plugin.isConnected() &&
+              !this.plugin.settings.vaultE2ee &&
+              Object.keys(this.plugin.settings.syncState.syncedFiles).length === 0,
+            render: (setting) => {
+              this.configureEnableE2eeSetting(setting);
+            },
+          },
+          {
+            name: "Conflict copies detected",
+            desc: "Synora preserved conflicting edits instead of overwriting your notes.",
+            visible: () => this.plugin.isConnected() && this.plugin.findConflictFiles().length > 0,
+            render: (setting) => {
+              this.configureConflictSetting(setting, this.plugin.findConflictFiles().length);
+            },
+          },
+          {
+            name: "Connection",
+            desc: "Verify HTTPS reachability and confirm this device credential is active.",
+            render: (setting) => {
+              this.configureConnectionSetting(setting);
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "synora-vault-sync",
+        heading: "Vault synchronization",
+        visible: () => this.plugin.isConnected(),
+        items: [
+          {
+            name: "Automatic sync",
+            desc: "Sync Markdown notes and attachments incrementally; conflicting edits are saved as separate conflict copies. Changes recover automatically when Obsidian returns online or to the foreground.",
+            control: {
+              type: "toggle",
+              key: "syncEnabled",
+            },
+          },
+          {
+            name: "Sync now",
+            desc: "Run an immediate incremental upload and download pass.",
+            render: (setting) => {
+              this.configureSyncNowSetting(setting);
+            },
+          },
+          {
+            name: "Excluded paths",
+            desc: `Comma-separated folders or filenames excluded from sync (${defaultConfigDir} is excluded by default).`,
+            control: {
+              type: "text",
+              key: "excludePatterns",
+              placeholder: `${defaultConfigDir}, .git/, .trash/`,
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "synora-pairing",
+        heading: "Pair another device",
+        visible: () => this.plugin.isConnected(),
+        items: [
+          {
+            name: "QR code enrollment",
+            desc: "Generates a single-use, 5-minute pairing code. Never includes permanent secrets or encryption keys.",
+            render: (setting, group) => {
+              return this.configurePairingSection(setting, group);
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "synora-devices",
+        heading: "Paired devices",
+        visible: () => this.plugin.isConnected(),
+        items: [
+          {
+            name: "Devices in this vault",
+            desc: "Revoke lost or unused devices immediately.",
+            render: (setting, group) => {
+              this.configureDevicesSection(setting, group);
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "synora-audit",
+        heading: "Security & audit log",
+        visible: () => this.plugin.isConnected(),
+        items: [
+          {
+            name: "Recent vault security events",
+            desc: "Shows vault creation, E2EE activation, pairing, and revocation events (no secrets or note contents).",
+            render: (setting, group) => {
+              this.configureAuditSection(setting, group);
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "synora-diagnostics",
+        heading: "Sync diagnostics",
+        visible: () => this.plugin.isConnected(),
+        items: [
+          {
+            name: "Recent sync events & queue",
+            desc: "Diagnostic log of file events, queue operations, uploads, and downloads (never includes tokens or note text).",
+            render: (setting, group) => {
+              this.configureDiagnosticsSection(setting, group);
+            },
+          },
+        ],
+      },
+    ];
+  }
+
   display(): void {
     this.cleanupPairingTimer?.();
     this.cleanupPairingTimer = null;
@@ -83,7 +333,7 @@ export class SynoraSettingTab extends PluginSettingTab {
     }
   }
 
-  private renderDisconnectedView(containerEl: HTMLElement): void {
+  private renderSetupModeTabs(containerEl: HTMLElement): void {
     const modeRow = containerEl.createDiv({ cls: "synora-mode-tabs" });
     const pairTab = modeRow.createEl("button", {
       text: "Pair existing vault (QR / code)",
@@ -96,22 +346,28 @@ export class SynoraSettingTab extends PluginSettingTab {
 
     pairTab.addEventListener("click", () => {
       this.setupMode = "pair";
-      this.display();
+      this.rerender();
     });
     createTab.addEventListener("click", () => {
       this.setupMode = "create";
-      this.display();
+      this.rerender();
     });
+  }
+
+  private renderDisconnectedView(containerEl: HTMLElement): void {
+    this.renderSetupModeTabs(containerEl);
 
     if (this.setupMode === "pair") {
-      this.renderPairDeviceForm(containerEl);
+      this.renderPairDeviceForm(containerEl, true);
     } else {
-      this.renderCreateVaultForm(containerEl);
+      this.renderCreateVaultForm(containerEl, true);
     }
   }
 
-  private renderPairDeviceForm(containerEl: HTMLElement): void {
-    new Setting(containerEl).setName("Pair this device").setHeading();
+  private renderPairDeviceForm(containerEl: HTMLElement, includeHeading: boolean): void {
+    if (includeHeading) {
+      new Setting(containerEl).setName("Pair this device").setHeading();
+    }
     containerEl.createEl("p", {
       text: "First device? Switch to 'Create new vault (First device)' above and enter your VPS Server URL and Connection key. To pair an additional device, scan the QR code from a connected device or run 'sudo bash installer/pair.sh' on your VPS.",
       cls: "synora-setting-note",
@@ -215,7 +471,7 @@ export class SynoraSettingTab extends PluginSettingTab {
               deviceName,
             });
             if (ok) {
-              this.display();
+              this.rerender();
             }
           } finally {
             button.setButtonText("Pair device");
@@ -225,8 +481,10 @@ export class SynoraSettingTab extends PluginSettingTab {
     );
   }
 
-  private renderCreateVaultForm(containerEl: HTMLElement): void {
-    new Setting(containerEl).setName("Create a new vault connection").setHeading();
+  private renderCreateVaultForm(containerEl: HTMLElement, includeHeading: boolean): void {
+    if (includeHeading) {
+      new Setting(containerEl).setName("Create a new vault connection").setHeading();
+    }
     containerEl.createEl("p", {
       text: "Use the URL and one-time connection key printed by the Synora VPS installer. The setup key is used once to register this vault and is never saved.",
       cls: "synora-setting-note",
@@ -324,7 +582,7 @@ export class SynoraSettingTab extends PluginSettingTab {
             if (ok) {
               setupKey = "";
               passphrase = "";
-              this.display();
+              this.rerender();
             }
           } finally {
             button.setButtonText("Create vault & connect");
@@ -334,17 +592,17 @@ export class SynoraSettingTab extends PluginSettingTab {
     );
   }
 
-  private renderConnectedView(containerEl: HTMLElement): void {
+  private renderVaultSummaryCard(containerEl: HTMLElement): void {
     const summary = containerEl.createDiv({ cls: "synora-summary-card" });
-    summary.createEl("div", {
+    summary.createDiv({
       text: `Vault: ${this.plugin.settings.vaultName}`,
       cls: "synora-summary-title",
     });
-    summary.createEl("div", {
+    summary.createDiv({
       text: `Server: ${this.plugin.settings.serverUrl}`,
       cls: "synora-setting-note",
     });
-    summary.createEl("div", {
+    summary.createDiv({
       text: `This device: ${this.plugin.settings.deviceName}`,
       cls: "synora-setting-note",
     });
@@ -354,7 +612,7 @@ export class SynoraSettingTab extends PluginSettingTab {
       : this.plugin.isE2eeLocked()
         ? "Enabled (Locked — enter passphrase)"
         : "Enabled (Unlocked)";
-    summary.createEl("div", {
+    summary.createDiv({
       text: `End-to-end encryption: ${e2eeStatus}`,
       cls: this.plugin.isE2eeLocked() ? "synora-text-warning" : "synora-setting-note",
     });
@@ -365,84 +623,79 @@ export class SynoraSettingTab extends PluginSettingTab {
       ? new Date(this.plugin.settings.syncState.lastSyncAt).toLocaleString()
       : "Never";
 
-    summary.createEl("div", {
+    summary.createDiv({
       text: `Sync status: ${this.plugin.getSyncPhaseLabel()}`,
       cls: this.plugin.settings.syncState.lastSyncError ? "synora-text-error" : "synora-setting-note",
     });
 
     if (this.plugin.settings.syncState.lastSyncError) {
-      summary.createEl("div", {
+      summary.createDiv({
         text: `Last error: ${this.plugin.settings.syncState.lastSyncError}`,
         cls: "synora-text-error",
       });
     }
 
-    summary.createEl("div", {
+    summary.createDiv({
       text: `Tracked files: ${trackedCount} · Queued offline changes: ${queuedCount} · Last synced: ${lastSyncText}`,
       cls: "synora-setting-note",
     });
+  }
 
-    if (this.plugin.isE2eeLocked()) {
-      new Setting(containerEl)
-        .setName("Unlock vault encryption")
-        .setDesc("Syncing is paused until you enter the vault passphrase on this device.")
-        .addButton((button) =>
-          button
-            .setButtonText("Enter passphrase")
-            .setCta()
-            .onClick(() => {
-              new PassphraseUnlockModal(this.app, this.plugin, () => this.display()).open();
-            }),
-        );
-    } else if (!this.plugin.settings.vaultE2ee && trackedCount === 0) {
-      let newPassphrase = "";
-      new Setting(containerEl)
-        .setName("Enable end-to-end encryption")
-        .setDesc("Encrypt notes, attachments, and filenames before upload (set before syncing files).")
-        .addText((text) => {
-          text.inputEl.type = "password";
-          text.setPlaceholder("8+ char passphrase").onChange((value) => {
-            newPassphrase = value;
-          });
-        })
-        .addButton((button) =>
-          button.setButtonText("Enable E2EE").onClick(async () => {
-            if (newPassphrase.length < 8) {
-              new Notice("Encryption passphrase must be at least 8 characters.");
-              return;
+  private configureUnlockSetting(setting: Setting): void {
+    setting.addButton((button) =>
+      button
+        .setButtonText("Enter passphrase")
+        .setCta()
+        .onClick(() => {
+          new PassphraseUnlockModal(this.app, this.plugin, () => this.rerender()).open();
+        }),
+    );
+  }
+
+  private configureEnableE2eeSetting(setting: Setting): void {
+    let newPassphrase = "";
+    setting
+      .addText((text) => {
+        text.inputEl.type = "password";
+        text.setPlaceholder("8+ char passphrase").onChange((value) => {
+          newPassphrase = value;
+        });
+      })
+      .addButton((button) =>
+        button.setButtonText("Enable E2EE").onClick(async () => {
+          if (newPassphrase.length < 8) {
+            new Notice("Encryption passphrase must be at least 8 characters.");
+            return;
+          }
+          button.setDisabled(true);
+          try {
+            const ok = await this.plugin.enableE2eeOnVault(newPassphrase);
+            if (ok) {
+              newPassphrase = "";
+              this.rerender();
             }
-            button.setDisabled(true);
-            try {
-              const ok = await this.plugin.enableE2eeOnVault(newPassphrase);
-              if (ok) {
-                newPassphrase = "";
-                this.display();
-              }
-            } finally {
-              button.setDisabled(false);
-            }
+          } finally {
+            button.setDisabled(false);
+          }
+        }),
+      );
+  }
+
+  private configureConflictSetting(setting: Setting, conflictCount: number): void {
+    setting
+      .setName(`Conflict copies detected (${conflictCount})`)
+      .addButton((button) =>
+        button
+          .setButtonText("Review conflicts")
+          .setWarning()
+          .onClick(() => {
+            new ConflictRecoveryModal(this.app, this.plugin).open();
           }),
-        );
-    }
+      );
+  }
 
-    const conflicts = this.plugin.findConflictFiles();
-    if (conflicts.length > 0) {
-      new Setting(containerEl)
-        .setName(`Conflict copies detected (${conflicts.length})`)
-        .setDesc("Synora preserved conflicting edits instead of overwriting your notes.")
-        .addButton((button) =>
-          button
-            .setButtonText("Review conflicts")
-            .setWarning()
-            .onClick(() => {
-              new ConflictRecoveryModal(this.app, this.plugin).open();
-            }),
-        );
-    }
-
-    new Setting(containerEl)
-      .setName("Connection")
-      .setDesc("Verify HTTPS reachability and confirm this device credential is active.")
+  private configureConnectionSetting(setting: Setting): void {
+    setting
       .addButton((button) =>
         button.setButtonText("Test connection").onClick(async () => {
           button.setButtonText("Testing...");
@@ -469,95 +722,66 @@ export class SynoraSettingTab extends PluginSettingTab {
               onConfirm: async () => {
                 this.activePairing = null;
                 await this.plugin.clearConnection();
-                this.display();
+                this.rerender();
               },
             }).open();
           }),
       );
+  }
 
-    new Setting(containerEl).setName("Vault synchronization").setHeading();
-    containerEl.createEl("p", {
-      text: "Changes sync automatically while Obsidian is open and recover when returning online or to the foreground. Mobile operating systems suspend background execution, so uninterrupted background syncing is not guaranteed.",
-      cls: "synora-setting-note",
-    });
-
-    new Setting(containerEl)
-      .setName("Automatic sync")
-      .setDesc("Sync Markdown notes and attachments incrementally; conflicting edits are saved as separate conflict copies.")
-      .addToggle((toggle) =>
-        toggle.setValue(this.plugin.settings.syncEnabled).onChange(async (value) => {
-          await this.plugin.setSyncEnabled(value);
-          this.display();
+  private configureSyncNowSetting(setting: Setting): void {
+    setting.addButton((button) =>
+      button
+        .setButtonText("Sync now")
+        .setCta()
+        .onClick(async () => {
+          button.setButtonText("Syncing...");
+          button.setDisabled(true);
+          try {
+            await this.plugin.syncNow(true);
+            this.rerender();
+          } finally {
+            button.setButtonText("Sync now");
+            button.setDisabled(false);
+          }
         }),
-      )
-      .addButton((button) =>
-        button
-          .setButtonText("Sync now")
-          .setCta()
-          .onClick(async () => {
-            button.setButtonText("Syncing...");
-            button.setDisabled(true);
-            try {
-              await this.plugin.syncNow(true);
-              this.display();
-            } finally {
-              button.setButtonText("Sync now");
-              button.setDisabled(false);
-            }
-          }),
-      );
+    );
+  }
 
-    new Setting(containerEl)
-      .setName("Excluded paths")
-      .setDesc("Comma-separated folders or filenames excluded from sync (.obsidian/ is excluded by default).")
-      .addText((text) =>
-        text
-          .setValue(this.plugin.settings.syncState.excludePatterns.join(", "))
-          .onChange(async (value) => {
-            const parsed = value
-              .split(",")
-              .map((s) => s.trim())
-              .filter(Boolean);
-            this.plugin.settings.syncState.excludePatterns =
-              parsed.length > 0 ? parsed : [...DEFAULT_EXCLUDE_PATTERNS];
-            await this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl).setName("Pair another device").setHeading();
+  private configurePairingSection(
+    setting: Setting,
+    hostParent: HTMLElement | SettingGroup,
+  ): () => void {
+    const parentEl = "listEl" in hostParent ? hostParent.listEl : hostParent;
     let pairingHost: HTMLElement;
 
-    new Setting(containerEl)
-      .setName("QR code enrollment")
-      .setDesc("Generates a single-use, 5-minute pairing code. Never includes permanent secrets or encryption keys.")
-      .addButton((button) =>
-        button
-          .setButtonText(this.activePairing ? "Regenerate QR code" : "Generate QR code")
-          .setCta()
-          .onClick(async () => {
-            button.setButtonText("Generating...");
-            button.setDisabled(true);
-            try {
-              const pairing = await this.plugin.startPairingSession();
-              this.activePairing = pairing;
-              this.cleanupPairingTimer?.();
-              this.cleanupPairingTimer = renderPairingCard(
-                pairingHost,
-                this.plugin.settings.serverUrl,
-                pairing,
-              );
-            } catch (error) {
-              const message = error instanceof Error ? error.message : "Could not generate pairing code.";
-              new Notice(message);
-            } finally {
-              button.setButtonText(this.activePairing ? "Regenerate QR code" : "Generate QR code");
-              button.setDisabled(false);
-            }
-          }),
-      );
+    setting.addButton((button) =>
+      button
+        .setButtonText(this.activePairing ? "Regenerate QR code" : "Generate QR code")
+        .setCta()
+        .onClick(async () => {
+          button.setButtonText("Generating...");
+          button.setDisabled(true);
+          try {
+            const pairing = await this.plugin.startPairingSession();
+            this.activePairing = pairing;
+            this.cleanupPairingTimer?.();
+            this.cleanupPairingTimer = renderPairingCard(
+              pairingHost,
+              this.plugin.settings.serverUrl,
+              pairing,
+            );
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "Could not generate pairing code.";
+            new Notice(message);
+          } finally {
+            button.setButtonText(this.activePairing ? "Regenerate QR code" : "Generate QR code");
+            button.setDisabled(false);
+          }
+        }),
+    );
 
-    pairingHost = containerEl.createDiv();
-
+    pairingHost = parentEl.createDiv();
     if (this.activePairing) {
       this.cleanupPairingTimer = renderPairingCard(
         pairingHost,
@@ -566,38 +790,52 @@ export class SynoraSettingTab extends PluginSettingTab {
       );
     }
 
-    new Setting(containerEl).setName("Paired devices").setHeading();
-    const deviceListHost = containerEl.createDiv();
+    return () => {
+      this.cleanupPairingTimer?.();
+      this.cleanupPairingTimer = null;
+    };
+  }
 
-    new Setting(containerEl)
-      .setName("Devices in this vault")
-      .setDesc("Revoke lost or unused devices immediately.")
-      .addButton((button) =>
-        button.setButtonText("Refresh").onClick(async () => {
-          await this.loadDeviceList(deviceListHost);
-        }),
-      );
+  private configureDevicesSection(
+    setting: Setting,
+    hostParent: HTMLElement | SettingGroup,
+  ): void {
+    const parentEl = "listEl" in hostParent ? hostParent.listEl : hostParent;
+    const deviceListHost = parentEl.createDiv();
+
+    setting.addButton((button) =>
+      button.setButtonText("Refresh").onClick(async () => {
+        await this.loadDeviceList(deviceListHost);
+      }),
+    );
 
     void this.loadDeviceList(deviceListHost);
+  }
 
-    new Setting(containerEl).setName("Security & audit log").setHeading();
-    const auditHost = containerEl.createDiv();
-    new Setting(containerEl)
-      .setName("Recent vault security events")
-      .setDesc("Shows vault creation, E2EE activation, pairing, and revocation events (no secrets or note contents).")
-      .addButton((button) =>
-        button.setButtonText("Refresh").onClick(async () => {
-          await this.loadAuditLog(auditHost);
-        }),
-      );
+  private configureAuditSection(
+    setting: Setting,
+    hostParent: HTMLElement | SettingGroup,
+  ): void {
+    const parentEl = "listEl" in hostParent ? hostParent.listEl : hostParent;
+    const auditHost = parentEl.createDiv();
+
+    setting.addButton((button) =>
+      button.setButtonText("Refresh").onClick(async () => {
+        await this.loadAuditLog(auditHost);
+      }),
+    );
 
     void this.loadAuditLog(auditHost);
+  }
 
-    new Setting(containerEl).setName("Sync diagnostics").setHeading();
-    const diagHost = containerEl.createDiv();
-    new Setting(containerEl)
-      .setName("Recent sync events & queue")
-      .setDesc("Diagnostic log of file events, queue operations, uploads, and downloads (never includes tokens or note text).")
+  private configureDiagnosticsSection(
+    setting: Setting,
+    hostParent: HTMLElement | SettingGroup,
+  ): void {
+    const parentEl = "listEl" in hostParent ? hostParent.listEl : hostParent;
+    const diagHost = parentEl.createDiv();
+
+    setting
       .addButton((button) =>
         button.setButtonText("Copy logs").onClick(async () => {
           try {
@@ -617,17 +855,100 @@ export class SynoraSettingTab extends PluginSettingTab {
     this.renderDiagnostics(diagHost);
   }
 
+  private renderConnectedView(containerEl: HTMLElement): void {
+    this.renderVaultSummaryCard(containerEl);
+
+    const trackedCount = Object.keys(this.plugin.settings.syncState.syncedFiles).length;
+    if (this.plugin.isE2eeLocked()) {
+      const unlockSetting = new Setting(containerEl)
+        .setName("Unlock vault encryption")
+        .setDesc("Syncing is paused until you enter the vault passphrase on this device.");
+      this.configureUnlockSetting(unlockSetting);
+    } else if (!this.plugin.settings.vaultE2ee && trackedCount === 0) {
+      const enableSetting = new Setting(containerEl)
+        .setName("Enable end-to-end encryption")
+        .setDesc("Encrypt notes, attachments, and filenames before upload (set before syncing files).");
+      this.configureEnableE2eeSetting(enableSetting);
+    }
+
+    const conflicts = this.plugin.findConflictFiles();
+    if (conflicts.length > 0) {
+      const conflictSetting = new Setting(containerEl)
+        .setDesc("Synora preserved conflicting edits instead of overwriting your notes.");
+      this.configureConflictSetting(conflictSetting, conflicts.length);
+    }
+
+    const connectionSetting = new Setting(containerEl)
+      .setName("Connection")
+      .setDesc("Verify HTTPS reachability and confirm this device credential is active.");
+    this.configureConnectionSetting(connectionSetting);
+
+    new Setting(containerEl).setName("Vault synchronization").setHeading();
+    containerEl.createEl("p", {
+      text: "Changes sync automatically while Obsidian is open and recover when returning online or to the foreground. Mobile operating systems suspend background execution, so uninterrupted background syncing is not guaranteed.",
+      cls: "synora-setting-note",
+    });
+
+    const autoSyncSetting = new Setting(containerEl)
+      .setName("Automatic sync")
+      .setDesc("Sync Markdown notes and attachments incrementally; conflicting edits are saved as separate conflict copies.")
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.syncEnabled).onChange(async (value) => {
+          await this.plugin.setSyncEnabled(value);
+          this.rerender();
+        }),
+      );
+    this.configureSyncNowSetting(autoSyncSetting);
+
+    new Setting(containerEl)
+      .setName("Excluded paths")
+      .setDesc(
+        `Comma-separated folders or filenames excluded from sync (${this.getConfigDirPattern()} is excluded by default).`,
+      )
+      .addText((text) =>
+        text
+          .setValue(this.plugin.settings.syncState.excludePatterns.join(", "))
+          .onChange(async (value) => {
+            await this.saveExcludePatternsInput(value);
+          }),
+      );
+
+    new Setting(containerEl).setName("Pair another device").setHeading();
+    const pairingSetting = new Setting(containerEl)
+      .setName("QR code enrollment")
+      .setDesc("Generates a single-use, 5-minute pairing code. Never includes permanent secrets or encryption keys.");
+    this.configurePairingSection(pairingSetting, containerEl);
+
+    new Setting(containerEl).setName("Paired devices").setHeading();
+    const devicesSetting = new Setting(containerEl)
+      .setName("Devices in this vault")
+      .setDesc("Revoke lost or unused devices immediately.");
+    this.configureDevicesSection(devicesSetting, containerEl);
+
+    new Setting(containerEl).setName("Security & audit log").setHeading();
+    const auditSetting = new Setting(containerEl)
+      .setName("Recent vault security events")
+      .setDesc("Shows vault creation, E2EE activation, pairing, and revocation events (no secrets or note contents).");
+    this.configureAuditSection(auditSetting, containerEl);
+
+    new Setting(containerEl).setName("Sync diagnostics").setHeading();
+    const diagSetting = new Setting(containerEl)
+      .setName("Recent sync events & queue")
+      .setDesc("Diagnostic log of file events, queue operations, uploads, and downloads (never includes tokens or note text).");
+    this.configureDiagnosticsSection(diagSetting, containerEl);
+  }
+
   private renderDiagnostics(container: HTMLElement): void {
     container.empty();
     const queue = this.plugin.settings.syncState.pendingQueue;
     if (queue.length > 0) {
-      container.createEl("div", {
+      container.createDiv({
         text: `Pending queue (${queue.length}):`,
         cls: "synora-summary-title",
       });
       for (const op of queue.slice(0, 10)) {
         const err = op.lastError ? ` · Error: ${op.lastError}` : "";
-        container.createEl("div", {
+        container.createDiv({
           text: `${op.op.toUpperCase()} ${op.path} [${op.status}, retries=${op.retryCount}]${err}`,
           cls: op.status === "failed" ? "synora-text-error" : "synora-setting-note",
         });
@@ -738,7 +1059,7 @@ export class SynoraSettingTab extends PluginSettingTab {
                 await this.plugin.revokeDeviceById(device.id, device.isCurrent);
                 if (device.isCurrent) {
                   this.activePairing = null;
-                  this.display();
+                  this.rerender();
                 } else {
                   await reloadList();
                 }

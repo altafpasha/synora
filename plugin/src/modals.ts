@@ -398,17 +398,20 @@ export class QrScanModal extends Modal {
     videoEl.setAttribute("playsinline", "true");
     videoEl.muted = true;
 
-    const canvas = document.createElement("canvas");
+    const canvas = createEl("canvas");
 
     new Setting(contentEl)
       .setName("Or capture / choose QR image")
       .setDesc("Use your camera app or select a QR screenshot if live camera preview is unavailable.")
       .addButton((btn) =>
         btn.setButtonText("Choose / take photo").onClick(() => {
-          const input = document.createElement("input");
-          input.type = "file";
-          input.accept = "image/*";
-          input.setAttribute("capture", "environment");
+          const input = createEl("input", {
+            type: "file",
+            attr: {
+              accept: "image/*",
+              capture: "environment",
+            },
+          });
           input.addEventListener("change", async () => {
             const file = input.files?.[0];
             if (!file) return;
@@ -439,7 +442,7 @@ export class QrScanModal extends Modal {
     );
 
     if (!navigator.mediaDevices?.getUserMedia) {
-      videoEl.style.display = "none";
+      videoEl.addClass("synora-hidden");
       statusEl.setText("Live camera preview is unavailable here. Use 'Choose / take photo' below or paste the code.");
       return;
     }
@@ -480,7 +483,7 @@ export class QrScanModal extends Modal {
         this.close();
       }, 150);
     } catch {
-      videoEl.style.display = "none";
+      videoEl.addClass("synora-hidden");
       statusEl.setText("Camera permission denied or unavailable. Use 'Choose / take photo' below or paste the pairing code.");
     }
   }
