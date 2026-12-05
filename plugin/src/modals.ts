@@ -1,7 +1,8 @@
 import { App, Modal, Notice, Setting, TFile } from "obsidian";
 import type SynoraPlugin from "./main";
-import { isPairingExpired, normalizeAndValidateServerUrl } from "./pairing";
+import { isPairingExpired, normalizeAndValidateServerUrl, parsePairingInput } from "./pairing";
 import { renderPairingCard } from "./pairing-view";
+import { decodeQrFromImageFile, decodeQrFromRgba } from "./qr-scanner";
 
 export interface ConfirmActionOptions {
   title: string;
@@ -365,4 +366,141 @@ function inferOriginalPath(conflictPath: string): string | null {
   const match = conflictPath.match(/^(.*)\.conflict-\d{8}-\d{6}-[a-z0-9-]+(?:-\d+)?(\.[^./]+)?$/);
   if (!match) return null;
   return `${match[1]}${match[2] ?? ""}`;
+}
+
+/**
+ * In-app QR scanner modal supporting live camera video (getUserMedia) and
+ * photo/screenshot upload (<input type="file" capture="environment">).
+ */
+export class QrScanModal extends Modal {
+  private readonly onScanned: (rawPayload: string) => void;
+  private stream: MediaStream | null = null;
+  private scanTimer: number | null = null;
+  private closed = false;
+
+  constructor(app: App, onScanned: (rawPayload: string) => void) {
+    super(app);
+    this.onScanned = onScanned;
+  }
+
+  async onOpen(): Promise<void> {
+    this.closed = false;
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h3", { text: "Scan Synora pairing QR code" });
+
+    const statusEl = contentEl.createEl("p", {
+      text: "Starting camera...",
+      cls: "synora-setting-note",
+    });
+
+    const videoEl = contentEl.createEl("video", { cls: "synora-qr-video" });
+    videoEl.setAttribute("playsinline", "true");
+    videoEl.muted = true;
+
+    const canvas = document.createElement("canvas");
+
+    new Setting(contentEl)
+      .setName("Or capture / choose QR image")
+      .setDesc("Use your camera app or select a QR screenshot if live camera preview is unavailable.")
+      .addButton((btn) =>
+        btn.setButtonText("Choose / take photo").onClick(() => {
+          const input = document.createElement("input");
+          input.type = "file";
+          input.accept = "image/*";
+          input.setAttribute("capture", "environment");
+          input.addEventListener("change", async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            try {
+              const decoded = await decodeQrFromImageFile(file);
+              if (!decoded) {
+                new Notice("No QR code detected in that image. Try moving closer or pasting the code.");
+                return;
+              }
+              const parsed = parsePairingInput(decoded);
+              if (!parsed) {
+                new Notice("Scanned QR code is not a valid Synora pairing payload.");
+                return;
+              }
+              this.stopCamera();
+              this.onScanned(decoded);
+              this.close();
+            } catch {
+              new Notice("Could not read QR code from that image.");
+            }
+          });
+          input.click();
+        }),
+      );
+
+    new Setting(contentEl).addButton((btn) =>
+      btn.setButtonText("Cancel").onClick(() => this.close()),
+    );
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      videoEl.style.display = "none";
+      statusEl.setText("Live camera preview is unavailable here. Use 'Choose / take photo' below or paste the code.");
+      return;
+    }
+
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      if (this.closed) {
+        this.stopCamera();
+        return;
+      }
+
+      videoEl.srcObject = this.stream;
+      await videoEl.play();
+      statusEl.setText("Point your camera at the Synora pairing QR code.");
+
+      this.scanTimer = window.setInterval(() => {
+        if (this.closed || videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) {
+          return;
+        }
+        canvas.width = videoEl.videoWidth;
+        canvas.height = videoEl.videoHeight;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return;
+
+        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+        const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const decoded = decodeQrFromRgba(frame.data, canvas.width, canvas.height);
+        if (!decoded) return;
+
+        const parsed = parsePairingInput(decoded);
+        if (!parsed) return;
+
+        this.stopCamera();
+        this.onScanned(decoded);
+        this.close();
+      }, 150);
+    } catch {
+      videoEl.style.display = "none";
+      statusEl.setText("Camera permission denied or unavailable. Use 'Choose / take photo' below or paste the pairing code.");
+    }
+  }
+
+  private stopCamera(): void {
+    if (this.scanTimer !== null) {
+      window.clearInterval(this.scanTimer);
+      this.scanTimer = null;
+    }
+    if (this.stream) {
+      for (const track of this.stream.getTracks()) {
+        track.stop();
+      }
+      this.stream = null;
+    }
+  }
+
+  onClose(): void {
+    this.closed = true;
+    this.stopCamera();
+    this.contentEl.empty();
+  }
 }

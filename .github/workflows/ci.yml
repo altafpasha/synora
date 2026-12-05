@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify root and plugin manifest parity
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const rootManifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+            const pluginManifest = JSON.parse(fs.readFileSync("plugin/manifest.json", "utf8"));
+            if (JSON.stringify(rootManifest) !== JSON.stringify(pluginManifest)) {
+              throw new Error("manifest.json and plugin/manifest.json do not match");
+            }
+            const versions = JSON.parse(fs.readFileSync("versions.json", "utf8"));
+            if (versions[rootManifest.version] !== rootManifest.minAppVersion) {
+              throw new Error("versions.json missing entry for " + rootManifest.version);
+            }
+          '
+
+      - name: Build and test Obsidian plugin
+        working-directory: plugin
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Install and test Synora server
+        working-directory: server
+        run: |
+          npm ci
+          npm test
+
+      - name: Validate installer and Docker Compose files
+        run: |
+          bash -n installer/install.sh installer/pair.sh installer/upgrade-to-standard.sh installer/backup-and-restore.sh installer/lib/system-detect.sh
+          SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com ACME_EMAIL=test@example.com COUCHDB_USER=synora COUCHDB_PASSWORD=testpass CLOUDFLARE_TUNNEL_TOKEN=test-token docker compose -f deployment/lite/docker-compose.yml --profile quick --profile named config --quiet
+          SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com ACME_EMAIL=test@example.com COUCHDB_USER=synora COUCHDB_PASSWORD=testpass CLOUDFLARE_TUNNEL_TOKEN=test-token docker compose -f deployment/standard/docker-compose.yml --profile quick --profile named --profile caddy config --quiet

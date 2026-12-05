@@ -19,10 +19,12 @@ import {
   PairDeviceModal,
   PairingConfirmModal,
   PassphraseUnlockModal,
+  QrScanModal,
 } from "./modals";
 import {
   formatPairingCode,
   normalizeAndValidateServerUrl,
+  parsePairingInput,
   type DevicePlatform,
 } from "./pairing";
 import {
@@ -116,6 +118,26 @@ export default class SynoraPlugin extends Plugin {
       name: "Synora: Pair another device (QR code)",
       callback: () => {
         new PairDeviceModal(this.app, this).open();
+      },
+    });
+
+    this.addCommand({
+      id: "scan-pairing-qr",
+      name: "Synora: Scan pairing QR code",
+      callback: () => {
+        new QrScanModal(this.app, (rawPayload) => {
+          const parsed = parsePairingInput(rawPayload);
+          if (!parsed || !parsed.serverUrl) {
+            new Notice("Scanned QR code did not include a Synora server URL.");
+            return;
+          }
+          new PairingConfirmModal(this.app, this, {
+            serverUrl: parsed.serverUrl,
+            pairingCode: parsed.pairingCode,
+            expiresAt: parsed.expiresAt,
+            vaultName: parsed.vaultName,
+          }).open();
+        }).open();
       },
     });
 

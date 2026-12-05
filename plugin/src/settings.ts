@@ -1,7 +1,7 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type { AuditEventInfo, DeviceInfo, PairingStartResponse } from "./api";
 import type SynoraPlugin from "./main";
-import { ConfirmActionModal, ConflictRecoveryModal, PassphraseUnlockModal } from "./modals";
+import { ConfirmActionModal, ConflictRecoveryModal, PassphraseUnlockModal, QrScanModal } from "./modals";
 import { normalizeAndValidateServerUrl, parsePairingInput } from "./pairing";
 import { renderPairingCard } from "./pairing-view";
 import type { E2eeConfig } from "./sync/crypto";
@@ -71,7 +71,6 @@ export class SynoraSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl("h2", { text: "Synora" });
     containerEl.createEl("p", {
       text: "Simple self-hosted sync for Obsidian across desktop, Android, and iOS.",
       cls: "synora-setting-note",
@@ -112,7 +111,7 @@ export class SynoraSettingTab extends PluginSettingTab {
   }
 
   private renderPairDeviceForm(containerEl: HTMLElement): void {
-    containerEl.createEl("h3", { text: "Pair this device" });
+    new Setting(containerEl).setName("Pair this device").setHeading();
     containerEl.createEl("p", {
       text: "First device? Switch to 'Create new vault (First device)' above and enter your VPS Server URL and Connection key. To pair an additional device, scan the QR code from a connected device or run 'sudo bash installer/pair.sh' on your VPS.",
       cls: "synora-setting-note",
@@ -121,12 +120,39 @@ export class SynoraSettingTab extends PluginSettingTab {
     let serverUrl = this.plugin.settings.serverUrl;
     let pairingInput = "";
     let deviceName = this.plugin.getDefaultDeviceName();
+    let pairingInputRef: HTMLInputElement | null = null;
     let serverUrlInputRef: HTMLInputElement | null = null;
+
+    const applyScannedPayload = (rawPayload: string) => {
+      pairingInput = rawPayload.trim();
+      if (pairingInputRef) {
+        pairingInputRef.value = pairingInput;
+      }
+      const parsed = parsePairingInput(pairingInput);
+      if (parsed?.serverUrl && serverUrlInputRef) {
+        serverUrl = parsed.serverUrl;
+        serverUrlInputRef.value = parsed.serverUrl;
+      }
+      new Notice("Pairing QR code scanned! Click 'Pair device' to connect.");
+    };
+
+    new Setting(containerEl)
+      .setName("Scan QR code")
+      .setDesc("Use your camera or choose a QR image/screenshot.")
+      .addButton((btn) =>
+        btn
+          .setButtonText("Scan QR code")
+          .setCta()
+          .onClick(() => {
+            new QrScanModal(this.app, applyScannedPayload).open();
+          }),
+      );
 
     new Setting(containerEl)
       .setName("Pairing code or QR link")
       .setDesc("Paste an obsidian://synora-pair link or a code like 7K9M-P2QR-VW4X.")
-      .addText((text) =>
+      .addText((text) => {
+        pairingInputRef = text.inputEl;
         text.setPlaceholder("XXXX-XXXX-XXXX or obsidian://synora-pair?...").onChange((value) => {
           pairingInput = value.trim();
           const parsed = parsePairingInput(pairingInput);
@@ -134,8 +160,8 @@ export class SynoraSettingTab extends PluginSettingTab {
             serverUrl = parsed.serverUrl;
             serverUrlInputRef.value = parsed.serverUrl;
           }
-        }),
-      );
+        });
+      });
 
     new Setting(containerEl)
       .setName("Server URL")
@@ -200,7 +226,7 @@ export class SynoraSettingTab extends PluginSettingTab {
   }
 
   private renderCreateVaultForm(containerEl: HTMLElement): void {
-    containerEl.createEl("h3", { text: "Create a new vault connection" });
+    new Setting(containerEl).setName("Create a new vault connection").setHeading();
     containerEl.createEl("p", {
       text: "Use the URL and one-time connection key printed by the Synora VPS installer. The setup key is used once to register this vault and is never saved.",
       cls: "synora-setting-note",
@@ -449,7 +475,7 @@ export class SynoraSettingTab extends PluginSettingTab {
           }),
       );
 
-    containerEl.createEl("h3", { text: "Vault synchronization" });
+    new Setting(containerEl).setName("Vault synchronization").setHeading();
     containerEl.createEl("p", {
       text: "Changes sync automatically while Obsidian is open and recover when returning online or to the foreground. Mobile operating systems suspend background execution, so uninterrupted background syncing is not guaranteed.",
       cls: "synora-setting-note",
@@ -498,7 +524,7 @@ export class SynoraSettingTab extends PluginSettingTab {
           }),
       );
 
-    containerEl.createEl("h3", { text: "Pair another device" });
+    new Setting(containerEl).setName("Pair another device").setHeading();
     let pairingHost: HTMLElement;
 
     new Setting(containerEl)
@@ -540,7 +566,7 @@ export class SynoraSettingTab extends PluginSettingTab {
       );
     }
 
-    containerEl.createEl("h3", { text: "Paired devices" });
+    new Setting(containerEl).setName("Paired devices").setHeading();
     const deviceListHost = containerEl.createDiv();
 
     new Setting(containerEl)
@@ -554,7 +580,7 @@ export class SynoraSettingTab extends PluginSettingTab {
 
     void this.loadDeviceList(deviceListHost);
 
-    containerEl.createEl("h3", { text: "Security & audit log" });
+    new Setting(containerEl).setName("Security & audit log").setHeading();
     const auditHost = containerEl.createDiv();
     new Setting(containerEl)
       .setName("Recent vault security events")
@@ -567,7 +593,7 @@ export class SynoraSettingTab extends PluginSettingTab {
 
     void this.loadAuditLog(auditHost);
 
-    containerEl.createEl("h3", { text: "Sync diagnostics" });
+    new Setting(containerEl).setName("Sync diagnostics").setHeading();
     const diagHost = containerEl.createDiv();
     new Setting(containerEl)
       .setName("Recent sync events & queue")

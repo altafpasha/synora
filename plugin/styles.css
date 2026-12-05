@@ -84,3 +84,12 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+.synora-qr-video {
+  width: 100%;
+  max-width: 360px;
+  border-radius: 8px;
+  background: #000000;
+  margin-bottom: 12px;
+  display: block;
+}

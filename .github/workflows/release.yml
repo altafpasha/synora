@@ -1,0 +1,46 @@
+name: Release Obsidian Plugin
+
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify tag matches manifest.json
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const tag = process.env.GITHUB_REF_NAME;
+            const rootManifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+            const pluginManifest = JSON.parse(fs.readFileSync("plugin/manifest.json", "utf8"));
+            if (rootManifest.version !== tag || pluginManifest.version !== tag) {
+              throw new Error(`Tag ${tag} must match manifest versions (${rootManifest.version}, ${pluginManifest.version})`);
+            }
+          '
+
+      - name: Build and test plugin
+        working-directory: plugin
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Create GitHub Release with Obsidian plugin assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            plugin/main.js
+            manifest.json
+            plugin/styles.css

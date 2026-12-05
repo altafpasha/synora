@@ -85,9 +85,12 @@ sudo bash installer/install.sh
 
 The installer detects your CPU, RAM, disk, architecture, OS, Docker, ports, and existing installations, recommends **Lite** or **Standard**, asks how you want HTTPS exposed, starts the containers, and prints your **Server URL** and one-time **Connection key** (save it in a password manager).
 
-### Step 2: Build & Install the Obsidian Plugin
+### Step 2: Install the Obsidian Plugin
 
-Requirements: Node.js 22+ and npm.
+- **Option A — BRAT / GitHub Release (Desktop, Android, iOS):**
+  Install from the tagged GitHub Release (`0.3.0`) via the **BRAT** community plugin (`https://github.com/altafpasha/synora`), or download `main.js`, `manifest.json`, and `styles.css` from Releases.
+
+- **Option B — Build locally from source (requires Node.js 22+ and npm):**
 
 ```bash
 cd plugin
@@ -179,4 +182,3 @@ SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com A
 
 - [docs/ROADMAP.md](docs/ROADMAP.md) — milestone status from M1 through M7
 - [docs/MOBILE_QA.md](docs/MOBILE_QA.md) — physical Android & iOS verification checklist
-- [context.md](context.md) — architecture & platform constraints

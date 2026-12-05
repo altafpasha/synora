@@ -8,6 +8,7 @@ import {
   normalizeAndValidateServerUrl,
   parsePairingInput,
 } from "../src/pairing.ts";
+import { decodeQrFromRgba } from "../src/qr-scanner.ts";
 
 describe("Synora plugin pairing helpers", () => {
   it("enforces HTTPS for remote server URLs while allowing local loopback for dev", () => {
@@ -61,5 +62,35 @@ describe("Synora plugin pairing helpers", () => {
     const matrix = createQrMatrix("obsidian://synora-pair?url=https%3A%2F%2Fsync.example.com&code=7K9M-P2QR-VW4X");
     assert.ok(matrix.length > 20);
     assert.equal(matrix.length, matrix[0].length);
+  });
+
+  it("decodes both dark-on-light and inverted light-on-dark QR images from RGBA pixels", () => {
+    const uri = buildPairingUri({
+      serverUrl: "https://sync.example.com",
+      pairingCode: "7K9M-P2QR-VW4X",
+      expiresAt: "2026-12-04T18:05:00.000Z",
+      vaultName: "sec_brain",
+    });
+    const matrix = createQrMatrix(uri);
+    const scale = 6;
+    const size = matrix.length * scale;
+
+    for (const inverted of [false, true]) {
+      const rgba = new Uint8ClampedArray(size * size * 4);
+      for (let y = 0; y < size; y += 1) {
+        for (let x = 0; x < size; x += 1) {
+          const isModule = matrix[Math.floor(y / scale)][Math.floor(x / scale)];
+          const dark = inverted ? !isModule : isModule;
+          const color = dark ? 0 : 255;
+          const idx = (y * size + x) * 4;
+          rgba[idx] = color;
+          rgba[idx + 1] = color;
+          rgba[idx + 2] = color;
+          rgba[idx + 3] = 255;
+        }
+      }
+      const decoded = decodeQrFromRgba(rgba, size, size);
+      assert.equal(decoded, uri);
+    }
   });
 });
