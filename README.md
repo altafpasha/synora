@@ -119,10 +119,10 @@ The installer detects your CPU, RAM, disk, architecture, OS, Docker, ports, and 
 ### Step 2: Install the Obsidian Plugin
 
 - **Option A — Obsidian Community Plugins (Recommended — Desktop, Android, iOS):**
-  Install directly inside Obsidian via **Settings → Community plugins → Turn on community plugins → Browse → search "Synora"**, or open [`obsidian://show-plugin?id=synora`](obsidian://show-plugin?id=synora) / [community.obsidian.md/plugins/synora](https://community.obsidian.md/plugins/synora), then click **Install** and **Enable**.
+  Open Obsidian → **Settings → Community plugins → Turn on community plugins → Browse**, search for **"Synora"** (or open [`obsidian://show-plugin?id=synora`](obsidian://show-plugin?id=synora) / [community.obsidian.md/plugins/synora](https://community.obsidian.md/plugins/synora)), then click **Install** and **Enable**.
 
-- **Option B — BRAT / GitHub Release:**
-  Install from the tagged GitHub Release (`0.3.1`) via the **BRAT** community plugin (`https://github.com/altafpasha/synora`), or download `main.js`, `manifest.json`, and `styles.css` from Releases.
+- **Option B — Manual GitHub Release:**
+  Download `main.js`, `manifest.json`, and `styles.css` from the tagged [GitHub Release (`0.3.1`)](https://github.com/altafpasha/synora/releases) into `<YourVault>/.obsidian/plugins/synora/`.
 
 - **Option C — Build locally from source (requires Node.js 22+ and npm):**
 
