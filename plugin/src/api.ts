@@ -72,6 +72,13 @@ export interface DeviceListResponse {
   devices: DeviceInfo[];
 }
 
+export interface DeviceKeysResponse {
+  vaultId: string;
+  deviceId: string;
+  publicKeys: DevicePublicKeys | null;
+  devices: DeviceInfo[];
+}
+
 export class SynoraApiError extends Error {
   status: number;
   code: string;
@@ -87,7 +94,7 @@ export class SynoraApiError extends Error {
 async function apiRequest<T>(options: {
   serverUrl: string;
   path: string;
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "PUT";
   bearerToken?: string;
   body?: unknown;
 }): Promise<T> {
@@ -253,6 +260,15 @@ export function registerDeviceKeys(
     method: "POST",
     bearerToken: deviceToken,
     body: { publicKeys },
+  });
+}
+
+export function fetchDeviceKeys(serverUrl: string, deviceToken: string): Promise<DeviceKeysResponse> {
+  return apiRequest<DeviceKeysResponse>({
+    serverUrl,
+    path: "/api/devices/keys",
+    method: "GET",
+    bearerToken: deviceToken,
   });
 }
 

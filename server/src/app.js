@@ -408,7 +408,12 @@ export async function buildApp(options) {
           ...(typeof options.logger === "object" ? options.logger : {}),
         };
 
-  const app = Fastify({ logger: loggerConfig, trustProxy: true, bodyLimit: maxFileBytes });
+  const app = Fastify({
+    logger: loggerConfig,
+    trustProxy: true,
+    bodyLimit: maxFileBytes,
+    routerOptions: { ignoreTrailingSlash: true },
+  });
 
   app.addContentTypeParser(
     "application/octet-stream",
