@@ -2,10 +2,11 @@
 
 **Synora — Private Knowledge. Encrypted Everywhere. Ready for the Quantum Era.**
 
-Simple, self-hosted synchronization for Obsidian across Desktop, Android, and iOS with optional **Quantum-Safe Sync** (`ML-KEM-768` + `X25519` hybrid key exchange, `AES-256-GCM`, `HKDF-SHA-256`, and `Argon2id` recovery).
+An open-source, self-hosted synchronization plugin for Obsidian across desktop and mobile (Windows, macOS, Linux, Android, and iOS), with QR pairing, offline recovery, conflict preservation, and optional **Quantum-Safe Sync** (`ML-KEM-768` + `X25519` hybrid key exchange, `AES-256-GCM`, `HKDF-SHA-256`, and `Argon2id` recovery).
 
 - **Official Website:** [https://synora.codesec.me/](https://synora.codesec.me/)
 - **Documentation:** [https://synora.codesec.me/docs/](https://synora.codesec.me/docs/)
+- **Technical Blog & Guides:** [https://synora.codesec.me/blog/](https://synora.codesec.me/blog/)
 - **Obsidian Community Plugin:** [Synora Directory](https://community.obsidian.md/plugins/synora) (`obsidian://show-plugin?id=synora`)
 - **GitHub Repository:** [https://github.com/altafpasha/synora](https://github.com/altafpasha/synora)
 
@@ -223,11 +224,13 @@ SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com A
 - **Server hardening:** Pairing and vault-creation endpoints are rate-limited (`15` failed attempts per `60s`), responses include `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` (on `/api/*`), and sensitive fields are redacted from server logs.
 - **Optional Quantum-Safe E2EE (`SYN2`):** Enabling encryption protects notes, PDFs, images, and metadata locally with `AES-256-GCM`, binds paths via `HMAC-SHA-256`, wraps device keys with hybrid `ML-KEM-768` + `X25519` (`HKDF-SHA-256`), and protects recovery keys via `Argon2id`. Private keys and recovery secrets never leave your device.
 
-## Further Documentation
+## Further Documentation & Guides
 
 - [Synora Documentation Hub](https://synora.codesec.me/docs/) — Getting Started, Server Install, Quantum-Safe Sync, Mobile Setup, and Troubleshooting
+- [Synora Technical Blog](https://synora.codesec.me/blog/) — Android & Desktop sync, Obsidian Sync alternatives comparison, 1 GB VPS tuning, QR pairing, conflict preservation, and SQLite vs. CouchDB architecture
 - [docs/quantum-safe-sync.md](docs/quantum-safe-sync.md) — Quantum-Safe Sync (PQC) architecture, implemented vs. planned scope, and limitations
 - [docs/encryption.md](docs/encryption.md) — `SYN2` / `SYN1` specification, hybrid KEM, recovery, and key rotation
 - [docs/security.md](docs/security.md) — threat model, device verification, revocation, and server hardening
+- [docs/SEO-AUDIT-AND-STRATEGY.md](docs/SEO-AUDIT-AND-STRATEGY.md) — SEO/GEO strategy, keyword mapping, social copy, Search Console & validation audit
 - [docs/ROADMAP.md](docs/ROADMAP.md) — milestone status from M1 through M7
 - [docs/MOBILE_QA.md](docs/MOBILE_QA.md) — physical Android & iOS verification checklist

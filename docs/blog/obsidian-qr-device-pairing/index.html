@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How QR Device Pairing Secures Multi-Device Obsidian Sync | Synora</title>
+  <meta name="description" content="How Synora uses short-lived single-use obsidian://synora-pair QR codes, fingerprint verification, and hybrid key envelopes to add phones and tablets safely.">
+  <meta name="author" content="Altaf Pasha">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta property="og:site_name" content="Synora">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="How QR Device Pairing Secures Multi-Device Obsidian Sync | Synora">
+  <meta property="og:description" content="How Synora uses short-lived single-use obsidian://synora-pair QR codes, fingerprint verification, and hybrid key envelopes to add phones and tablets safely.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://synora.codesec.me/blog/obsidian-qr-device-pairing/">
+  <meta property="og:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How QR Device Pairing Secures Multi-Device Obsidian Sync | Synora">
+  <meta name="twitter:description" content="How Synora uses short-lived single-use obsidian://synora-pair QR codes, fingerprint verification, and hybrid key envelopes to add phones and tablets safely.">
+  <meta name="twitter:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta name="twitter:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta property="article:published_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:modified_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:author" content="Altaf Pasha">
+  <meta property="article:section" content="Obsidian">
+  <meta property="article:tag" content="qr-pairing">
+  <meta property="article:tag" content="obsidian">
+  <meta property="article:tag" content="android">
+  <meta property="article:tag" content="ios">
+  <meta property="article:tag" content="desktop-sync">
+  <meta property="article:tag" content="security">
+  <link rel="canonical" href="https://synora.codesec.me/blog/obsidian-qr-device-pairing/">
+  <link rel="alternate" type="application/rss+xml" title="Synora Blog RSS Feed" href="https://synora.codesec.me/blog/feed.xml">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How QR Pairing Makes Multi-Device Vault Synchronization Easier", "description": "How Synora uses short-lived single-use obsidian://synora-pair QR codes, fingerprint verification, and hybrid key envelopes to add phones and tablets safely.", "image": ["https://synora.codesec.me/assets/og-preview.png"], "datePublished": "2026-12-07", "dateModified": "2026-12-07", "articleSection": "Obsidian", "keywords": ["qr-pairing", "obsidian", "android", "ios", "desktop-sync", "security", "Obsidian QR pairing", "sync Obsidian multiple devices", "secure device pairing", "Obsidian mobile setup"], "author": {"@type": "Person", "name": "Altaf Pasha", "url": "https://github.com/altafpasha"}, "publisher": {"@type": "Organization", "name": "CodeSec", "url": "https://synora.codesec.me/", "logo": {"@type": "ImageObject", "url": "https://synora.codesec.me/assets/logo.svg"}}, "mainEntityOfPage": {"@type": "WebPage", "@id": "https://synora.codesec.me/blog/obsidian-qr-device-pairing/"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Overview", "item": "https://synora.codesec.me/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://synora.codesec.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "How QR Pairing Makes Multi-Device Vault Synchronization Easier", "item": "https://synora.codesec.me/blog/obsidian-qr-device-pairing/"}]}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="../../">
+            <img src="../../assets/logo.svg" alt="Synora orbital sync logo" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">Blog</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="../../">Overview</a>
+            <a href="../../docs/">Docs</a>
+            <a href="../../blog/" aria-current="page">Blog</a>
+            <a href="../../docs/getting-started/">Getting Started</a>
+            <a href="../../docs/server-installation/">Server Install</a>
+            <a href="../../docs/mobile-setup/">Mobile Setup</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click" data-analytics-label="Header GitHub">GitHub</a>
+          </nav>
+          <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+            Menu
+          </button>
+        </div>
+        <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+          <a href="../../">Overview</a>
+          <a href="../../docs/">Documentation Hub</a>
+          <a href="../../blog/">Blog &amp; Guides</a>
+          <a href="../../docs/getting-started/">Getting Started</a>
+          <a href="../../docs/server-installation/">Server Installation</a>
+          <a href="../../docs/mobile-setup/">Mobile Setup</a>
+          <a href="../../docs/qr-pairing/">QR Device Pairing</a>
+          <a href="../../docs/encryption/">End-to-End Encryption</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub Repository</a>
+        </nav>
+      </header>
+
+      <main id="main-content" class="container">
+        <div class="article-layout">
+          <article class="docs-article">
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="../../">Overview</a>
+              <span>/</span>
+              <a href="../">Blog</a>
+              <span>/</span>
+              <span>How QR Pairing Makes Multi-Device Vault Synchronization Easier</span>
+            </nav>
+
+            <div class="pill-group" style="margin-bottom: 12px;">
+              <span class="editorial-pill editorial-pill--lime">Obsidian</span>
+              <span class="editorial-pill">Open Source · MIT</span>
+            </div>
+
+            <h1>How QR Pairing Makes Multi-Device Vault Synchronization Easier</h1>
+            <p class="docs-lead">How Synora uses short-lived single-use obsidian://synora-pair QR codes, fingerprint verification, and hybrid key envelopes to add phones and tablets safely.</p>
+
+            <div class="article-meta-bar">
+              <span>By <a href="https://github.com/altafpasha" target="_blank" rel="noopener noreferrer">Altaf Pasha</a> (CodeSec)</span>
+              <span>Published: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>Updated: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>4 min read</span>
+            </div>
+
+            <div class="article-summary-box">
+              <strong>TL;DR Summary</strong>
+              <p>Synora avoids typing long URLs or copying API secrets onto phones by issuing 5-minute single-use obsidian://synora-pair QR codes—never placing setup keys, device bearer tokens, or E2EE passphrases inside QR payloads.</p>
+            </div>
+
+            <h2 id="the-problem-with-mobile-self-hosted-onboarding">The Problem With Mobile Self-Hosted Onboarding</h2>
+<p>Setting up self-hosted sync on a second computer or smartphone is usually where smooth workflows break down. Typing a 40-character Cloudflare Tunnel hostname, pasting a 32-byte API setup secret, and entering database credentials onto an Android or iOS touch keyboard creates typos—or worse, nudges people into pasting permanent admin tokens across insecure clipboards or chat messages.</p>
+
+<h2 id="what-goes-inside-and-stay-out-of-a-synora-qr-code">What Goes Inside (and Stay Out of) a Synora QR Code</h2>
+<p>Synora implements a dedicated Obsidian deep-link enrollment URI formatted as:</p>
+<div class="code-wrap">
+  <pre><code>obsidian://synora-pair?url=https%3A%2F%2Fsync.example.com&amp;code=XXXX-XXXX-XXXX&amp;exp=...&amp;vault=...</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<ul>
+  <li><strong>Short-lived &amp; single-use:</strong> Each pairing code expires in <strong>5 minutes</strong> and burns immediately after successful redemption (`POST /api/pair/complete`). Concurrent replay attempts are rejected server-side.</li>
+  <li><strong>Zero permanent secrets in QR:</strong> QR codes NEVER embed <code>SYNORA_API_KEY</code>, per-device bearer tokens (<code>syn_dev_...</code>), E2EE passphrases, or recovery keys.</li>
+  <li><strong>Rate-limited guessing protection:</strong> Failed attempts against pairing endpoints are throttled (15 failed attempts per 60 seconds per IP window).</li>
+</ul>
+
+<figure class="diagram-frame">
+  <svg viewBox="0 0 840 185" width="100%" fill="none" role="img" aria-label="Sequence flow for QR device pairing, fingerprint verification, and hybrid PQC key provisioning">
+    <rect x="14" y="24" width="175" height="134" rx="12" fill="#171717" stroke="rgba(255,255,255,0.2)"/>
+    <text x="30" y="54" fill="#b5ff00" font-family="monospace" font-size="10">1. TRUSTED DEVICE / SSH</text>
+    <text x="30" y="80" fill="#f7f7f5" font-family="Inter, sans-serif" font-size="14" font-weight="600">Generate QR</text>
+    <text x="30" y="104" fill="#b8b8b2" font-family="monospace" font-size="10">POST /api/pair/start</text>
+    <text x="30" y="124" fill="#b8b8b2" font-family="monospace" font-size="10">5-min single-use code</text>
+
+    <path d="M189 91 H226" stroke="#b5ff00" stroke-width="1.6"/>
+
+    <rect x="226" y="24" width="186" height="134" rx="12" fill="#171717" stroke="#b5ff00"/>
+    <text x="242" y="54" fill="#b5ff00" font-family="monospace" font-size="10">2. NEW PHONE / LAPTOP</text>
+    <text x="242" y="80" fill="#f7f7f5" font-family="Inter, sans-serif" font-size="14" font-weight="600">Scan &amp; Keygen</text>
+    <text x="242" y="104" fill="#b8b8b2" font-family="monospace" font-size="10">Local ML-KEM + X25519</text>
+    <text x="242" y="124" fill="#b8b8b2" font-family="monospace" font-size="10">Gets unique syn_dev_</text>
+
+    <path d="M412 91 H449" stroke="#a78bfa" stroke-width="1.6"/>
+
+    <rect x="449" y="24" width="190" height="134" rx="12" fill="#181526" stroke="rgba(167,139,250,0.6)"/>
+    <text x="465" y="54" fill="#ddd6fe" font-family="monospace" font-size="10">3. VERIFY FINGERPRINT</text>
+    <text x="465" y="80" fill="#f7f7f5" font-family="Inter, sans-serif" font-size="14" font-weight="600">Trusted Approve</text>
+    <text x="465" y="104" fill="#c4b5fd" font-family="monospace" font-size="10">Verify XXXX-XXXX-XXXX</text>
+    <text x="465" y="124" fill="#c4b5fd" font-family="monospace" font-size="10">Send sealed key envelope</text>
+
+    <path d="M639 91 H674" stroke="#b5ff00" stroke-width="1.6"/>
+
+    <rect x="674" y="24" width="152" height="134" rx="12" fill="#b5ff00"/>
+    <text x="690" y="54" fill="#121212" font-family="monospace" font-size="10" font-weight="700">4. SYNC ACTIVE</text>
+    <text x="690" y="80" fill="#121212" font-family="Inter, sans-serif" font-size="14" font-weight="700">Decrypt &amp; Sync</text>
+    <text x="690" y="104" fill="#222222" font-family="monospace" font-size="10">Or Argon2id recovery</text>
+    <text x="690" y="124" fill="#222222" font-family="monospace" font-size="10">No keys on server</text>
+  </svg>
+  <figcaption>Figure 3: Scanning a QR code bootstraps enrollment, while E2EE vaults additionally verify key fingerprints before key provisioning.</figcaption>
+</figure>
+
+<h2 id="two-ways-to-issue-a-pairing-code">Two Ways to Issue a Pairing Code</h2>
+<ol>
+  <li><strong>From any already-paired Obsidian device:</strong> Open <strong>Settings → Synora → Generate QR code</strong> or invoke the command palette action <strong>Synora: Pair another device (QR code)</strong>.</li>
+  <li><strong>Directly from your VPS terminal:</strong> Useful if your first laptop is offline or you want to pair from SSH:
+    <div class="code-wrap">
+      <pre><code>sudo bash /opt/synora/installer/pair.sh</code></pre>
+      <button class="copy-btn" type="button">Copy</button>
+    </div>
+  </li>
+</ol>
+
+<h2 id="why-scanning-a-qr-code-is-not-blind-trust-e2ee-vaults">Why Scanning a QR Code Is Not Blind Trust (E2EE Vaults)</h2>
+<p>In security design, possession of a QR code proves enrollment intent—not continuous device authenticity on an encrypted vault. When Quantum-Safe E2EE is enabled:</p>
+<ul>
+  <li>The joining device generates its own <code>ML-KEM-768</code> + <code>X25519</code> keypair locally and computes a human-checkable key fingerprint (<code>XXXX-XXXX-XXXX</code>).</li>
+  <li>An existing verified device confirms that fingerprint and seals the vault keyring inside a hybrid key envelope addressed specifically to the new device's public keys—or the user unlocks independently with their <code>Argon2id</code> recovery key (<code>SYNR-...</code>).</li>
+</ul>
+<p>Read the complete pairing and device-revocation flow in <a href="../../docs/qr-pairing/">QR Device Pairing Docs</a> and <a href="../../docs/security-model/">Security Model</a>.</p>
+
+            <div class="tag-list" style="margin-top: 26px;" aria-label="Article tags">
+              <span class="tag-chip">#qr-pairing</span><span class="tag-chip">#obsidian</span><span class="tag-chip">#android</span><span class="tag-chip">#ios</span><span class="tag-chip">#desktop-sync</span><span class="tag-chip">#security</span>
+            </div>
+
+            <div class="article-cta-box">
+              <h2>Deploy Synora on Your Server</h2>
+              <p style="color: var(--text-secondary);">
+                Synora is an open-source, self-hosted synchronization plugin for Obsidian across Windows, macOS, Linux, Android, and iOS. Install the plugin from <a href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="plugin_click">Obsidian Community Plugins</a> or deploy your own Ubuntu server in one command:
+              </p>
+              <div class="code-wrap">
+                <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
+                <button class="copy-btn" type="button" data-analytics-event="install_cta_copy">Copy</button>
+              </div>
+              <div class="btn-row" style="margin-top: 12px;">
+                <a class="btn btn-lime" href="../../docs/getting-started/" data-analytics-event="docs_click">Getting Started Docs</a>
+                <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">Inspect Source on GitHub</a>
+              </div>
+            </div>
+
+            <div class="share-bar" aria-label="Share this article">
+              <span class="share-label">Share guide</span>
+              <a class="share-btn" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-qr-device-pairing%2F&text=How%20QR%20Pairing%20Makes%20Multi-Device%20Vault%20Synchronization%20Easier" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share X">X / Twitter</a>
+              <a class="share-btn" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-qr-device-pairing%2F" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share LinkedIn">LinkedIn</a>
+              <a class="share-btn" href="https://www.reddit.com/submit?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-qr-device-pairing%2F&title=How%20QR%20Pairing%20Makes%20Multi-Device%20Vault%20Synchronization%20Easier" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share Reddit">Reddit</a>
+              <a class="share-btn" href="https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-qr-device-pairing%2F&t=How%20QR%20Pairing%20Makes%20Multi-Device%20Vault%20Synchronization%20Easier" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share HN">Hacker News</a>
+              <button class="share-btn" type="button" data-copy-text="https://synora.codesec.me/blog/obsidian-qr-device-pairing/" data-analytics-event="share_click" data-analytics-label="Copy Article Link">Copy link</button>
+            </div>
+
+            <div class="author-card">
+              <strong>Altaf Pasha — Creator of Synora (CodeSec)</strong>
+              <p>Developer focused on practical self-hosted infrastructure, Obsidian vault synchronization, and client-side cryptography. View source and contribute at <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">github.com/altafpasha/synora</a>.</p>
+            </div>
+
+            <section aria-label="Related guides">
+              <h2>Related Articles</h2>
+              <div class="docs-grid" style="margin-top: 14px;">
+                
+          <a class="doc-card" href="../sync-obsidian-android-desktop/">
+            <span class="blog-meta">Getting Started · 4 min read</span>
+            <h3 style="margin-top: 6px;">How to Sync Obsidian Between Android and Desktop Using Your Own Server</h3>
+            <p>Step-by-step guide to self-hosted Obsidian synchronization between Windows, macOS, Linux, and Android using Synora, Cloudflare Tunnel HTTPS, and QR pairing.</p>
+          </a>
+          <a class="doc-card" href="../obsidian-notes-end-to-end-encryption/">
+            <span class="blog-meta">Security &amp; Encryption · 4 min read</span>
+            <h3 style="margin-top: 6px;">How End-to-End Encryption Protects Your Obsidian Notes</h3>
+            <p>How Synora encrypts Obsidian notes locally using AES-256-GCM (SYN2), hybrid ML-KEM-768 + X25519 key exchange, HKDF-SHA-256, and Argon2id recovery.</p>
+          </a>
+          <a class="doc-card" href="../self-hosted-obsidian-sync-server/">
+            <span class="blog-meta">Tutorials · 4 min read</span>
+            <h3 style="margin-top: 6px;">How to Build Your Own Self-Hosted Obsidian Sync Server</h3>
+            <p>Deploy a self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 (AMD64/ARM64) with Docker Compose, Cloudflare Tunnel, or Caddy HTTPS.</p>
+          </a>
+              </div>
+            </section>
+
+            <nav class="docs-pager" aria-label="Article pagination">
+              <a class="pager-link" href="../obsidian-sync-1gb-vps/"><span class="pager-label">Previous article</span><span class="pager-title">← How to Sync Obsidian on a 1 GB RAM VPS</span></a>
+              <a class="pager-link" href="../obsidian-sync-conflict-resolution/" style="text-align: right;"><span class="pager-label">Next article</span><span class="pager-title">What Happens When Two Devices Edit the Same Obsidian Note? →</span></a>
+            </nav>
+          </article>
+
+          <aside class="docs-toc" aria-label="On this page">
+  <p class="toc-title">On this page</p>
+  <ul class="toc-list">
+    <li><a href="#the-problem-with-mobile-self-hosted-onboarding">The Problem With Mobile Self-Hosted Onboarding</a></li>
+    <li><a href="#what-goes-inside-and-stay-out-of-a-synora-qr-code">What Goes Inside (and Stay Out of) a Synora QR Code</a></li>
+    <li><a href="#two-ways-to-issue-a-pairing-code">Two Ways to Issue a Pairing Code</a></li>
+    <li><a href="#why-scanning-a-qr-code-is-not-blind-trust-e2ee-vaults">Why Scanning a QR Code Is Not Blind Trust (E2EE Vaults)</a></li>
+  </ul>
+</aside>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+            <span>Synora by CodeSec (Altaf Pasha) · <a href="../../">synora.codesec.me</a></span>
+            <span><a href="../../blog/feed.xml">RSS Feed</a> · <a href="../../docs/" data-analytics-event="docs_click">Docs</a> · <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub</a></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+  <script src="../../assets/app.js" defer></script>
+</body>
+</html>

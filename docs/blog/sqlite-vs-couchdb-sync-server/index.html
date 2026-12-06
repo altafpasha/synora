@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SQLite vs CouchDB for Self-Hosted Obsidian Sync | Synora</title>
+  <meta name="description" content="Why Synora supports SQLite WAL (1 GB Lite Mode) and CouchDB 3.4 (2+ GB Standard Mode) behind one plugin API with non-destructive upgrades.">
+  <meta name="author" content="Altaf Pasha">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta property="og:site_name" content="Synora">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="SQLite vs CouchDB for Self-Hosted Obsidian Sync | Synora">
+  <meta property="og:description" content="Why Synora supports SQLite WAL (1 GB Lite Mode) and CouchDB 3.4 (2+ GB Standard Mode) behind one plugin API with non-destructive upgrades.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://synora.codesec.me/blog/sqlite-vs-couchdb-sync-server/">
+  <meta property="og:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="SQLite vs CouchDB for Self-Hosted Obsidian Sync | Synora">
+  <meta name="twitter:description" content="Why Synora supports SQLite WAL (1 GB Lite Mode) and CouchDB 3.4 (2+ GB Standard Mode) behind one plugin API with non-destructive upgrades.">
+  <meta name="twitter:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta name="twitter:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta property="article:published_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:modified_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:author" content="Altaf Pasha">
+  <meta property="article:section" content="Architecture">
+  <meta property="article:tag" content="sqlite">
+  <meta property="article:tag" content="couchdb">
+  <meta property="article:tag" content="architecture">
+  <meta property="article:tag" content="self-hosted">
+  <meta property="article:tag" content="synchronization">
+  <meta property="article:tag" content="vps">
+  <meta property="article:tag" content="devops">
+  <link rel="canonical" href="https://synora.codesec.me/blog/sqlite-vs-couchdb-sync-server/">
+  <link rel="alternate" type="application/rss+xml" title="Synora Blog RSS Feed" href="https://synora.codesec.me/blog/feed.xml">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "SQLite vs CouchDB for a Self-Hosted Sync Server", "description": "Why Synora supports SQLite WAL (1 GB Lite Mode) and CouchDB 3.4 (2+ GB Standard Mode) behind one plugin API with non-destructive upgrades.", "image": ["https://synora.codesec.me/assets/og-preview.png"], "datePublished": "2026-12-07", "dateModified": "2026-12-07", "articleSection": "Architecture", "keywords": ["sqlite", "couchdb", "architecture", "self-hosted", "synchronization", "vps", "devops", "SQLite vs CouchDB", "lightweight sync server database", "self-hosted synchronization architecture"], "author": {"@type": "Person", "name": "Altaf Pasha", "url": "https://github.com/altafpasha"}, "publisher": {"@type": "Organization", "name": "CodeSec", "url": "https://synora.codesec.me/", "logo": {"@type": "ImageObject", "url": "https://synora.codesec.me/assets/logo.svg"}}, "mainEntityOfPage": {"@type": "WebPage", "@id": "https://synora.codesec.me/blog/sqlite-vs-couchdb-sync-server/"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Overview", "item": "https://synora.codesec.me/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://synora.codesec.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "SQLite vs CouchDB for a Self-Hosted Sync Server", "item": "https://synora.codesec.me/blog/sqlite-vs-couchdb-sync-server/"}]}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="../../">
+            <img src="../../assets/logo.svg" alt="Synora orbital sync logo" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">Blog</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="../../">Overview</a>
+            <a href="../../docs/">Docs</a>
+            <a href="../../blog/" aria-current="page">Blog</a>
+            <a href="../../docs/getting-started/">Getting Started</a>
+            <a href="../../docs/server-installation/">Server Install</a>
+            <a href="../../docs/mobile-setup/">Mobile Setup</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click" data-analytics-label="Header GitHub">GitHub</a>
+          </nav>
+          <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+            Menu
+          </button>
+        </div>
+        <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+          <a href="../../">Overview</a>
+          <a href="../../docs/">Documentation Hub</a>
+          <a href="../../blog/">Blog &amp; Guides</a>
+          <a href="../../docs/getting-started/">Getting Started</a>
+          <a href="../../docs/server-installation/">Server Installation</a>
+          <a href="../../docs/mobile-setup/">Mobile Setup</a>
+          <a href="../../docs/qr-pairing/">QR Device Pairing</a>
+          <a href="../../docs/encryption/">End-to-End Encryption</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub Repository</a>
+        </nav>
+      </header>
+
+      <main id="main-content" class="container">
+        <div class="article-layout">
+          <article class="docs-article">
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="../../">Overview</a>
+              <span>/</span>
+              <a href="../">Blog</a>
+              <span>/</span>
+              <span>SQLite vs CouchDB for a Self-Hosted Sync Server</span>
+            </nav>
+
+            <div class="pill-group" style="margin-bottom: 12px;">
+              <span class="editorial-pill editorial-pill--lime">Architecture</span>
+              <span class="editorial-pill">Open Source · MIT</span>
+            </div>
+
+            <h1>SQLite vs CouchDB for a Self-Hosted Sync Server</h1>
+            <p class="docs-lead">Why Synora supports SQLite WAL (1 GB Lite Mode) and CouchDB 3.4 (2+ GB Standard Mode) behind one plugin API with non-destructive upgrades.</p>
+
+            <div class="article-meta-bar">
+              <span>By <a href="https://github.com/altafpasha" target="_blank" rel="noopener noreferrer">Altaf Pasha</a> (CodeSec)</span>
+              <span>Published: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>Updated: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>4 min read</span>
+            </div>
+
+            <div class="article-summary-box">
+              <strong>TL;DR Summary</strong>
+              <p>Synora avoids forcing users into a one-size-fits-all database: Lite Mode runs Node.js SQLite WAL on 1 GB VPS hosts while Standard Mode runs isolated CouchDB 3.4 for 2+ GB setups—sharing an identical plugin API and non-destructive migration path.</p>
+            </div>
+
+            <h2 id="why-one-database-engine-doesn-t-fit-every-self-hoster">Why One Database Engine Doesn't Fit Every Self-Hoster</h2>
+<p>When building a self-hosted Obsidian sync server, choosing the storage backend exposes a genuine engineering trade-off. If you pick a heavy server database right away, people running $4/month <code>1 GB RAM / 1 vCPU</code> instances struggle with memory limits and proxy complexity. If you only support embedded single-file storage forever, power users managing multi-device setups on dedicated hardware miss out on CouchDB's Battle-tested document engine.</p>
+<p>Synora resolves that trade-off with a <strong>backend abstraction layer</strong> (<a href="https://github.com/altafpasha/synora/blob/main/server/src/store/sqlite-store.js" target="_blank" rel="noopener noreferrer">sqlite-store.js</a> and <a href="https://github.com/altafpasha/synora/blob/main/server/src/store/couchdb-store.js" target="_blank" rel="noopener noreferrer">couchdb-store.js</a>) so the Obsidian plugin speaks one clean HTTPS + WebSocket protocol regardless of which database powers the server.</p>
+
+<h2 id="architecture-comparison-lite-mode-vs-standard-mode">Architecture Comparison: Lite Mode vs Standard Mode</h2>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Dimension</th>
+        <th class="compare-synora-col">Lite Mode (SQLite WAL)</th>
+        <th>Standard Mode (CouchDB 3.4)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Minimum Server Size</strong></td>
+        <td class="compare-synora-col"><code>1 GB RAM / 1 vCPU</code></td>
+        <td><code>2+ GB RAM / 2+ vCPU</code></td>
+      </tr>
+      <tr>
+        <td><strong>Storage Engine</strong></td>
+        <td class="compare-synora-col"><a href="https://www.sqlite.org/wal.html" target="_blank" rel="noopener noreferrer">SQLite WAL</a> via built-in <code>node:sqlite</code></td>
+        <td><a href="https://docs.couchdb.org/" target="_blank" rel="noopener noreferrer">Apache CouchDB 3.4</a> inside private Docker bridge</td>
+      </tr>
+      <tr>
+        <td><strong>Binary Attachments</strong></td>
+        <td class="compare-synora-col">Content-addressed SHA-256 blobs on volume</td>
+        <td>Same API blob store (25 MB default payload cap)</td>
+      </tr>
+      <tr>
+        <td><strong>HTTPS Options</strong></td>
+        <td class="compare-synora-col">Cloudflare Quick / Named Tunnel</td>
+        <td>Cloudflare Quick / Named Tunnel OR Caddy 2 (Let's Encrypt)</td>
+      </tr>
+      <tr>
+        <td><strong>Public Exposure of DB</strong></td>
+        <td class="compare-synora-col">None (embedded inside API container)</td>
+        <td>None (port <code>5984</code> stays internal only)</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="why-synora-doesn-t-expose-couchdb-directly-to-obsidian">Why Synora Doesn't Expose CouchDB Directly to Obsidian</h2>
+<p>Notice an important architectural difference compared to CouchDB-direct setups: Synora never exposes CouchDB port <code>5984</code> or raw CouchDB admin credentials to your phone or laptop. Instead, all clients authenticate to Fastify using per-device revocable tokens (<code>syn_dev_...</code>) stored server-side as SHA-256 digests, backed by server-side rate limiting, security headers, and vault-scoped audit logs.</p>
+
+<h2 id="zero-friction-migration-sqlite-couchdb">Zero-Friction Migration: SQLite → CouchDB</h2>
+<p>Because both backends enforce the exact same vault, device, file revision, blob, key-envelope, and audit data model, upgrading from Lite to Standard preserves every client token cleanly:</p>
+<div class="code-wrap">
+  <pre><code>sudo bash /opt/synora/installer/upgrade-to-standard.sh</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<p>Behind the scenes, <code>server/src/migrate.js</code> copies every vault record, device credential hash, pairing entry, E2EE <code>key_envelopes</code> row, file revision, blob, and audit entry from SQLite to CouchDB and verifies record parity before starting Standard services—with clear rollback instructions saved alongside a pre-migration backup. Explore <a href="../../docs/architecture/">Lite vs Standard Architecture</a> or <a href="../../docs/upgrade/">Migration Docs</a>.</p>
+
+            <div class="tag-list" style="margin-top: 26px;" aria-label="Article tags">
+              <span class="tag-chip">#sqlite</span><span class="tag-chip">#couchdb</span><span class="tag-chip">#architecture</span><span class="tag-chip">#self-hosted</span><span class="tag-chip">#synchronization</span><span class="tag-chip">#vps</span><span class="tag-chip">#devops</span>
+            </div>
+
+            <div class="article-cta-box">
+              <h2>Deploy Synora on Your Server</h2>
+              <p style="color: var(--text-secondary);">
+                Synora is an open-source, self-hosted synchronization plugin for Obsidian across Windows, macOS, Linux, Android, and iOS. Install the plugin from <a href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="plugin_click">Obsidian Community Plugins</a> or deploy your own Ubuntu server in one command:
+              </p>
+              <div class="code-wrap">
+                <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
+                <button class="copy-btn" type="button" data-analytics-event="install_cta_copy">Copy</button>
+              </div>
+              <div class="btn-row" style="margin-top: 12px;">
+                <a class="btn btn-lime" href="../../docs/getting-started/" data-analytics-event="docs_click">Getting Started Docs</a>
+                <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">Inspect Source on GitHub</a>
+              </div>
+            </div>
+
+            <div class="share-bar" aria-label="Share this article">
+              <span class="share-label">Share guide</span>
+              <a class="share-btn" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fsqlite-vs-couchdb-sync-server%2F&text=SQLite%20vs%20CouchDB%20for%20a%20Self-Hosted%20Sync%20Server" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share X">X / Twitter</a>
+              <a class="share-btn" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fsqlite-vs-couchdb-sync-server%2F" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share LinkedIn">LinkedIn</a>
+              <a class="share-btn" href="https://www.reddit.com/submit?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fsqlite-vs-couchdb-sync-server%2F&title=SQLite%20vs%20CouchDB%20for%20a%20Self-Hosted%20Sync%20Server" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share Reddit">Reddit</a>
+              <a class="share-btn" href="https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fsqlite-vs-couchdb-sync-server%2F&t=SQLite%20vs%20CouchDB%20for%20a%20Self-Hosted%20Sync%20Server" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share HN">Hacker News</a>
+              <button class="share-btn" type="button" data-copy-text="https://synora.codesec.me/blog/sqlite-vs-couchdb-sync-server/" data-analytics-event="share_click" data-analytics-label="Copy Article Link">Copy link</button>
+            </div>
+
+            <div class="author-card">
+              <strong>Altaf Pasha — Creator of Synora (CodeSec)</strong>
+              <p>Developer focused on practical self-hosted infrastructure, Obsidian vault synchronization, and client-side cryptography. View source and contribute at <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">github.com/altafpasha/synora</a>.</p>
+            </div>
+
+            <section aria-label="Related guides">
+              <h2>Related Articles</h2>
+              <div class="docs-grid" style="margin-top: 14px;">
+                
+          <a class="doc-card" href="../obsidian-sync-1gb-vps/">
+            <span class="blog-meta">Infrastructure · 4 min read</span>
+            <h3 style="margin-top: 6px;">How to Sync Obsidian on a 1 GB RAM VPS</h3>
+            <p>Run a self-hosted Obsidian sync server inside a 1 GB RAM Ubuntu VPS (AMD64 or ARM64) using Synora Lite Mode, SQLite WAL, and strict memory limits.</p>
+          </a>
+          <a class="doc-card" href="../self-hosted-obsidian-sync-server/">
+            <span class="blog-meta">Tutorials · 4 min read</span>
+            <h3 style="margin-top: 6px;">How to Build Your Own Self-Hosted Obsidian Sync Server</h3>
+            <p>Deploy a self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 (AMD64/ARM64) with Docker Compose, Cloudflare Tunnel, or Caddy HTTPS.</p>
+          </a>
+          <a class="doc-card" href="../obsidian-sync-conflict-resolution/">
+            <span class="blog-meta">Architecture · 4 min read</span>
+            <h3 style="margin-top: 6px;">What Happens When Two Devices Edit the Same Obsidian Note?</h3>
+            <p>Understand optimistic revision checking, SHA-256 verification, offline queues, and Synora&#x27;s non-destructive .conflict- file copies during offline edits.</p>
+          </a>
+              </div>
+            </section>
+
+            <nav class="docs-pager" aria-label="Article pagination">
+              <a class="pager-link" href="../obsidian-sync-conflict-resolution/"><span class="pager-label">Previous article</span><span class="pager-title">← What Happens When Two Devices Edit the Same Obsidian Note?</span></a>
+              <div></div>
+            </nav>
+          </article>
+
+          <aside class="docs-toc" aria-label="On this page">
+  <p class="toc-title">On this page</p>
+  <ul class="toc-list">
+    <li><a href="#why-one-database-engine-doesn-t-fit-every-self-hoster">Why One Database Engine Doesn&#x27;t Fit Every Self-Hoster</a></li>
+    <li><a href="#architecture-comparison-lite-mode-vs-standard-mode">Architecture Comparison: Lite Mode vs Standard Mode</a></li>
+    <li><a href="#why-synora-doesn-t-expose-couchdb-directly-to-obsidian">Why Synora Doesn&#x27;t Expose CouchDB Directly to Obsidian</a></li>
+    <li><a href="#zero-friction-migration-sqlite-couchdb">Zero-Friction Migration: SQLite → CouchDB</a></li>
+  </ul>
+</aside>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+            <span>Synora by CodeSec (Altaf Pasha) · <a href="../../">synora.codesec.me</a></span>
+            <span><a href="../../blog/feed.xml">RSS Feed</a> · <a href="../../docs/" data-analytics-event="docs_click">Docs</a> · <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub</a></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+  <script src="../../assets/app.js" defer></script>
+</body>
+</html>

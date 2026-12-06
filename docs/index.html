@@ -3,15 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Synora — Private Knowledge. Encrypted Everywhere. Ready for the Quantum Era.</title>
-  <meta name="description" content="Synora protects your Obsidian vault with self-hosted synchronization, end-to-end encryption (AES-256-GCM), and hybrid post-quantum key establishment (ML-KEM-768 + X25519) across Desktop, Android, and iOS.">
-  <meta property="og:title" content="Synora — Your Vault. Your Keys. Quantum-Ready Security.">
-  <meta property="og:description" content="Synora protects your Obsidian vault with end-to-end encryption and hybrid post-quantum cryptography, helping prepare your personal knowledge base for the next generation of computing.">
+  <title>Synora — Self-Hosted Obsidian Sync for Desktop &amp; Mobile</title>
+  <meta name="description" content="Sync your Obsidian vault across desktop, Android and iOS with Synora. Self-hosted synchronization, QR device pairing, offline recovery and optional end-to-end encryption.">
+  <meta name="author" content="Altaf Pasha">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta property="og:site_name" content="Synora">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Synora — Self-Hosted Obsidian Sync for Desktop &amp; Mobile">
+  <meta property="og:description" content="Sync your Obsidian vault across desktop, Android and iOS with Synora. Self-hosted synchronization, QR device pairing, offline recovery and optional end-to-end encryption.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://synora.codesec.me/">
+  <meta property="og:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Synora — Self-Hosted Obsidian Sync for Desktop &amp; Mobile">
+  <meta name="twitter:description" content="Sync your Obsidian vault across desktop, Android and iOS with Synora. Self-hosted synchronization, QR device pairing, offline recovery and optional end-to-end encryption.">
+  <meta name="twitter:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta name="twitter:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
   <link rel="canonical" href="https://synora.codesec.me/">
+  <link rel="alternate" type="application/rss+xml" title="Synora Blog RSS Feed" href="https://synora.codesec.me/blog/feed.xml">
   <link rel="icon" href="./assets/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./assets/styles.css">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"CodeSec","url":"https://synora.codesec.me/","logo":"https://synora.codesec.me/assets/logo.svg","founder":{"@type":"Person","name":"Altaf Pasha","url":"https://github.com/altafpasha"},"sameAs":["https://github.com/altafpasha/synora","https://community.obsidian.md/plugins/synora"]}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Synora","url":"https://synora.codesec.me/","description":"An open-source, self-hosted synchronization plugin for Obsidian across desktop and mobile.","publisher":{"@type":"Organization","name":"CodeSec","url":"https://synora.codesec.me/"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Synora","applicationCategory":"ProductivityApplication","operatingSystem":"Windows, macOS, Linux, Android, iOS","softwareVersion":"0.4.0","dateModified":"2026-12-07","license":"https://opensource.org/licenses/MIT","isAccessibleForFree":true,"description":"An open-source, self-hosted synchronization plugin for Obsidian across desktop and mobile with QR pairing, offline recovery, conflict preservation, and optional Quantum-Safe end-to-end encryption.","url":"https://synora.codesec.me/","downloadUrl":"https://community.obsidian.md/plugins/synora","installUrl":"obsidian://show-plugin?id=synora","screenshot":"https://synora.codesec.me/assets/og-preview.png","author":{"@type":"Person","name":"Altaf Pasha","url":"https://github.com/altafpasha"},"publisher":{"@type":"Organization","name":"CodeSec","url":"https://synora.codesec.me/"}}</script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -21,18 +38,18 @@
       <header class="site-header">
         <div class="container header-inner">
           <a class="brand" href="./">
-            <img src="./assets/logo.svg" alt="" width="30" height="30">
+            <img src="./assets/logo.svg" alt="Synora orbital sync logo" width="30" height="30">
             <span>Synora</span>
             <span class="brand-tag">v0.4.0</span>
           </a>
           <nav class="nav-links" aria-label="Primary navigation">
             <a href="./" aria-current="page">Overview</a>
-            <a href="./docs/">Docs</a>
-            <a href="./docs/getting-started/">Getting Started</a>
-            <a href="./docs/server-installation/">Server Install</a>
-            <a href="./docs/mobile-setup/">Mobile Setup</a>
-            <a href="./docs/troubleshooting/">Troubleshooting</a>
-            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href="./docs/" data-analytics-event="docs_click">Docs</a>
+            <a href="./blog/" data-analytics-event="blog_click">Blog</a>
+            <a href="./docs/getting-started/" data-analytics-event="docs_click">Getting Started</a>
+            <a href="./docs/server-installation/" data-analytics-event="docs_click">Server Install</a>
+            <a href="./docs/mobile-setup/" data-analytics-event="docs_click">Mobile Setup</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click" data-analytics-label="Header GitHub">GitHub</a>
           </nav>
           <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
             Menu
@@ -41,13 +58,14 @@
         <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
           <a href="./">Overview</a>
           <a href="./docs/">Documentation Hub</a>
+          <a href="./blog/">Blog &amp; Guides</a>
           <a href="./docs/getting-started/">Getting Started</a>
           <a href="./docs/server-installation/">Server Installation</a>
           <a href="./docs/mobile-setup/">Mobile Setup</a>
           <a href="./docs/qr-pairing/">QR Device Pairing</a>
           <a href="./docs/encryption/">End-to-End Encryption</a>
           <a href="./docs/troubleshooting/">Troubleshooting</a>
-          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub Repository</a>
         </nav>
       </header>
 
@@ -73,14 +91,15 @@
                 </p>
 
                 <p class="hero-sub">
-                  Synora protects your Obsidian vault with end-to-end encryption and hybrid post-quantum cryptography, helping prepare your personal knowledge base for the next generation of computing.
+                  An open-source, self-hosted synchronization plugin for Obsidian across desktop and mobile. Synora protects your Obsidian vault with local end-to-end encryption and hybrid post-quantum cryptography on infrastructure you control.
                 </p>
 
                 <div class="btn-row">
-                  <a class="btn btn-lime" href="#install">Deploy Server</a>
-                  <a class="btn btn-outline" href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer">Obsidian Plugin</a>
-                  <a class="btn btn-outline" href="./docs/">Read Docs</a>
-                  <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
+                  <a class="btn btn-lime" href="#install" data-analytics-event="install_cta_click">Deploy Server</a>
+                  <a class="btn btn-outline" href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="plugin_click">Obsidian Plugin</a>
+                  <a class="btn btn-outline" href="./docs/" data-analytics-event="docs_click">Read Docs</a>
+                  <a class="btn btn-outline" href="./blog/" data-analytics-event="blog_click">Blog &amp; Guides</a>
+                  <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub</a>
                 </div>
 
                 <div class="hero-notes">
@@ -476,7 +495,7 @@
               <div class="terminal-bar">
                 <span class="terminal-prompt" aria-hidden="true">$</span>
                 <pre><code id="main-install-cmd" data-no-highlight>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
-                <button class="copy-btn" type="button" data-copy-target="#main-install-cmd" aria-label="Copy installation command">Copy</button>
+                <button class="copy-btn" type="button" data-copy-target="#main-install-cmd" aria-label="Copy installation command" data-analytics-event="install_cta_copy">Copy</button>
               </div>
 
               <p style="margin: 14px 0 0; font-size: 0.92rem; color: var(--text-secondary);">
@@ -484,10 +503,10 @@
               </p>
 
               <div class="btn-row" style="margin-top: 16px;">
-                <a class="btn btn-lime" href="obsidian://show-plugin?id=synora">Open in Obsidian</a>
-                <a class="btn btn-outline" href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer">Community Plugin Directory</a>
-                <a class="btn btn-outline" href="./docs/server-installation/">Server Installation Docs</a>
-                <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+                <a class="btn btn-lime" href="obsidian://show-plugin?id=synora" data-analytics-event="plugin_click">Open in Obsidian</a>
+                <a class="btn btn-outline" href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="plugin_click">Community Plugin Directory</a>
+                <a class="btn btn-outline" href="./docs/server-installation/" data-analytics-event="docs_click">Server Installation Docs</a>
+                <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub Repository</a>
                 <a class="btn btn-outline" href="./install.sh" target="_blank" rel="noopener noreferrer">Inspect install.sh</a>
               </div>
             </div>
@@ -589,9 +608,225 @@
             </div>
 
             <div class="btn-row" style="margin-top: 24px;">
-              <a class="btn btn-lime" href="./docs/quantum-safe-sync/">Quantum-Safe Sync Guide</a>
-              <a class="btn btn-outline" href="./docs/encryption/">Encryption Specification</a>
-              <a class="btn btn-outline" href="./docs/security-model/">Security &amp; Threat Model</a>
+              <a class="btn btn-lime" href="./docs/quantum-safe-sync/" data-analytics-event="docs_click">Quantum-Safe Sync Guide</a>
+              <a class="btn btn-outline" href="./docs/encryption/" data-analytics-event="docs_click">Encryption Specification</a>
+              <a class="btn btn-outline" href="./docs/security-model/" data-analytics-event="docs_click">Security &amp; Threat Model</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- HONEST COMPARISON SECTION -->
+        <section class="editorial-section reveal" id="compare">
+          <div class="container">
+            <div class="section-top section-top--split">
+              <div>
+                <div class="pill-group">
+                  <span class="editorial-pill">Obsidian Sync Alternatives</span>
+                  <span class="editorial-pill editorial-pill--lime">Transparent Trade-offs</span>
+                </div>
+                <h2 class="section-title">How Synora<br>Compares.</h2>
+              </div>
+              <p class="section-lead">
+                Choose the Obsidian synchronization approach that fits your infrastructure comfort level. Official Obsidian Sync is zero-maintenance managed hosting; Synora gives you guided self-hosting across Desktop, Android, and iOS.
+              </p>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Capability</th>
+                    <th class="compare-synora-col">Synora (MIT)</th>
+                    <th>Obsidian Sync (Official)</th>
+                    <th>Self-hosted LiveSync</th>
+                    <th>Remotely Save</th>
+                    <th>Syncthing</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Storage &amp; Control</strong></td>
+                    <td class="compare-synora-col">Your Ubuntu VPS (SQLite or CouchDB)</td>
+                    <td>Managed Obsidian cloud</td>
+                    <td>Your CouchDB / S3 server</td>
+                    <td>WebDAV, S3, Dropbox, OneDrive</td>
+                    <td>Peer-to-peer devices</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Mobile Platforms</strong></td>
+                    <td class="compare-synora-col">Android &amp; iOS (Community Plugin)</td>
+                    <td>Android &amp; iOS</td>
+                    <td>Android &amp; iOS</td>
+                    <td>Android &amp; iOS</td>
+                    <td>Android official; iOS third-party</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Minimum Server Setup</strong></td>
+                    <td class="compare-synora-col">1 command (<code>install.sh</code>), 1 GB RAM Lite Mode</td>
+                    <td>None (paid service)</td>
+                    <td>Manual CouchDB + TLS / CORS proxy</td>
+                    <td>Existing cloud / WebDAV setup</td>
+                    <td>OS client + <code>.stignore</code> on each device</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Encryption Architecture</strong></td>
+                    <td class="compare-synora-col">Optional local AES-256-GCM + ML-KEM-768 + X25519</td>
+                    <td>Managed client-side AES-256</td>
+                    <td>Client-side AES E2EE</td>
+                    <td>Optional passphrase encryption</td>
+                    <td>Transport TLS (plaintext on peers)</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Conflict Handling</strong></td>
+                    <td class="compare-synora-col">Optimistic revisions + recoverable <code>.conflict-</code> files</td>
+                    <td>Version history &amp; merge</td>
+                    <td>CouchDB rev merging</td>
+                    <td>Timestamp / merge strategies</td>
+                    <td>P2P <code>.sync-conflict</code> files</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="btn-row" style="margin-top: 18px;">
+              <a class="btn btn-outline" href="./blog/obsidian-sync-alternatives/">Read Full Alternatives Comparison →</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- BLOG GUIDES PREVIEW -->
+        <section class="editorial-section reveal" id="guides">
+          <div class="container">
+            <div class="section-top section-top--split">
+              <div>
+                <div class="pill-group">
+                  <span class="editorial-pill">Field Guides</span>
+                  <span class="editorial-pill editorial-pill--lime">Technical Blog</span>
+                </div>
+                <h2 class="section-title">Practical guides<br>from the repo.</h2>
+              </div>
+              <p class="section-lead">
+                Architecture breakdowns, Ubuntu 1 GB VPS sizing, Android synchronization flows, and conflict-safe offline workflows authored by Altaf Pasha.
+              </p>
+            </div>
+
+            <div class="blog-grid blog-grid--3" style="padding-bottom: 12px;">
+              <article class="blog-card">
+                <div>
+                  <span class="editorial-pill editorial-pill--lime">Getting Started</span>
+                  <h3><a href="./blog/sync-obsidian-android-desktop/">Sync Obsidian Between Android and Desktop</a></h3>
+                  <p>Step-by-step setup pairing Windows, macOS, or Linux vaults with Android via QR enrollment and offline queues.</p>
+                </div>
+                <a href="./blog/sync-obsidian-android-desktop/" style="color: var(--lime); font-family: var(--font-mono); font-size: 0.82rem;">Read guide →</a>
+              </article>
+
+              <article class="blog-card">
+                <div>
+                  <span class="editorial-pill editorial-pill--lime">Infrastructure</span>
+                  <h3><a href="./blog/obsidian-sync-1gb-vps/">Sync Obsidian on a 1 GB RAM VPS</a></h3>
+                  <p>How Synora Lite Mode budgets Node.js SQLite WAL and Cloudflare Tunnel cleanly within 1 GB RAM on AMD64 &amp; ARM64.</p>
+                </div>
+                <a href="./blog/obsidian-sync-1gb-vps/" style="color: var(--lime); font-family: var(--font-mono); font-size: 0.82rem;">Read guide →</a>
+              </article>
+
+              <article class="blog-card">
+                <div>
+                  <span class="editorial-pill editorial-pill--lime">Security</span>
+                  <h3><a href="./blog/obsidian-notes-end-to-end-encryption/">How End-to-End Encryption Protects Notes</a></h3>
+                  <p>ML-KEM-768 + X25519 hybrid key establishment, Argon2id recovery, blinded paths, and AES-256-GCM SYN2 envelopes.</p>
+                </div>
+                <a href="./blog/obsidian-notes-end-to-end-encryption/" style="color: var(--lime); font-family: var(--font-mono); font-size: 0.82rem;">Read guide →</a>
+              </article>
+            </div>
+
+            <div class="btn-row" style="margin-top: 16px;">
+              <a class="btn btn-lime" href="./blog/" data-analytics-event="blog_click">Browse All 8 Technical Articles</a>
+              <a class="btn btn-outline" href="./blog/feed.xml">RSS Feed</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- DEDICATED FAQ SECTION (AIO / GEO OPTIMIZED) -->
+        <section class="editorial-section reveal" id="faq">
+          <div class="container">
+            <div class="section-top section-top--split">
+              <div>
+                <div class="pill-group">
+                  <span class="editorial-pill">FAQ</span>
+                  <span class="editorial-pill editorial-pill--lime">Direct Answers</span>
+                </div>
+                <h2 class="section-title">Frequently asked<br>questions.</h2>
+              </div>
+              <div>
+                <p class="section-lead">
+                  Straightforward answers about licensing, self-hosting requirements, Android and iOS synchronization, encryption boundaries, and migrations.
+                </p>
+                <div class="section-meta-line">
+                  <span>Author: Altaf Pasha (CodeSec)</span>
+                  <span>Updated: <time datetime="2026-12-07">2026-12-07</time></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="faq-grid">
+              <article class="faq-card">
+                <h3>What is Synora?</h3>
+                <p>Synora is an open-source, self-hosted synchronization plugin and Ubuntu server stack for Obsidian across desktop (Windows, macOS, Linux) and mobile (Android, iOS), featuring QR device pairing, offline queues, conflict preservation, and optional Quantum-Safe E2EE.</p>
+              </article>
+
+              <article class="faq-card">
+                <h3>Is Synora free and open source?</h3>
+                <p>Yes. Both the Obsidian plugin and the Fastify/Docker server are released under the permissive MIT License at <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">github.com/altafpasha/synora</a>. You only pay for whatever VPS or home hardware you choose to host it on.</p>
+              </article>
+
+              <article class="faq-card">
+                <h3>How does self-hosted Obsidian sync work?</h3>
+                <p>Your Obsidian client hashes files with SHA-256, uploads binary blobs over HTTPS (<code>PUT /api/sync/blobs/:hash</code>), commits optimistic revisions (<code>POST /api/sync/commit</code>), and pulls incremental updates monotonically (<code>GET /api/sync/changes</code>) backed by SQLite WAL or CouchDB 3.4.</p>
+              </article>
+
+              <article class="faq-card">
+                <h3>Can I sync Obsidian between Android and desktop?</h3>
+                <p>Yes. Synora runs natively inside Obsidian on Windows, macOS, Linux, and Android (<code>isDesktopOnly: false</code>) with zero external sync daemons. Connect Desktop first, then scan the 5-minute pairing QR code in Android Obsidian.</p>
+              </article>
+
+              <article class="faq-card">
+                <h3>Does Synora support iOS?</h3>
+                <p>Yes. Synora avoids Node.js and Electron APIs in the plugin bundle so iPhone and iPad clients use standard Web Crypto, <code>fetch</code>, WebSockets, and <code>obsidian://synora-pair</code> QR deep links cleanly.</p>
+              </article>
+
+              <article class="faq-card">
+                <h3>Does Synora support end-to-end encryption?</h3>
+                <p>Yes. Optional Quantum-Safe E2EE (<code>SYN2</code>) encrypts Markdown notes, PDFs, images, and paths locally with <code>AES-256-GCM</code>, binds paths with <code>HMAC-SHA-256</code>, wraps device keys with hybrid <code>ML-KEM-768 + X25519</code>, and provides an independent <code>Argon2id</code> recovery key.</p>
+              </article>
+
+              <article class="faq-card">
+                <h3>Can Synora work without a domain?</h3>
+                <p>Yes. During installation, choosing Cloudflare Quick Tunnel gives you a working <code>https://...trycloudflare.com</code> endpoint with no domain purchase or open firewall ports. Permanent domains are supported via Cloudflare Tunnel tokens or Caddy 2.</p>
+              </article>
+
+              <article class="faq-card">
+                <h3>How much server RAM does Synora need?</h3>
+                <p>Lite Mode (SQLite WAL + Cloudflare Tunnel) runs on Ubuntu <code>22.04</code> or <code>24.04</code> VPS instances starting at <code>1 GB RAM / 1 vCPU</code> (AMD64 or ARM64). Standard Mode (CouchDB 3.4 + Tunnel or Caddy) targets <code>2+ GB RAM / 2+ vCPU</code>.</p>
+              </article>
+
+              <article class="faq-card">
+                <h3>What happens when two devices edit the same note?</h3>
+                <p>Synora checks <code>expectedRevision</code> on commit and refuses silent overwrites. When a collision happens—even between offline edit and remote delete—it keeps a recoverable <code>.conflict-&lt;timestamp&gt;-&lt;device&gt;</code> copy surfaced in Obsidian.</p>
+              </article>
+
+              <article class="faq-card">
+                <h3>How do I pair another device?</h3>
+                <p>Click <strong>Generate QR code</strong> in <strong>Settings → Synora</strong> on any paired device, or run <code>sudo bash /opt/synora/installer/pair.sh</code> over SSH. Scan the 5-minute single-use code with your phone or paste the <code>XXXX-XXXX-XXXX</code> code.</p>
+              </article>
+
+              <article class="faq-card">
+                <h3>Can I migrate from Lite Mode to Standard Mode?</h3>
+                <p>Yes. Run <code>sudo bash /opt/synora/installer/upgrade-to-standard.sh</code>. It creates a pre-upgrade backup, migrates vaults, devices, tokens, blobs, E2EE key envelopes, and audit logs from SQLite to CouchDB, and preserves pairing without re-enrollment.</p>
+              </article>
+            </div>
+
+            <div class="btn-row" style="margin-top: 22px;">
+              <a class="btn btn-outline" href="./docs/faq/">Open Full Documentation FAQ →</a>
             </div>
           </div>
         </section>
@@ -601,35 +836,35 @@
         <div class="container">
           <div class="footer-grid">
             <div>
-              <strong style="color: var(--text);">Synora</strong>
-              <p style="margin: 8px 0 0; max-width: 42ch;">
-                Self-hosted vault synchronization for Obsidian across Desktop, Android, and iOS. MIT Licensed.
+              <strong style="color: var(--text);">Synora by CodeSec</strong>
+              <p style="margin: 8px 0 0; max-width: 44ch;">
+                An open-source, self-hosted synchronization plugin for Obsidian across Desktop, Android, and iOS. Built by <a href="https://github.com/altafpasha" target="_blank" rel="noopener noreferrer">Altaf Pasha</a>. MIT Licensed.
               </p>
             </div>
             <div>
               <strong style="color: var(--text); display: block; margin-bottom: 8px;">Documentation</strong>
               <ul class="footer-links">
-                <li><a href="./docs/">Documentation Hub</a></li>
-                <li><a href="./docs/getting-started/">Getting Started</a></li>
-                <li><a href="./docs/server-installation/">Server Installation</a></li>
-                <li><a href="./docs/mobile-setup/">Android &amp; iOS Setup</a></li>
-                <li><a href="./docs/troubleshooting/">Troubleshooting</a></li>
+                <li><a href="./docs/" data-analytics-event="docs_click">Documentation Hub</a></li>
+                <li><a href="./docs/getting-started/" data-analytics-event="docs_click">Getting Started</a></li>
+                <li><a href="./docs/server-installation/" data-analytics-event="docs_click">Server Installation</a></li>
+                <li><a href="./docs/mobile-setup/" data-analytics-event="docs_click">Android &amp; iOS Setup</a></li>
+                <li><a href="./docs/faq/" data-analytics-event="docs_click">FAQ &amp; Troubleshooting</a></li>
               </ul>
             </div>
             <div>
-              <strong style="color: var(--text); display: block; margin-bottom: 8px;">Resources</strong>
+              <strong style="color: var(--text); display: block; margin-bottom: 8px;">Blog &amp; Project</strong>
               <ul class="footer-links">
-                <li><a href="./install.sh">Bootstrap Installer</a></li>
-                <li><a href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer">Obsidian Community Plugin</a></li>
-                <li><a href="./docs/encryption/">End-to-End Encryption</a></li>
-                <li><a href="./docs/security-model/">Security Model</a></li>
-                <li><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
+                <li><a href="./blog/" data-analytics-event="blog_click">Technical Blog</a></li>
+                <li><a href="./blog/obsidian-sync-alternatives/">Obsidian Sync Alternatives</a></li>
+                <li><a href="./blog/feed.xml">RSS Feed</a></li>
+                <li><a href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="plugin_click">Obsidian Community Plugin</a></li>
+                <li><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub Repository</a></li>
               </ul>
             </div>
           </div>
           <div class="footer-bottom">
-            <span>synora.codesec.me · Synora — Private Knowledge. Encrypted Everywhere. Ready for the Quantum Era.</span>
-            <span>Release tag v0.4.0</span>
+            <span>synora.codesec.me · Synora — Self-Hosted Obsidian Sync for Desktop &amp; Mobile</span>
+            <span>Release v0.4.0 · MIT License</span>
           </div>
         </div>
       </footer>

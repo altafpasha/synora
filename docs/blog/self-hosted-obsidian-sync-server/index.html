@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Build a Self-Hosted Obsidian Sync Server (Ubuntu) | Synora</title>
+  <meta name="description" content="Deploy a self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 (AMD64/ARM64) with Docker Compose, Cloudflare Tunnel, or Caddy HTTPS.">
+  <meta name="author" content="Altaf Pasha">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta property="og:site_name" content="Synora">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Build a Self-Hosted Obsidian Sync Server (Ubuntu) | Synora">
+  <meta property="og:description" content="Deploy a self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 (AMD64/ARM64) with Docker Compose, Cloudflare Tunnel, or Caddy HTTPS.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://synora.codesec.me/blog/self-hosted-obsidian-sync-server/">
+  <meta property="og:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Build a Self-Hosted Obsidian Sync Server (Ubuntu) | Synora">
+  <meta name="twitter:description" content="Deploy a self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 (AMD64/ARM64) with Docker Compose, Cloudflare Tunnel, or Caddy HTTPS.">
+  <meta name="twitter:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta name="twitter:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta property="article:published_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:modified_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:author" content="Altaf Pasha">
+  <meta property="article:section" content="Tutorials">
+  <meta property="article:tag" content="self-hosted">
+  <meta property="article:tag" content="obsidian-sync">
+  <meta property="article:tag" content="ubuntu">
+  <meta property="article:tag" content="vps">
+  <meta property="article:tag" content="devops">
+  <meta property="article:tag" content="arm64">
+  <meta property="article:tag" content="sqlite">
+  <meta property="article:tag" content="couchdb">
+  <link rel="canonical" href="https://synora.codesec.me/blog/self-hosted-obsidian-sync-server/">
+  <link rel="alternate" type="application/rss+xml" title="Synora Blog RSS Feed" href="https://synora.codesec.me/blog/feed.xml">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How to Build Your Own Self-Hosted Obsidian Sync Server", "description": "Deploy a self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 (AMD64/ARM64) with Docker Compose, Cloudflare Tunnel, or Caddy HTTPS.", "image": ["https://synora.codesec.me/assets/og-preview.png"], "datePublished": "2026-12-07", "dateModified": "2026-12-07", "articleSection": "Tutorials", "keywords": ["self-hosted", "obsidian-sync", "ubuntu", "vps", "devops", "arm64", "sqlite", "couchdb", "self-hosted Obsidian server", "Obsidian sync server", "private Obsidian sync", "self-hosted notes sync"], "author": {"@type": "Person", "name": "Altaf Pasha", "url": "https://github.com/altafpasha"}, "publisher": {"@type": "Organization", "name": "CodeSec", "url": "https://synora.codesec.me/", "logo": {"@type": "ImageObject", "url": "https://synora.codesec.me/assets/logo.svg"}}, "mainEntityOfPage": {"@type": "WebPage", "@id": "https://synora.codesec.me/blog/self-hosted-obsidian-sync-server/"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Overview", "item": "https://synora.codesec.me/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://synora.codesec.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "How to Build Your Own Self-Hosted Obsidian Sync Server", "item": "https://synora.codesec.me/blog/self-hosted-obsidian-sync-server/"}]}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="../../">
+            <img src="../../assets/logo.svg" alt="Synora orbital sync logo" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">Blog</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="../../">Overview</a>
+            <a href="../../docs/">Docs</a>
+            <a href="../../blog/" aria-current="page">Blog</a>
+            <a href="../../docs/getting-started/">Getting Started</a>
+            <a href="../../docs/server-installation/">Server Install</a>
+            <a href="../../docs/mobile-setup/">Mobile Setup</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click" data-analytics-label="Header GitHub">GitHub</a>
+          </nav>
+          <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+            Menu
+          </button>
+        </div>
+        <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+          <a href="../../">Overview</a>
+          <a href="../../docs/">Documentation Hub</a>
+          <a href="../../blog/">Blog &amp; Guides</a>
+          <a href="../../docs/getting-started/">Getting Started</a>
+          <a href="../../docs/server-installation/">Server Installation</a>
+          <a href="../../docs/mobile-setup/">Mobile Setup</a>
+          <a href="../../docs/qr-pairing/">QR Device Pairing</a>
+          <a href="../../docs/encryption/">End-to-End Encryption</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub Repository</a>
+        </nav>
+      </header>
+
+      <main id="main-content" class="container">
+        <div class="article-layout">
+          <article class="docs-article">
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="../../">Overview</a>
+              <span>/</span>
+              <a href="../">Blog</a>
+              <span>/</span>
+              <span>How to Build Your Own Self-Hosted Obsidian Sync Server</span>
+            </nav>
+
+            <div class="pill-group" style="margin-bottom: 12px;">
+              <span class="editorial-pill editorial-pill--lime">Tutorials</span>
+              <span class="editorial-pill">Open Source · MIT</span>
+            </div>
+
+            <h1>How to Build Your Own Self-Hosted Obsidian Sync Server</h1>
+            <p class="docs-lead">Deploy a self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 (AMD64/ARM64) with Docker Compose, Cloudflare Tunnel, or Caddy HTTPS.</p>
+
+            <div class="article-meta-bar">
+              <span>By <a href="https://github.com/altafpasha" target="_blank" rel="noopener noreferrer">Altaf Pasha</a> (CodeSec)</span>
+              <span>Published: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>Updated: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>4 min read</span>
+            </div>
+
+            <div class="article-summary-box">
+              <strong>TL;DR Summary</strong>
+              <p>Deploy a production-ready self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 in minutes with Synora&#x27;s hardware-aware installer, automatic Docker Compose provisioning, TLS via Cloudflare Tunnel or Caddy, and automated backups.</p>
+            </div>
+
+            <h2 id="prerequisites-for-a-self-hosted-obsidian-sync-server">Prerequisites for a Self-Hosted Obsidian Sync Server</h2>
+<p>Building your own <strong>Obsidian sync server</strong> no longer requires stitching together reverse proxies, TLS certificates, CORS headers, and database containers from scratch. To run Synora cleanly on your own VPS, prepare:</p>
+<ul>
+  <li><strong>Operating System:</strong> Ubuntu <code>22.04 LTS</code> or <code>24.04 LTS</code> (tested on both <code>AMD64 / x86_64</code> and <code>ARM64 / aarch64</code>).</li>
+  <li><strong>Resources:</strong> At least <code>1 GB RAM / 1 vCPU</code> for Lite Mode (SQLite) or <code>2+ GB RAM / 2+ vCPU</code> for Standard Mode (CouchDB).</li>
+  <li><strong>Access &amp; Privileges:</strong> SSH root or <code>sudo</code> access. Missing prerequisites like <code>git</code>, <code>curl</code>, <code>openssl</code>, Docker Engine, and Docker Compose v2 are installed automatically by <code>installer/install.sh</code>.</li>
+  <li><strong>Domain (Optional):</strong> Not needed for Cloudflare Quick Tunnel; bring a Cloudflare Tunnel token or open ports <code>80</code>/<code>443</code> if using your own domain.</li>
+</ul>
+
+<h2 id="step-1-run-the-pinned-synora-installer">Step 1: Run the Pinned Synora Installer</h2>
+<p>SSH into your Ubuntu instance and invoke the pinned <code>0.4.0</code> bootstrap script. You can always inspect <a href="../../install.sh"><code>install.sh</code></a> before piping to bash:</p>
+<div class="code-wrap">
+  <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<p>If you prefer manual cloning instead of curling a script:</p>
+<div class="code-wrap">
+  <pre><code>sudo apt-get update &amp;&amp; sudo apt-get install -y git
+git clone --branch 0.4.0 https://github.com/altafpasha/synora.git
+cd synora
+sudo bash installer/install.sh</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+
+<h2 id="step-2-understand-hardware-detection-and-https-options">Step 2: Understand Hardware Detection and HTTPS Options</h2>
+<p><code>installer/lib/system-detect.sh</code> reads total/available RAM, CPU count, disk space, OS version, existing installations, and free ports (<code>80</code>, <code>443</code>, <code>3000</code>) to avoid breaking running services on your server. Next, choose how HTTPS is terminated:</p>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>HTTPS Mode</th>
+        <th>Available In</th>
+        <th>Domain / Ports Needed</th>
+        <th>Best Use Case</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Cloudflare Quick Tunnel</strong></td>
+        <td>Lite &amp; Standard</td>
+        <td>None (outbound only)</td>
+        <td>Zero-config testing; ephemeral URL changes on container restart</td>
+      </tr>
+      <tr>
+        <td><strong>Permanent Cloudflare Tunnel</strong></td>
+        <td>Lite &amp; Standard</td>
+        <td>Custom domain + Cloudflare token</td>
+        <td>Production daily sync with zero open firewall ports</td>
+      </tr>
+      <tr>
+        <td><strong>Direct Caddy 2 HTTPS</strong></td>
+        <td>Standard Mode</td>
+        <td>Custom domain + ports <code>80</code>/<code>443</code></td>
+        <td>Independent TLS via Let's Encrypt with zero Cloudflare dependency</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+<p>For deeper Cloudflare or Caddy configuration details, see <a href="../../docs/cloudflare-tunnel/">Cloudflare Tunnel Configuration</a> and <a href="../../docs/https-custom-domains/">HTTPS and Custom Domains</a>.</p>
+
+<h2 id="step-3-verify-container-health-save-setup-credentials">Step 3: Verify Container Health &amp; Save Setup Credentials</h2>
+<p>Once Docker finishes building the Node.js 22 Fastify + WebSocket API container, the installer prints your public HTTPS endpoint and a one-time <code>SYNORA_API_KEY</code>. Store that setup key in your password manager—it is only needed to register the first device on a vault.</p>
+<div class="code-wrap">
+  <pre><code># Verify running containers (Lite example)
+cd /opt/synora
+sudo docker compose -f deployment/lite/docker-compose.yml ps
+
+# Verify internal API health endpoint
+sudo docker compose -f deployment/lite/docker-compose.yml exec api   node -e "fetch('http://127.0.0.1:3000/health').then(r => r.json()).then(console.log)"</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+
+<h2 id="step-4-set-up-backups-before-storing-important-vaults">Step 4: Set Up Backups Before Storing Important Vaults</h2>
+<p>Treat every sync server as replaceable infrastructure by scheduling automated backups of your deployment database, blobs, and <code>.env</code> secrets:</p>
+<div class="code-wrap">
+  <pre><code># Back up Lite Mode into deployment/backups/
+sudo bash /opt/synora/installer/backup-and-restore.sh backup lite</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<p>Restoring is non-destructive and snapshots existing state before replacing data. Full details live in <a href="../../docs/backup-restore/">Backup and Restore Docs</a>.</p>
+
+<h2 id="faq-operating-your-sync-server">FAQ: Operating Your Sync Server</h2>
+<h3>Can I run Synora behind UFW with all inbound ports closed?</h3>
+<p>Yes. Both Cloudflare Quick Tunnel and Permanent Cloudflare Tunnel establish outbound connections from inside the VPS to Cloudflare's edge, so ports <code>80</code>, <code>443</code>, <code>3000</code>, and <code>5984</code> remain closed to the public internet.</p>
+<h3>How big can individual vault files be?</h3>
+<p>By default, Synora enforces a <code>25 MB</code> per-file / payload upload limit (<code>DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024</code>), protecting both mobile WebViews and low-RAM VPS instances.</p>
+
+            <div class="tag-list" style="margin-top: 26px;" aria-label="Article tags">
+              <span class="tag-chip">#self-hosted</span><span class="tag-chip">#obsidian-sync</span><span class="tag-chip">#ubuntu</span><span class="tag-chip">#vps</span><span class="tag-chip">#devops</span><span class="tag-chip">#arm64</span><span class="tag-chip">#sqlite</span><span class="tag-chip">#couchdb</span>
+            </div>
+
+            <div class="article-cta-box">
+              <h2>Deploy Synora on Your Server</h2>
+              <p style="color: var(--text-secondary);">
+                Synora is an open-source, self-hosted synchronization plugin for Obsidian across Windows, macOS, Linux, Android, and iOS. Install the plugin from <a href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="plugin_click">Obsidian Community Plugins</a> or deploy your own Ubuntu server in one command:
+              </p>
+              <div class="code-wrap">
+                <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
+                <button class="copy-btn" type="button" data-analytics-event="install_cta_copy">Copy</button>
+              </div>
+              <div class="btn-row" style="margin-top: 12px;">
+                <a class="btn btn-lime" href="../../docs/getting-started/" data-analytics-event="docs_click">Getting Started Docs</a>
+                <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">Inspect Source on GitHub</a>
+              </div>
+            </div>
+
+            <div class="share-bar" aria-label="Share this article">
+              <span class="share-label">Share guide</span>
+              <a class="share-btn" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fself-hosted-obsidian-sync-server%2F&text=How%20to%20Build%20Your%20Own%20Self-Hosted%20Obsidian%20Sync%20Server" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share X">X / Twitter</a>
+              <a class="share-btn" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fself-hosted-obsidian-sync-server%2F" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share LinkedIn">LinkedIn</a>
+              <a class="share-btn" href="https://www.reddit.com/submit?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fself-hosted-obsidian-sync-server%2F&title=How%20to%20Build%20Your%20Own%20Self-Hosted%20Obsidian%20Sync%20Server" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share Reddit">Reddit</a>
+              <a class="share-btn" href="https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fself-hosted-obsidian-sync-server%2F&t=How%20to%20Build%20Your%20Own%20Self-Hosted%20Obsidian%20Sync%20Server" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share HN">Hacker News</a>
+              <button class="share-btn" type="button" data-copy-text="https://synora.codesec.me/blog/self-hosted-obsidian-sync-server/" data-analytics-event="share_click" data-analytics-label="Copy Article Link">Copy link</button>
+            </div>
+
+            <div class="author-card">
+              <strong>Altaf Pasha — Creator of Synora (CodeSec)</strong>
+              <p>Developer focused on practical self-hosted infrastructure, Obsidian vault synchronization, and client-side cryptography. View source and contribute at <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">github.com/altafpasha/synora</a>.</p>
+            </div>
+
+            <section aria-label="Related guides">
+              <h2>Related Articles</h2>
+              <div class="docs-grid" style="margin-top: 14px;">
+                
+          <a class="doc-card" href="../obsidian-sync-1gb-vps/">
+            <span class="blog-meta">Infrastructure · 4 min read</span>
+            <h3 style="margin-top: 6px;">How to Sync Obsidian on a 1 GB RAM VPS</h3>
+            <p>Run a self-hosted Obsidian sync server inside a 1 GB RAM Ubuntu VPS (AMD64 or ARM64) using Synora Lite Mode, SQLite WAL, and strict memory limits.</p>
+          </a>
+          <a class="doc-card" href="../sqlite-vs-couchdb-sync-server/">
+            <span class="blog-meta">Architecture · 4 min read</span>
+            <h3 style="margin-top: 6px;">SQLite vs CouchDB for a Self-Hosted Sync Server</h3>
+            <p>Why Synora supports SQLite WAL (1 GB Lite Mode) and CouchDB 3.4 (2+ GB Standard Mode) behind one plugin API with non-destructive upgrades.</p>
+          </a>
+          <a class="doc-card" href="../sync-obsidian-android-desktop/">
+            <span class="blog-meta">Getting Started · 4 min read</span>
+            <h3 style="margin-top: 6px;">How to Sync Obsidian Between Android and Desktop Using Your Own Server</h3>
+            <p>Step-by-step guide to self-hosted Obsidian synchronization between Windows, macOS, Linux, and Android using Synora, Cloudflare Tunnel HTTPS, and QR pairing.</p>
+          </a>
+              </div>
+            </section>
+
+            <nav class="docs-pager" aria-label="Article pagination">
+              <a class="pager-link" href="../obsidian-sync-alternatives/"><span class="pager-label">Previous article</span><span class="pager-title">← Obsidian Sync Alternatives: Why Self-Hosting Your Notes Matters</span></a>
+              <a class="pager-link" href="../obsidian-notes-end-to-end-encryption/" style="text-align: right;"><span class="pager-label">Next article</span><span class="pager-title">How End-to-End Encryption Protects Your Obsidian Notes →</span></a>
+            </nav>
+          </article>
+
+          <aside class="docs-toc" aria-label="On this page">
+  <p class="toc-title">On this page</p>
+  <ul class="toc-list">
+    <li><a href="#prerequisites-for-a-self-hosted-obsidian-sync-server">Prerequisites for a Self-Hosted Obsidian Sync Server</a></li>
+    <li><a href="#step-1-run-the-pinned-synora-installer">Step 1: Run the Pinned Synora Installer</a></li>
+    <li><a href="#step-2-understand-hardware-detection-and-https-options">Step 2: Understand Hardware Detection and HTTPS Options</a></li>
+    <li><a href="#step-3-verify-container-health-save-setup-credentials">Step 3: Verify Container Health &amp; Save Setup Credentials</a></li>
+    <li><a href="#step-4-set-up-backups-before-storing-important-vaults">Step 4: Set Up Backups Before Storing Important Vaults</a></li>
+    <li><a href="#faq-operating-your-sync-server">FAQ: Operating Your Sync Server</a></li>
+  </ul>
+</aside>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+            <span>Synora by CodeSec (Altaf Pasha) · <a href="../../">synora.codesec.me</a></span>
+            <span><a href="../../blog/feed.xml">RSS Feed</a> · <a href="../../docs/" data-analytics-event="docs_click">Docs</a> · <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub</a></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+  <script src="../../assets/app.js" defer></script>
+</body>
+</html>

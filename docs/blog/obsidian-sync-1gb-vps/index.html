@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sync Obsidian on a 1 GB RAM VPS (Lite Mode) | Synora</title>
+  <meta name="description" content="Run a self-hosted Obsidian sync server inside a 1 GB RAM Ubuntu VPS (AMD64 or ARM64) using Synora Lite Mode, SQLite WAL, and strict memory limits.">
+  <meta name="author" content="Altaf Pasha">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta property="og:site_name" content="Synora">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Sync Obsidian on a 1 GB RAM VPS (Lite Mode) | Synora">
+  <meta property="og:description" content="Run a self-hosted Obsidian sync server inside a 1 GB RAM Ubuntu VPS (AMD64 or ARM64) using Synora Lite Mode, SQLite WAL, and strict memory limits.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://synora.codesec.me/blog/obsidian-sync-1gb-vps/">
+  <meta property="og:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Sync Obsidian on a 1 GB RAM VPS (Lite Mode) | Synora">
+  <meta name="twitter:description" content="Run a self-hosted Obsidian sync server inside a 1 GB RAM Ubuntu VPS (AMD64 or ARM64) using Synora Lite Mode, SQLite WAL, and strict memory limits.">
+  <meta name="twitter:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta name="twitter:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta property="article:published_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:modified_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:author" content="Altaf Pasha">
+  <meta property="article:section" content="Infrastructure">
+  <meta property="article:tag" content="vps">
+  <meta property="article:tag" content="sqlite">
+  <meta property="article:tag" content="arm64">
+  <meta property="article:tag" content="ubuntu">
+  <meta property="article:tag" content="self-hosted">
+  <meta property="article:tag" content="obsidian-sync">
+  <meta property="article:tag" content="devops">
+  <link rel="canonical" href="https://synora.codesec.me/blog/obsidian-sync-1gb-vps/">
+  <link rel="alternate" type="application/rss+xml" title="Synora Blog RSS Feed" href="https://synora.codesec.me/blog/feed.xml">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How to Sync Obsidian on a 1 GB RAM VPS", "description": "Run a self-hosted Obsidian sync server inside a 1 GB RAM Ubuntu VPS (AMD64 or ARM64) using Synora Lite Mode, SQLite WAL, and strict memory limits.", "image": ["https://synora.codesec.me/assets/og-preview.png"], "datePublished": "2026-12-07", "dateModified": "2026-12-07", "articleSection": "Infrastructure", "keywords": ["vps", "sqlite", "arm64", "ubuntu", "self-hosted", "obsidian-sync", "devops", "Obsidian sync low RAM VPS", "lightweight self-hosted sync server", "Obsidian sync ARM64", "low resource sync server"], "author": {"@type": "Person", "name": "Altaf Pasha", "url": "https://github.com/altafpasha"}, "publisher": {"@type": "Organization", "name": "CodeSec", "url": "https://synora.codesec.me/", "logo": {"@type": "ImageObject", "url": "https://synora.codesec.me/assets/logo.svg"}}, "mainEntityOfPage": {"@type": "WebPage", "@id": "https://synora.codesec.me/blog/obsidian-sync-1gb-vps/"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Overview", "item": "https://synora.codesec.me/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://synora.codesec.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "How to Sync Obsidian on a 1 GB RAM VPS", "item": "https://synora.codesec.me/blog/obsidian-sync-1gb-vps/"}]}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="../../">
+            <img src="../../assets/logo.svg" alt="Synora orbital sync logo" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">Blog</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="../../">Overview</a>
+            <a href="../../docs/">Docs</a>
+            <a href="../../blog/" aria-current="page">Blog</a>
+            <a href="../../docs/getting-started/">Getting Started</a>
+            <a href="../../docs/server-installation/">Server Install</a>
+            <a href="../../docs/mobile-setup/">Mobile Setup</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click" data-analytics-label="Header GitHub">GitHub</a>
+          </nav>
+          <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+            Menu
+          </button>
+        </div>
+        <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+          <a href="../../">Overview</a>
+          <a href="../../docs/">Documentation Hub</a>
+          <a href="../../blog/">Blog &amp; Guides</a>
+          <a href="../../docs/getting-started/">Getting Started</a>
+          <a href="../../docs/server-installation/">Server Installation</a>
+          <a href="../../docs/mobile-setup/">Mobile Setup</a>
+          <a href="../../docs/qr-pairing/">QR Device Pairing</a>
+          <a href="../../docs/encryption/">End-to-End Encryption</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub Repository</a>
+        </nav>
+      </header>
+
+      <main id="main-content" class="container">
+        <div class="article-layout">
+          <article class="docs-article">
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="../../">Overview</a>
+              <span>/</span>
+              <a href="../">Blog</a>
+              <span>/</span>
+              <span>How to Sync Obsidian on a 1 GB RAM VPS</span>
+            </nav>
+
+            <div class="pill-group" style="margin-bottom: 12px;">
+              <span class="editorial-pill editorial-pill--lime">Infrastructure</span>
+              <span class="editorial-pill">Open Source · MIT</span>
+            </div>
+
+            <h1>How to Sync Obsidian on a 1 GB RAM VPS</h1>
+            <p class="docs-lead">Run a self-hosted Obsidian sync server inside a 1 GB RAM Ubuntu VPS (AMD64 or ARM64) using Synora Lite Mode, SQLite WAL, and strict memory limits.</p>
+
+            <div class="article-meta-bar">
+              <span>By <a href="https://github.com/altafpasha" target="_blank" rel="noopener noreferrer">Altaf Pasha</a> (CodeSec)</span>
+              <span>Published: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>Updated: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>4 min read</span>
+            </div>
+
+            <div class="article-summary-box">
+              <strong>TL;DR Summary</strong>
+              <p>Heavy Java/Erlang databases often OOM on 1 GB cloud instances. Synora Lite Mode pairs Node.js built-in SQLite (WAL) with strict Docker memory caps (384 MB API + 128 MB cloudflared) so small AMD64 and ARM64 VPS boxes sync reliably.</p>
+            </div>
+
+            <h2 id="why-small-1-gb-vps-instances-run-out-of-memory">Why Small 1 GB VPS Instances Run Out of Memory</h2>
+<p>Budget cloud virtual machines—and ARM64 instances from providers like Hetzner, Oracle Free Tier, Vultr, or DigitalOcean—often start at <code>1 GB RAM / 1 vCPU</code>. When users deploy traditional multi-container sync stacks alongside Erlang-based databases and web proxies on 1 GB RAM without tuning, sudden compaction spikes or parallel HTTP uploads can trigger the Linux Out-Of-Memory (OOM) killer.</p>
+<p>Instead of forcing everyone onto larger machines, Synora includes <strong>Lite Mode</strong> out of the box—explicitly budgeted for <code>1 GB RAM / 1 vCPU</code> Ubuntu servers on both <code>AMD64</code> and <code>ARM64</code>.</p>
+
+<h2 id="inside-synora-lite-mode-s-resource-budget">Inside Synora Lite Mode's Resource Budget</h2>
+<p>When you run <code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code>, <code>installer/lib/system-detect.sh</code> checks <code>/proc/meminfo</code> and <code>nproc</code>. When total memory is under 2 GB or CPU count is 1 vCPU, the installer recommends <strong>[1] Lite Mode</strong> (defined in <a href="https://github.com/altafpasha/synora/blob/main/deployment/lite/docker-compose.yml" target="_blank" rel="noopener noreferrer">deployment/lite/docker-compose.yml</a>):</p>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Container / Component</th>
+        <th>Configured Limit</th>
+        <th>Purpose on 1 GB VPS</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>api</code> (Node.js 22 + Fastify)</td>
+        <td><code>mem_limit: 384m</code> · <code>cpus: "0.75"</code></td>
+        <td>HTTP sync, WebSocket push, content-addressed SHA-256 blob storage</td>
+      </tr>
+      <tr>
+        <td>Node V8 Heap Ceiling</td>
+        <td><code>NODE_OPTIONS=--max-old-space-size=256</code></td>
+        <td>Bounds JavaScript garbage collection before kernel OOM thresholds</td>
+      </tr>
+      <tr>
+        <td>Metadata Store</td>
+        <td>Built-in <code>node:sqlite</code> (WAL)</td>
+        <td>Zero external database daemon overhead</td>
+      </tr>
+      <tr>
+        <td><code>cloudflared</code> Tunnel</td>
+        <td><code>mem_limit: 128m</code></td>
+        <td>Outbound TLS termination without Nginx/Caddy memory or open ports</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+<p>Together, both containers stay capped around <strong>512 MB combined limit</strong>, leaving generous headroom for Ubuntu system daemons, SSH, and OS page cache.</p>
+
+<h2 id="tips-for-running-reliably-on-low-ram-hardware">Tips for Running Reliably on Low-RAM Hardware</h2>
+<ul>
+  <li><strong>Add a modest swap file on 1 GB VMs:</strong> If your host disables swap by default, adding a 1 GB <code>/swapfile</code> cushions Docker image builds (<code>docker compose build api</code>) during initial setup.</li>
+  <li><strong>Respect the low-RAM safeguard:</strong> Below <code>1000 MB</code> total RAM, <code>installer/install.sh</code> displays an explicit <code>LOW_RAM_WARNING</code> confirmation prompt rather than silently hanging mid-build.</li>
+  <li><strong>Run ARM64 natively:</strong> The Node.js 22 base image and Cloudflare's <code>cloudflare/cloudflared:latest</code> image support <code>linux/arm64</code> cleanly without emulation overhead.</li>
+</ul>
+
+<h2 id="growing-beyond-1-gb-later-with-zero-re-pairing">Growing Beyond 1 GB Later With Zero Re-Pairing</h2>
+<p>Starting on Lite Mode does not lock you in. Whenever you resize your VPS to <code>2+ GB RAM / 2+ vCPU</code>, run a single migration command:</p>
+<div class="code-wrap">
+  <pre><code>sudo bash /opt/synora/installer/upgrade-to-standard.sh</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<p>It stops Lite cleanly, takes a timestamped backup under <code>deployment/backups/</code>, starts CouchDB 3.4, runs <code>server/src/migrate.js</code> to copy vaults, devices, tokens, blobs, E2EE <code>key_envelopes</code>, and audit logs, verifies integrity, and keeps every connected phone and laptop paired. Learn more in <a href="../../docs/architecture/">Lite vs Standard Architecture</a> and the <a href="../../docs/upgrade/">Upgrade Guide</a>.</p>
+
+            <div class="tag-list" style="margin-top: 26px;" aria-label="Article tags">
+              <span class="tag-chip">#vps</span><span class="tag-chip">#sqlite</span><span class="tag-chip">#arm64</span><span class="tag-chip">#ubuntu</span><span class="tag-chip">#self-hosted</span><span class="tag-chip">#obsidian-sync</span><span class="tag-chip">#devops</span>
+            </div>
+
+            <div class="article-cta-box">
+              <h2>Deploy Synora on Your Server</h2>
+              <p style="color: var(--text-secondary);">
+                Synora is an open-source, self-hosted synchronization plugin for Obsidian across Windows, macOS, Linux, Android, and iOS. Install the plugin from <a href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="plugin_click">Obsidian Community Plugins</a> or deploy your own Ubuntu server in one command:
+              </p>
+              <div class="code-wrap">
+                <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
+                <button class="copy-btn" type="button" data-analytics-event="install_cta_copy">Copy</button>
+              </div>
+              <div class="btn-row" style="margin-top: 12px;">
+                <a class="btn btn-lime" href="../../docs/getting-started/" data-analytics-event="docs_click">Getting Started Docs</a>
+                <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">Inspect Source on GitHub</a>
+              </div>
+            </div>
+
+            <div class="share-bar" aria-label="Share this article">
+              <span class="share-label">Share guide</span>
+              <a class="share-btn" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-sync-1gb-vps%2F&text=How%20to%20Sync%20Obsidian%20on%20a%201%20GB%20RAM%20VPS" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share X">X / Twitter</a>
+              <a class="share-btn" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-sync-1gb-vps%2F" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share LinkedIn">LinkedIn</a>
+              <a class="share-btn" href="https://www.reddit.com/submit?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-sync-1gb-vps%2F&title=How%20to%20Sync%20Obsidian%20on%20a%201%20GB%20RAM%20VPS" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share Reddit">Reddit</a>
+              <a class="share-btn" href="https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-sync-1gb-vps%2F&t=How%20to%20Sync%20Obsidian%20on%20a%201%20GB%20RAM%20VPS" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share HN">Hacker News</a>
+              <button class="share-btn" type="button" data-copy-text="https://synora.codesec.me/blog/obsidian-sync-1gb-vps/" data-analytics-event="share_click" data-analytics-label="Copy Article Link">Copy link</button>
+            </div>
+
+            <div class="author-card">
+              <strong>Altaf Pasha — Creator of Synora (CodeSec)</strong>
+              <p>Developer focused on practical self-hosted infrastructure, Obsidian vault synchronization, and client-side cryptography. View source and contribute at <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">github.com/altafpasha/synora</a>.</p>
+            </div>
+
+            <section aria-label="Related guides">
+              <h2>Related Articles</h2>
+              <div class="docs-grid" style="margin-top: 14px;">
+                
+          <a class="doc-card" href="../sqlite-vs-couchdb-sync-server/">
+            <span class="blog-meta">Architecture · 4 min read</span>
+            <h3 style="margin-top: 6px;">SQLite vs CouchDB for a Self-Hosted Sync Server</h3>
+            <p>Why Synora supports SQLite WAL (1 GB Lite Mode) and CouchDB 3.4 (2+ GB Standard Mode) behind one plugin API with non-destructive upgrades.</p>
+          </a>
+          <a class="doc-card" href="../self-hosted-obsidian-sync-server/">
+            <span class="blog-meta">Tutorials · 4 min read</span>
+            <h3 style="margin-top: 6px;">How to Build Your Own Self-Hosted Obsidian Sync Server</h3>
+            <p>Deploy a self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 (AMD64/ARM64) with Docker Compose, Cloudflare Tunnel, or Caddy HTTPS.</p>
+          </a>
+          <a class="doc-card" href="../sync-obsidian-android-desktop/">
+            <span class="blog-meta">Getting Started · 4 min read</span>
+            <h3 style="margin-top: 6px;">How to Sync Obsidian Between Android and Desktop Using Your Own Server</h3>
+            <p>Step-by-step guide to self-hosted Obsidian synchronization between Windows, macOS, Linux, and Android using Synora, Cloudflare Tunnel HTTPS, and QR pairing.</p>
+          </a>
+              </div>
+            </section>
+
+            <nav class="docs-pager" aria-label="Article pagination">
+              <a class="pager-link" href="../obsidian-notes-end-to-end-encryption/"><span class="pager-label">Previous article</span><span class="pager-title">← How End-to-End Encryption Protects Your Obsidian Notes</span></a>
+              <a class="pager-link" href="../obsidian-qr-device-pairing/" style="text-align: right;"><span class="pager-label">Next article</span><span class="pager-title">How QR Pairing Makes Multi-Device Vault Synchronization Easier →</span></a>
+            </nav>
+          </article>
+
+          <aside class="docs-toc" aria-label="On this page">
+  <p class="toc-title">On this page</p>
+  <ul class="toc-list">
+    <li><a href="#why-small-1-gb-vps-instances-run-out-of-memory">Why Small 1 GB VPS Instances Run Out of Memory</a></li>
+    <li><a href="#inside-synora-lite-mode-s-resource-budget">Inside Synora Lite Mode&#x27;s Resource Budget</a></li>
+    <li><a href="#tips-for-running-reliably-on-low-ram-hardware">Tips for Running Reliably on Low-RAM Hardware</a></li>
+    <li><a href="#growing-beyond-1-gb-later-with-zero-re-pairing">Growing Beyond 1 GB Later With Zero Re-Pairing</a></li>
+  </ul>
+</aside>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+            <span>Synora by CodeSec (Altaf Pasha) · <a href="../../">synora.codesec.me</a></span>
+            <span><a href="../../blog/feed.xml">RSS Feed</a> · <a href="../../docs/" data-analytics-event="docs_click">Docs</a> · <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub</a></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+  <script src="../../assets/app.js" defer></script>
+</body>
+</html>

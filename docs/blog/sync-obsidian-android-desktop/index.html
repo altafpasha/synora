@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to Sync Obsidian Between Android and Desktop | Synora</title>
+  <meta name="description" content="Step-by-step guide to self-hosted Obsidian synchronization between Windows, macOS, Linux, and Android using Synora, Cloudflare Tunnel HTTPS, and QR pairing.">
+  <meta name="author" content="Altaf Pasha">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta property="og:site_name" content="Synora">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="How to Sync Obsidian Between Android and Desktop | Synora">
+  <meta property="og:description" content="Step-by-step guide to self-hosted Obsidian synchronization between Windows, macOS, Linux, and Android using Synora, Cloudflare Tunnel HTTPS, and QR pairing.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://synora.codesec.me/blog/sync-obsidian-android-desktop/">
+  <meta property="og:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How to Sync Obsidian Between Android and Desktop | Synora">
+  <meta name="twitter:description" content="Step-by-step guide to self-hosted Obsidian synchronization between Windows, macOS, Linux, and Android using Synora, Cloudflare Tunnel HTTPS, and QR pairing.">
+  <meta name="twitter:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta name="twitter:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta property="article:published_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:modified_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:author" content="Altaf Pasha">
+  <meta property="article:section" content="Getting Started">
+  <meta property="article:tag" content="obsidian">
+  <meta property="article:tag" content="obsidian-sync">
+  <meta property="article:tag" content="self-hosted">
+  <meta property="article:tag" content="android">
+  <meta property="article:tag" content="desktop-sync">
+  <meta property="article:tag" content="qr-pairing">
+  <meta property="article:tag" content="offline-sync">
+  <link rel="canonical" href="https://synora.codesec.me/blog/sync-obsidian-android-desktop/">
+  <link rel="alternate" type="application/rss+xml" title="Synora Blog RSS Feed" href="https://synora.codesec.me/blog/feed.xml">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How to Sync Obsidian Between Android and Desktop Using Your Own Server", "description": "Step-by-step guide to self-hosted Obsidian synchronization between Windows, macOS, Linux, and Android using Synora, Cloudflare Tunnel HTTPS, and QR pairing.", "image": ["https://synora.codesec.me/assets/og-preview.png"], "datePublished": "2026-12-07", "dateModified": "2026-12-07", "articleSection": "Getting Started", "keywords": ["obsidian", "obsidian-sync", "self-hosted", "android", "desktop-sync", "qr-pairing", "offline-sync", "sync Obsidian Android desktop", "Obsidian mobile sync", "self-hosted Obsidian sync", "Obsidian Android synchronization"], "author": {"@type": "Person", "name": "Altaf Pasha", "url": "https://github.com/altafpasha"}, "publisher": {"@type": "Organization", "name": "CodeSec", "url": "https://synora.codesec.me/", "logo": {"@type": "ImageObject", "url": "https://synora.codesec.me/assets/logo.svg"}}, "mainEntityOfPage": {"@type": "WebPage", "@id": "https://synora.codesec.me/blog/sync-obsidian-android-desktop/"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Overview", "item": "https://synora.codesec.me/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://synora.codesec.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "How to Sync Obsidian Between Android and Desktop Using Your Own Server", "item": "https://synora.codesec.me/blog/sync-obsidian-android-desktop/"}]}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="../../">
+            <img src="../../assets/logo.svg" alt="Synora orbital sync logo" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">Blog</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="../../">Overview</a>
+            <a href="../../docs/">Docs</a>
+            <a href="../../blog/" aria-current="page">Blog</a>
+            <a href="../../docs/getting-started/">Getting Started</a>
+            <a href="../../docs/server-installation/">Server Install</a>
+            <a href="../../docs/mobile-setup/">Mobile Setup</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click" data-analytics-label="Header GitHub">GitHub</a>
+          </nav>
+          <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+            Menu
+          </button>
+        </div>
+        <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+          <a href="../../">Overview</a>
+          <a href="../../docs/">Documentation Hub</a>
+          <a href="../../blog/">Blog &amp; Guides</a>
+          <a href="../../docs/getting-started/">Getting Started</a>
+          <a href="../../docs/server-installation/">Server Installation</a>
+          <a href="../../docs/mobile-setup/">Mobile Setup</a>
+          <a href="../../docs/qr-pairing/">QR Device Pairing</a>
+          <a href="../../docs/encryption/">End-to-End Encryption</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub Repository</a>
+        </nav>
+      </header>
+
+      <main id="main-content" class="container">
+        <div class="article-layout">
+          <article class="docs-article">
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="../../">Overview</a>
+              <span>/</span>
+              <a href="../">Blog</a>
+              <span>/</span>
+              <span>How to Sync Obsidian Between Android and Desktop Using Your Own Server</span>
+            </nav>
+
+            <div class="pill-group" style="margin-bottom: 12px;">
+              <span class="editorial-pill editorial-pill--lime">Getting Started</span>
+              <span class="editorial-pill">Open Source · MIT</span>
+            </div>
+
+            <h1>How to Sync Obsidian Between Android and Desktop Using Your Own Server</h1>
+            <p class="docs-lead">Step-by-step guide to self-hosted Obsidian synchronization between Windows, macOS, Linux, and Android using Synora, Cloudflare Tunnel HTTPS, and QR pairing.</p>
+
+            <div class="article-meta-bar">
+              <span>By <a href="https://github.com/altafpasha" target="_blank" rel="noopener noreferrer">Altaf Pasha</a> (CodeSec)</span>
+              <span>Published: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>Updated: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>4 min read</span>
+            </div>
+
+            <div class="article-summary-box">
+              <strong>TL;DR Summary</strong>
+              <p>Synora synchronizes Obsidian vaults across desktop and Android over your own Ubuntu VPS using pure Web APIs inside Obsidian—requiring no external folder-sync daemons, no battery-whitelist hacks, and a 5-minute QR enrollment flow.</p>
+            </div>
+
+            <h2 id="why-android-and-desktop-obsidian-sync-often-breaks">Why Android and Desktop Obsidian Sync Often Breaks</h2>
+<p>Most people searching for <strong>how to sync Obsidian between Android and desktop</strong> run into the same three friction points: mobile operating systems suspend background apps, generic cloud drives (Google Drive or OneDrive) do not mount directly inside Obsidian Mobile without third-party automation apps, and peer-to-peer folder tools often overwrite <code>.obsidian/workspace.json</code> when two devices wake up together.</p>
+<p><a href="../../">Synora</a> solves this by placing synchronization inside an official Obsidian Community Plugin (<a href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer">obsidian-synora</a>) wired to your own lightweight server. Because Synora requires no Node.js or Electron binaries inside the plugin (<code>isDesktopOnly: false</code>), the exact same codebase runs on Windows, macOS, Linux, Android, and iOS.</p>
+
+<figure class="diagram-frame">
+  <svg viewBox="0 0 820 210" width="100%" fill="none" role="img" aria-label="Synora desktop to Android synchronization path over HTTPS and WebSocket">
+    <rect x="16" y="42" width="190" height="124" rx="14" fill="#171717" stroke="rgba(255,255,255,0.22)"/>
+    <text x="34" y="74" fill="#b5ff00" font-family="monospace" font-size="11" font-weight="700">DESKTOP CLIENT</text>
+    <text x="34" y="100" fill="#f7f7f5" font-family="Inter, sans-serif" font-size="16" font-weight="600">Obsidian Desktop</text>
+    <text x="34" y="124" fill="#b8b8b2" font-family="monospace" font-size="11">WS /ws + 15s poll</text>
+    <text x="34" y="144" fill="#b8b8b2" font-family="monospace" font-size="11">Generates QR code</text>
+
+    <path d="M206 104 H304" stroke="#b5ff00" stroke-width="1.8"/>
+    <text x="220" y="92" fill="#b5ff00" font-family="monospace" font-size="10">HTTPS + WSS</text>
+
+    <rect x="304" y="34" width="212" height="140" rx="16" fill="#b5ff00"/>
+    <text x="324" y="68" fill="#121212" font-family="monospace" font-size="11" font-weight="700">YOUR UBUNTU VPS</text>
+    <text x="324" y="96" fill="#121212" font-family="Inter, sans-serif" font-size="18" font-weight="700">Synora Server</text>
+    <text x="324" y="120" fill="#222222" font-family="monospace" font-size="11">SQLite WAL or CouchDB</text>
+    <text x="324" y="140" fill="#222222" font-family="monospace" font-size="11">Cloudflare Tunnel TLS</text>
+
+    <path d="M516 104 H614" stroke="#b5ff00" stroke-width="1.8"/>
+    <text x="530" y="92" fill="#b5ff00" font-family="monospace" font-size="10">Foreground flush</text>
+
+    <rect x="614" y="42" width="190" height="124" rx="14" fill="#171717" stroke="rgba(255,255,255,0.22)"/>
+    <text x="632" y="74" fill="#b5ff00" font-family="monospace" font-size="11" font-weight="700">ANDROID CLIENT</text>
+    <text x="632" y="100" fill="#f7f7f5" font-family="Inter, sans-serif" font-size="16" font-weight="600">Obsidian Android</text>
+    <text x="632" y="124" fill="#b8b8b2" font-family="monospace" font-size="11">pendingQueue offline</text>
+    <text x="632" y="144" fill="#b8b8b2" font-family="monospace" font-size="11">Resume visibility sync</text>
+  </svg>
+  <figcaption>Figure 1: Synora synchronizes notes, attachments, and encrypted payloads between Desktop and Android through your own HTTPS endpoint.</figcaption>
+</figure>
+
+<h2 id="step-1-deploy-your-self-hosted-synora-server">Step 1: Deploy Your Self-Hosted Synora Server</h2>
+<p>First, provision an Ubuntu 22.04 LTS or 24.04 LTS VPS (AMD64 or ARM64) with at least 1 GB RAM for Lite Mode (SQLite) or 2+ GB RAM for Standard Mode (CouchDB). Run the pinned bootstrap installer as <code>root</code> or via <code>sudo</code>:</p>
+<div class="code-wrap">
+  <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<p>During setup, <code>installer/install.sh</code> detects your CPU, RAM, and ports, recommends Lite or Standard mode, configures Docker automatically if missing, and offers Cloudflare Quick Tunnel (instant <code>https://...trycloudflare.com</code> URL with no domain required) or a permanent custom domain. Save the printed <strong>Server URL</strong> and one-time <strong>Connection key</strong> (<code>SYNORA_API_KEY</code>) in your password manager. For detailed flags, check the <a href="../../docs/server-installation/">Server Installation Guide</a>.</p>
+
+<h2 id="step-2-connect-your-desktop-vault-first">Step 2: Connect Your Desktop Vault First</h2>
+<ol>
+  <li>Open Obsidian on Windows, macOS, or Linux and navigate to <strong>Settings → Community plugins → Browse</strong>.</li>
+  <li>Search for <strong>Synora</strong> (or launch directly via <a href="obsidian://show-plugin?id=synora">obsidian://show-plugin?id=synora</a>), click <strong>Install</strong>, and enable it.</li>
+  <li>Open <strong>Settings → Synora</strong> and choose <strong>Create new vault (First device)</strong>.</li>
+  <li>Paste your Server URL, one-time Server setup key, Vault name, and Device name. Optionally set a passphrase to enable client-side <a href="../../docs/quantum-safe-sync/">Quantum-Safe End-to-End Encryption</a>.</li>
+  <li>Click <strong>Create vault &amp; connect</strong>. Synora computes SHA-256 hashes of your local Markdown notes and attachments and uploads them over HTTPS.</li>
+</ol>
+
+<h2 id="step-3-pair-obsidian-on-android-using-qr-pairing">Step 3: Pair Obsidian on Android Using QR Pairing</h2>
+<p>Typing a long HTTPS tunnel URL onto a phone screen invites typos. Instead, generate a single-use, 5-minute enrollment code directly from Desktop or SSH:</p>
+<div class="code-wrap">
+  <pre><code># Option A: Inside Desktop Obsidian
+# Settings -> Synora -> Generate QR code
+
+# Option B: On your VPS over SSH
+sudo bash /opt/synora/installer/pair.sh</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<p>On Android, install <strong>Synora</strong> inside Obsidian Mobile (<strong>Settings → Community plugins → Browse → Synora</strong>) inside the target local vault, then scan the QR code or paste the <code>obsidian://synora-pair?...</code> URI or 12-character pairing code (<code>XXXX-XXXX-XXXX</code>). Notice how the QR code never contains <code>SYNORA_API_KEY</code>, permanent device bearer tokens, or your E2EE passphrase—your phone exchanges the temporary code for its own revocable <code>syn_dev_...</code> token. See the <a href="../../docs/qr-pairing/">QR Device Pairing specification</a> for details.</p>
+
+<h2 id="how-synora-handles-android-offline-edits-and-background-limits">How Synora Handles Android Offline Edits and Background Limits</h2>
+<p>Both <a href="https://developer.android.com/training/monitoring-device-state/doze-standby" target="_blank" rel="noopener noreferrer">Android Doze / App Standby</a> and iOS background rules suspend closed WebViews to save battery. Rather than fighting the OS with fragile background timers, Synora is engineered around fast foreground recovery:</p>
+<ul>
+  <li><strong>Durable offline queue:</strong> Every edit, rename, or deletion you make on a flight or subway saves into <code>pendingQueue</code> with a unique operation ID.</li>
+  <li><strong>Automatic resume flush:</strong> The moment you unlock your phone or switch back to Obsidian (<code>visibilitychange</code>, <code>pageshow</code>, or <code>online</code> events), Synora flushes queued operations and pulls remote deltas incrementally via <code>/api/sync/changes?since=&lt;seq&gt;</code>.</li>
+  <li><strong>Clean config boundaries:</strong> By default, Synora excludes <code>.obsidian/</code>, <code>.git/</code>, <code>.trash/</code>, <code>.DS_Store</code>, and <code>Thumbs.db</code> so mobile plugin caches and desktop workspace layouts do not clash.</li>
+</ul>
+
+<h2 id="quick-faq-obsidian-android-desktop-sync">Quick FAQ: Obsidian Android &amp; Desktop Sync</h2>
+<h3>Does Synora require a domain name?</h3>
+<p>No. Cloudflare Quick Tunnel generates an HTTPS URL immediately during install. For long-term daily reliability, switch to a Permanent Cloudflare Tunnel or Caddy HTTPS on a domain you control.</p>
+<h3>What if I edit a note on Android while my laptop edits the same note?</h3>
+<p>Synora enforces optimistic revision checks (<code>expectedRevision</code>) and saves the colliding local edit as <code>&lt;name&gt;.conflict-&lt;timestamp&gt;-&lt;device&gt;.md</code> instead of silently overwriting either copy. Read the full walkthrough in <a href="../obsidian-sync-conflict-resolution/">conflict resolution guide</a>.</p>
+<h3>Next Step</h3>
+<p>Ready to move your vault off third-party clouds? Follow our <a href="../../docs/mobile-setup/">Android and iOS Setup guide</a> or deploy your VPS below.</p>
+
+            <div class="tag-list" style="margin-top: 26px;" aria-label="Article tags">
+              <span class="tag-chip">#obsidian</span><span class="tag-chip">#obsidian-sync</span><span class="tag-chip">#self-hosted</span><span class="tag-chip">#android</span><span class="tag-chip">#desktop-sync</span><span class="tag-chip">#qr-pairing</span><span class="tag-chip">#offline-sync</span>
+            </div>
+
+            <div class="article-cta-box">
+              <h2>Deploy Synora on Your Server</h2>
+              <p style="color: var(--text-secondary);">
+                Synora is an open-source, self-hosted synchronization plugin for Obsidian across Windows, macOS, Linux, Android, and iOS. Install the plugin from <a href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="plugin_click">Obsidian Community Plugins</a> or deploy your own Ubuntu server in one command:
+              </p>
+              <div class="code-wrap">
+                <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
+                <button class="copy-btn" type="button" data-analytics-event="install_cta_copy">Copy</button>
+              </div>
+              <div class="btn-row" style="margin-top: 12px;">
+                <a class="btn btn-lime" href="../../docs/getting-started/" data-analytics-event="docs_click">Getting Started Docs</a>
+                <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">Inspect Source on GitHub</a>
+              </div>
+            </div>
+
+            <div class="share-bar" aria-label="Share this article">
+              <span class="share-label">Share guide</span>
+              <a class="share-btn" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fsync-obsidian-android-desktop%2F&text=How%20to%20Sync%20Obsidian%20Between%20Android%20and%20Desktop%20Using%20Your%20Own%20Server" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share X">X / Twitter</a>
+              <a class="share-btn" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fsync-obsidian-android-desktop%2F" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share LinkedIn">LinkedIn</a>
+              <a class="share-btn" href="https://www.reddit.com/submit?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fsync-obsidian-android-desktop%2F&title=How%20to%20Sync%20Obsidian%20Between%20Android%20and%20Desktop%20Using%20Your%20Own%20Server" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share Reddit">Reddit</a>
+              <a class="share-btn" href="https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fsync-obsidian-android-desktop%2F&t=How%20to%20Sync%20Obsidian%20Between%20Android%20and%20Desktop%20Using%20Your%20Own%20Server" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share HN">Hacker News</a>
+              <button class="share-btn" type="button" data-copy-text="https://synora.codesec.me/blog/sync-obsidian-android-desktop/" data-analytics-event="share_click" data-analytics-label="Copy Article Link">Copy link</button>
+            </div>
+
+            <div class="author-card">
+              <strong>Altaf Pasha — Creator of Synora (CodeSec)</strong>
+              <p>Developer focused on practical self-hosted infrastructure, Obsidian vault synchronization, and client-side cryptography. View source and contribute at <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">github.com/altafpasha/synora</a>.</p>
+            </div>
+
+            <section aria-label="Related guides">
+              <h2>Related Articles</h2>
+              <div class="docs-grid" style="margin-top: 14px;">
+                
+          <a class="doc-card" href="../self-hosted-obsidian-sync-server/">
+            <span class="blog-meta">Tutorials · 4 min read</span>
+            <h3 style="margin-top: 6px;">How to Build Your Own Self-Hosted Obsidian Sync Server</h3>
+            <p>Deploy a self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 (AMD64/ARM64) with Docker Compose, Cloudflare Tunnel, or Caddy HTTPS.</p>
+          </a>
+          <a class="doc-card" href="../obsidian-qr-device-pairing/">
+            <span class="blog-meta">Obsidian · 4 min read</span>
+            <h3 style="margin-top: 6px;">How QR Pairing Makes Multi-Device Vault Synchronization Easier</h3>
+            <p>How Synora uses short-lived single-use obsidian://synora-pair QR codes, fingerprint verification, and hybrid key envelopes to add phones and tablets safely.</p>
+          </a>
+          <a class="doc-card" href="../obsidian-sync-conflict-resolution/">
+            <span class="blog-meta">Architecture · 4 min read</span>
+            <h3 style="margin-top: 6px;">What Happens When Two Devices Edit the Same Obsidian Note?</h3>
+            <p>Understand optimistic revision checking, SHA-256 verification, offline queues, and Synora&#x27;s non-destructive .conflict- file copies during offline edits.</p>
+          </a>
+              </div>
+            </section>
+
+            <nav class="docs-pager" aria-label="Article pagination">
+              <div></div>
+              <a class="pager-link" href="../obsidian-sync-alternatives/" style="text-align: right;"><span class="pager-label">Next article</span><span class="pager-title">Obsidian Sync Alternatives: Why Self-Hosting Your Notes Matters →</span></a>
+            </nav>
+          </article>
+
+          <aside class="docs-toc" aria-label="On this page">
+  <p class="toc-title">On this page</p>
+  <ul class="toc-list">
+    <li><a href="#why-android-and-desktop-obsidian-sync-often-breaks">Why Android and Desktop Obsidian Sync Often Breaks</a></li>
+    <li><a href="#step-1-deploy-your-self-hosted-synora-server">Step 1: Deploy Your Self-Hosted Synora Server</a></li>
+    <li><a href="#step-2-connect-your-desktop-vault-first">Step 2: Connect Your Desktop Vault First</a></li>
+    <li><a href="#step-3-pair-obsidian-on-android-using-qr-pairing">Step 3: Pair Obsidian on Android Using QR Pairing</a></li>
+    <li><a href="#how-synora-handles-android-offline-edits-and-background-limits">How Synora Handles Android Offline Edits and Background Limits</a></li>
+    <li><a href="#quick-faq-obsidian-android-desktop-sync">Quick FAQ: Obsidian Android &amp; Desktop Sync</a></li>
+  </ul>
+</aside>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+            <span>Synora by CodeSec (Altaf Pasha) · <a href="../../">synora.codesec.me</a></span>
+            <span><a href="../../blog/feed.xml">RSS Feed</a> · <a href="../../docs/" data-analytics-event="docs_click">Docs</a> · <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub</a></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+  <script src="../../assets/app.js" defer></script>
+</body>
+</html>

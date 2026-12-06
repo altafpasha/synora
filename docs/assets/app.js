@@ -164,4 +164,104 @@
       }
     });
   }
+
+  // Blog hub live category, tag & search filtering
+  const blogGrid = document.querySelector("[data-blog-grid]");
+  if (blogGrid) {
+    const blogCards = Array.from(blogGrid.querySelectorAll("[data-blog-card]"));
+    const searchInput = document.querySelector("[data-blog-filter]");
+    const catButtons = Array.from(document.querySelectorAll("[data-blog-cat]"));
+    const tagButtons = Array.from(document.querySelectorAll("[data-blog-tag]"));
+    const emptyState = document.querySelector("[data-blog-empty]");
+    let activeCat = "all";
+    let activeTag = "all";
+
+    const applyBlogFilters = () => {
+      const q = searchInput ? searchInput.value.trim().toLowerCase() : "";
+      let shown = 0;
+      blogCards.forEach((card) => {
+        const cat = (card.getAttribute("data-category") || "").toLowerCase();
+        const tags = (card.getAttribute("data-tags") || "").toLowerCase().split(",");
+        const hay = (card.textContent || "").toLowerCase();
+        const catOk = activeCat === "all" || cat === activeCat;
+        const tagOk = activeTag === "all" || tags.includes(activeTag);
+        const queryOk = !q || hay.includes(q);
+        const visible = catOk && tagOk && queryOk;
+        card.style.display = visible ? "" : "none";
+        if (visible) shown += 1;
+      });
+      if (emptyState) {
+        emptyState.hidden = shown > 0;
+      }
+    };
+
+    if (searchInput) {
+      searchInput.addEventListener("input", applyBlogFilters);
+    }
+
+    catButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeCat = (btn.getAttribute("data-blog-cat") || "all").toLowerCase();
+        catButtons.forEach((b) => b.classList.toggle("is-active", b === btn));
+        applyBlogFilters();
+      });
+    });
+
+    tagButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const chosen = (btn.getAttribute("data-blog-tag") || "all").toLowerCase();
+        activeTag = activeTag === chosen && chosen !== "all" ? "all" : chosen;
+        tagButtons.forEach((b) => {
+          const val = (b.getAttribute("data-blog-tag") || "all").toLowerCase();
+          b.classList.toggle("is-active", val === activeTag);
+        });
+        applyBlogFilters();
+      });
+    });
+  }
+
+  // Optional privacy-conscious analytics hook (zero cookies, disabled unless configured)
+  const analyticsMeta = document.querySelector('meta[name="synora-analytics-endpoint"]');
+  const analyticsConfig = window.SYNORA_ANALYTICS || (
+    analyticsMeta && analyticsMeta.content
+      ? { provider: "beacon", endpoint: analyticsMeta.content }
+      : null
+  );
+
+  function trackEvent(name, props) {
+    if (!analyticsConfig) return;
+    const payload = {
+      event: name,
+      path: window.location.pathname,
+      referrer: document.referrer ? new URL(document.referrer).hostname : "",
+      ...props,
+    };
+    if (typeof window.plausible === "function") {
+      window.plausible(name, { props });
+      return;
+    }
+    if (window.umami && typeof window.umami.track === "function") {
+      window.umami.track(name, props);
+      return;
+    }
+    if (analyticsConfig.endpoint && navigator.sendBeacon) {
+      try {
+        const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+        navigator.sendBeacon(analyticsConfig.endpoint, blob);
+      } catch {
+        // Ignore network errors silently
+      }
+    }
+  }
+
+  document.querySelectorAll("[data-analytics-event]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const eventName = el.getAttribute("data-analytics-event");
+      if (!eventName) return;
+      trackEvent(eventName, {
+        label: (el.getAttribute("data-analytics-label") || el.textContent || "").trim().slice(0, 80),
+        target: el.getAttribute("href") || "",
+      });
+    });
+  });
 })();

@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>End-to-End Encryption &amp; PQC for Obsidian Notes | Synora</title>
+  <meta name="description" content="How Synora encrypts Obsidian notes locally using AES-256-GCM (SYN2), hybrid ML-KEM-768 + X25519 key exchange, HKDF-SHA-256, and Argon2id recovery.">
+  <meta name="author" content="Altaf Pasha">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta property="og:site_name" content="Synora">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="End-to-End Encryption &amp; PQC for Obsidian Notes | Synora">
+  <meta property="og:description" content="How Synora encrypts Obsidian notes locally using AES-256-GCM (SYN2), hybrid ML-KEM-768 + X25519 key exchange, HKDF-SHA-256, and Argon2id recovery.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://synora.codesec.me/blog/obsidian-notes-end-to-end-encryption/">
+  <meta property="og:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="End-to-End Encryption &amp; PQC for Obsidian Notes | Synora">
+  <meta name="twitter:description" content="How Synora encrypts Obsidian notes locally using AES-256-GCM (SYN2), hybrid ML-KEM-768 + X25519 key exchange, HKDF-SHA-256, and Argon2id recovery.">
+  <meta name="twitter:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta name="twitter:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta property="article:published_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:modified_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:author" content="Altaf Pasha">
+  <meta property="article:section" content="Security &amp; Encryption">
+  <meta property="article:tag" content="end-to-end-encryption">
+  <meta property="article:tag" content="security">
+  <meta property="article:tag" content="privacy">
+  <meta property="article:tag" content="obsidian">
+  <meta property="article:tag" content="self-hosted">
+  <meta property="article:tag" content="open-source">
+  <link rel="canonical" href="https://synora.codesec.me/blog/obsidian-notes-end-to-end-encryption/">
+  <link rel="alternate" type="application/rss+xml" title="Synora Blog RSS Feed" href="https://synora.codesec.me/blog/feed.xml">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How End-to-End Encryption Protects Your Obsidian Notes", "description": "How Synora encrypts Obsidian notes locally using AES-256-GCM (SYN2), hybrid ML-KEM-768 + X25519 key exchange, HKDF-SHA-256, and Argon2id recovery.", "image": ["https://synora.codesec.me/assets/og-preview.png"], "datePublished": "2026-12-07", "dateModified": "2026-12-07", "articleSection": "Security & Encryption", "keywords": ["end-to-end-encryption", "security", "privacy", "obsidian", "self-hosted", "open-source", "encrypted Obsidian sync", "end-to-end encrypted notes", "private notes synchronization", "AES-256-GCM encryption"], "author": {"@type": "Person", "name": "Altaf Pasha", "url": "https://github.com/altafpasha"}, "publisher": {"@type": "Organization", "name": "CodeSec", "url": "https://synora.codesec.me/", "logo": {"@type": "ImageObject", "url": "https://synora.codesec.me/assets/logo.svg"}}, "mainEntityOfPage": {"@type": "WebPage", "@id": "https://synora.codesec.me/blog/obsidian-notes-end-to-end-encryption/"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Overview", "item": "https://synora.codesec.me/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://synora.codesec.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "How End-to-End Encryption Protects Your Obsidian Notes", "item": "https://synora.codesec.me/blog/obsidian-notes-end-to-end-encryption/"}]}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="../../">
+            <img src="../../assets/logo.svg" alt="Synora orbital sync logo" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">Blog</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="../../">Overview</a>
+            <a href="../../docs/">Docs</a>
+            <a href="../../blog/" aria-current="page">Blog</a>
+            <a href="../../docs/getting-started/">Getting Started</a>
+            <a href="../../docs/server-installation/">Server Install</a>
+            <a href="../../docs/mobile-setup/">Mobile Setup</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click" data-analytics-label="Header GitHub">GitHub</a>
+          </nav>
+          <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+            Menu
+          </button>
+        </div>
+        <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+          <a href="../../">Overview</a>
+          <a href="../../docs/">Documentation Hub</a>
+          <a href="../../blog/">Blog &amp; Guides</a>
+          <a href="../../docs/getting-started/">Getting Started</a>
+          <a href="../../docs/server-installation/">Server Installation</a>
+          <a href="../../docs/mobile-setup/">Mobile Setup</a>
+          <a href="../../docs/qr-pairing/">QR Device Pairing</a>
+          <a href="../../docs/encryption/">End-to-End Encryption</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub Repository</a>
+        </nav>
+      </header>
+
+      <main id="main-content" class="container">
+        <div class="article-layout">
+          <article class="docs-article">
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="../../">Overview</a>
+              <span>/</span>
+              <a href="../">Blog</a>
+              <span>/</span>
+              <span>How End-to-End Encryption Protects Your Obsidian Notes</span>
+            </nav>
+
+            <div class="pill-group" style="margin-bottom: 12px;">
+              <span class="editorial-pill editorial-pill--lime">Security &amp; Encryption</span>
+              <span class="editorial-pill">Open Source · MIT</span>
+            </div>
+
+            <h1>How End-to-End Encryption Protects Your Obsidian Notes</h1>
+            <p class="docs-lead">How Synora encrypts Obsidian notes locally using AES-256-GCM (SYN2), hybrid ML-KEM-768 + X25519 key exchange, HKDF-SHA-256, and Argon2id recovery.</p>
+
+            <div class="article-meta-bar">
+              <span>By <a href="https://github.com/altafpasha" target="_blank" rel="noopener noreferrer">Altaf Pasha</a> (CodeSec)</span>
+              <span>Published: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>Updated: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>4 min read</span>
+            </div>
+
+            <div class="article-summary-box">
+              <strong>TL;DR Summary</strong>
+              <p>Synora&#x27;s optional Quantum-Safe Sync encrypts Markdown notes, PDFs, images, and filenames locally using AES-256-GCM before upload, while protecting device key distribution against harvest-now-decrypt-later threats with hybrid ML-KEM-768 + X25519.</p>
+            </div>
+
+            <h2 id="why-tls-alone-is-not-zero-knowledge-note-security">Why TLS Alone Is Not Zero-Knowledge Note Security</h2>
+<p>HTTPS protects data between your Obsidian client and your VPS reverse proxy, but once TLS terminates at Cloudflare Tunnel or Caddy, plaintext files reside on the server disk and inside server backups. If you back up a VPS snapshot to third-party object storage, share infrastructure, or worry about future compromise of captured ciphertext, client-side <strong>end-to-end encryption (E2EE)</strong> guarantees your server stores only opaque encrypted payloads.</p>
+
+<h2 id="inside-synora-s-quantum-safe-encryption-architecture-syn2">Inside Synora's Quantum-Safe Encryption Architecture (SYN2)</h2>
+<p>Synora's E2EE engine is built from audited pure-JavaScript and browser Web Crypto libraries—<code>@noble/post-quantum</code>, <code>@noble/curves</code>, <code>@noble/hashes</code>, and <code>crypto.subtle</code>—so it runs natively across Electron Desktop, Android, and iOS with zero native C++ bindings:</p>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Layer</th>
+        <th>Algorithm</th>
+        <th>Standard / Spec</th>
+        <th>Role in Synora</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Post-Quantum KEM</td>
+        <td><code>ML-KEM-768</code></td>
+        <td><a href="https://csrc.nist.gov/pubs/fips/203/final" target="_blank" rel="noopener noreferrer">NIST FIPS 203</a></td>
+        <td>Post-quantum-resistant key encapsulation for device provisioning &amp; epoch rotation</td>
+      </tr>
+      <tr>
+        <td>Classical Key Exchange</td>
+        <td><code>X25519</code></td>
+        <td>RFC 7748</td>
+        <td>Proven elliptic-curve shared secret combined with ML-KEM-768</td>
+      </tr>
+      <tr>
+        <td>Key Derivation</td>
+        <td><code>HKDF-SHA-256</code></td>
+        <td>RFC 5869</td>
+        <td>Domain-separated combiner binding shared secrets, ciphertexts, vault ID, device ID, and epoch</td>
+      </tr>
+      <tr>
+        <td>Content &amp; Metadata Cipher</td>
+        <td><code>AES-256-GCM</code></td>
+        <td><code>SYN2</code> format</td>
+        <td>Encrypts notes, PDFs, images, and metadata JSON with unique 96-bit nonces and AAD</td>
+      </tr>
+      <tr>
+        <td>Recovery KDF</td>
+        <td><code>Argon2id</code></td>
+        <td>RFC 9106</td>
+        <td>Wraps the vault keyring independently (<code>m=19456, t=2, p=1</code>) for lost-device recovery</td>
+      </tr>
+      <tr>
+        <td>Path Blinding</td>
+        <td><code>HMAC-SHA-256</code></td>
+        <td>RFC 2104</td>
+        <td>Replaces readable vault paths with deterministic server tokens (<code>e2ee/&lt;hex&gt;</code>)</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<figure class="diagram-frame">
+  <svg viewBox="0 0 860 155" width="100%" fill="none" role="img" aria-label="Local vault encryption pipeline from plain Obsidian notes through SYN2 AES-256-GCM and ML-KEM-768 to encrypted server blobs">
+    <rect x="12" y="28" width="144" height="96" rx="12" fill="#171717" stroke="rgba(255,255,255,0.2)"/>
+    <text x="26" y="56" fill="#b5ff00" font-family="monospace" font-size="10">1. PLAINTEXT</text>
+    <text x="26" y="80" fill="#f7f7f5" font-family="Inter, sans-serif" font-size="13" font-weight="600">Vault Files</text>
+    <text x="26" y="100" fill="#b8b8b2" font-family="monospace" font-size="10">.md, PDF, PNG, path</text>
+
+    <path d="M156 76 H184" stroke="#b5ff00" stroke-width="1.6"/>
+
+    <rect x="184" y="28" width="154" height="96" rx="12" fill="#171717" stroke="#b5ff00"/>
+    <text x="198" y="56" fill="#b5ff00" font-family="monospace" font-size="10">2. CLIENT CRYPTO</text>
+    <text x="198" y="80" fill="#f7f7f5" font-family="Inter, sans-serif" font-size="13" font-weight="600">AES-256-GCM</text>
+    <text x="198" y="100" fill="#b8b8b2" font-family="monospace" font-size="10">96b IV + AAD (SYN2)</text>
+
+    <path d="M338 76 H366" stroke="#a78bfa" stroke-width="1.6"/>
+
+    <rect x="366" y="28" width="166" height="96" rx="12" fill="#181526" stroke="rgba(167,139,250,0.65)"/>
+    <text x="380" y="56" fill="#ddd6fe" font-family="monospace" font-size="10">3. HYBRID KEX</text>
+    <text x="380" y="80" fill="#f7f7f5" font-family="Inter, sans-serif" font-size="13" font-weight="600">ML-KEM + X25519</text>
+    <text x="380" y="100" fill="#c4b5fd" font-family="monospace" font-size="10">HKDF-SHA-256 wrap</text>
+
+    <path d="M532 76 H560" stroke="#b5ff00" stroke-width="1.6"/>
+
+    <rect x="560" y="28" width="136" height="96" rx="12" fill="#171717" stroke="rgba(255,255,255,0.2)"/>
+    <text x="574" y="56" fill="#b5ff00" font-family="monospace" font-size="10">4. SERVER DISK</text>
+    <text x="574" y="80" fill="#f7f7f5" font-family="Inter, sans-serif" font-size="13" font-weight="600">e2ee/&lt;mac&gt;</text>
+    <text x="574" y="100" fill="#b8b8b2" font-family="monospace" font-size="10">Opaque ciphertext</text>
+
+    <path d="M696 76 H724" stroke="#b5ff00" stroke-width="1.6"/>
+
+    <rect x="724" y="28" width="124" height="96" rx="12" fill="#b5ff00"/>
+    <text x="738" y="56" fill="#121212" font-family="monospace" font-size="10" font-weight="700">5. VERIFIED</text>
+    <text x="738" y="80" fill="#121212" font-family="Inter, sans-serif" font-size="13" font-weight="700">Peers</text>
+    <text x="738" y="100" fill="#222222" font-family="monospace" font-size="10">Local decrypt</text>
+  </svg>
+  <figcaption>Figure 2: Plaintext notes, images, and paths are encrypted locally on your device before reaching the sync API.</figcaption>
+</figure>
+
+<h2 id="encrypting-notes-attachments-and-filenames">Encrypting Notes, Attachments, AND Filenames</h2>
+<p>Encrypting only Markdown body text leaves folder names like <code>Medical/</code> or <code>Tax-2026/</code> exposed. Under Synora E2EE, your original path, timestamps (<code>mtimeMs</code>), plaintext size, and plaintext hash travel inside an encrypted payload alongside file contents, while the server sees only a deterministic HMAC-SHA-256 blinded token under <code>e2ee/</code>. Binary attachments—PDFs, PNGs, voice memos—use the exact same <code>SYN2</code> authenticated envelope.</p>
+
+<h2 id="key-rotation-recovery-and-honest-threat-boundaries">Key Rotation, Recovery, and Honest Threat Boundaries</h2>
+<ul>
+  <li><strong>No single-algorithm bet:</strong> Combining <code>ML-KEM-768</code> with <code>X25519</code> means key exchange security holds as long as either post-quantum lattices or Curve25519 remains unbroken.</li>
+  <li><strong>Independent Argon2id recovery:</strong> If your primary laptop dies, your generated recovery key (<code>SYNR-...</code>) or recovery passphrase decrypts the server-stored <code>recoveryWrap</code> keyring directly—without needing your lost device online.</li>
+  <li><strong>Honest scope &amp; limitations:</strong> Synora does not claim to be "quantum-proof." Server operators can still see traffic timing, vault ID, ciphertext sizes, device names, and key <code>epoch</code> numbers. And like any true E2EE system, losing both your unlocked devices and recovery key permanently locks your encrypted notes.</li>
+</ul>
+<p>Explore the full cryptographic specification in <a href="../../docs/encryption/">End-to-End Encryption Docs</a> and <a href="../../docs/quantum-safe-sync/">Quantum-Safe Sync Architecture</a>.</p>
+
+            <div class="tag-list" style="margin-top: 26px;" aria-label="Article tags">
+              <span class="tag-chip">#end-to-end-encryption</span><span class="tag-chip">#security</span><span class="tag-chip">#privacy</span><span class="tag-chip">#obsidian</span><span class="tag-chip">#self-hosted</span><span class="tag-chip">#open-source</span>
+            </div>
+
+            <div class="article-cta-box">
+              <h2>Deploy Synora on Your Server</h2>
+              <p style="color: var(--text-secondary);">
+                Synora is an open-source, self-hosted synchronization plugin for Obsidian across Windows, macOS, Linux, Android, and iOS. Install the plugin from <a href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="plugin_click">Obsidian Community Plugins</a> or deploy your own Ubuntu server in one command:
+              </p>
+              <div class="code-wrap">
+                <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
+                <button class="copy-btn" type="button" data-analytics-event="install_cta_copy">Copy</button>
+              </div>
+              <div class="btn-row" style="margin-top: 12px;">
+                <a class="btn btn-lime" href="../../docs/getting-started/" data-analytics-event="docs_click">Getting Started Docs</a>
+                <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">Inspect Source on GitHub</a>
+              </div>
+            </div>
+
+            <div class="share-bar" aria-label="Share this article">
+              <span class="share-label">Share guide</span>
+              <a class="share-btn" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-notes-end-to-end-encryption%2F&text=How%20End-to-End%20Encryption%20Protects%20Your%20Obsidian%20Notes" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share X">X / Twitter</a>
+              <a class="share-btn" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-notes-end-to-end-encryption%2F" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share LinkedIn">LinkedIn</a>
+              <a class="share-btn" href="https://www.reddit.com/submit?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-notes-end-to-end-encryption%2F&title=How%20End-to-End%20Encryption%20Protects%20Your%20Obsidian%20Notes" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share Reddit">Reddit</a>
+              <a class="share-btn" href="https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-notes-end-to-end-encryption%2F&t=How%20End-to-End%20Encryption%20Protects%20Your%20Obsidian%20Notes" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share HN">Hacker News</a>
+              <button class="share-btn" type="button" data-copy-text="https://synora.codesec.me/blog/obsidian-notes-end-to-end-encryption/" data-analytics-event="share_click" data-analytics-label="Copy Article Link">Copy link</button>
+            </div>
+
+            <div class="author-card">
+              <strong>Altaf Pasha — Creator of Synora (CodeSec)</strong>
+              <p>Developer focused on practical self-hosted infrastructure, Obsidian vault synchronization, and client-side cryptography. View source and contribute at <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">github.com/altafpasha/synora</a>.</p>
+            </div>
+
+            <section aria-label="Related guides">
+              <h2>Related Articles</h2>
+              <div class="docs-grid" style="margin-top: 14px;">
+                
+          <a class="doc-card" href="../obsidian-qr-device-pairing/">
+            <span class="blog-meta">Obsidian · 4 min read</span>
+            <h3 style="margin-top: 6px;">How QR Pairing Makes Multi-Device Vault Synchronization Easier</h3>
+            <p>How Synora uses short-lived single-use obsidian://synora-pair QR codes, fingerprint verification, and hybrid key envelopes to add phones and tablets safely.</p>
+          </a>
+          <a class="doc-card" href="../self-hosted-obsidian-sync-server/">
+            <span class="blog-meta">Tutorials · 4 min read</span>
+            <h3 style="margin-top: 6px;">How to Build Your Own Self-Hosted Obsidian Sync Server</h3>
+            <p>Deploy a self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 (AMD64/ARM64) with Docker Compose, Cloudflare Tunnel, or Caddy HTTPS.</p>
+          </a>
+          <a class="doc-card" href="../obsidian-sync-alternatives/">
+            <span class="blog-meta">Self-Hosted Sync · 4 min read</span>
+            <h3 style="margin-top: 6px;">Obsidian Sync Alternatives: Why Self-Hosting Your Notes Matters</h3>
+            <p>Compare Obsidian Sync alternatives: Synora, Self-hosted LiveSync, Remotely Save, Syncthing, and Git—pricing, E2EE, mobile support, and trade-offs.</p>
+          </a>
+              </div>
+            </section>
+
+            <nav class="docs-pager" aria-label="Article pagination">
+              <a class="pager-link" href="../self-hosted-obsidian-sync-server/"><span class="pager-label">Previous article</span><span class="pager-title">← How to Build Your Own Self-Hosted Obsidian Sync Server</span></a>
+              <a class="pager-link" href="../obsidian-sync-1gb-vps/" style="text-align: right;"><span class="pager-label">Next article</span><span class="pager-title">How to Sync Obsidian on a 1 GB RAM VPS →</span></a>
+            </nav>
+          </article>
+
+          <aside class="docs-toc" aria-label="On this page">
+  <p class="toc-title">On this page</p>
+  <ul class="toc-list">
+    <li><a href="#why-tls-alone-is-not-zero-knowledge-note-security">Why TLS Alone Is Not Zero-Knowledge Note Security</a></li>
+    <li><a href="#inside-synora-s-quantum-safe-encryption-architecture-syn2">Inside Synora&#x27;s Quantum-Safe Encryption Architecture (SYN2)</a></li>
+    <li><a href="#encrypting-notes-attachments-and-filenames">Encrypting Notes, Attachments, AND Filenames</a></li>
+    <li><a href="#key-rotation-recovery-and-honest-threat-boundaries">Key Rotation, Recovery, and Honest Threat Boundaries</a></li>
+  </ul>
+</aside>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+            <span>Synora by CodeSec (Altaf Pasha) · <a href="../../">synora.codesec.me</a></span>
+            <span><a href="../../blog/feed.xml">RSS Feed</a> · <a href="../../docs/" data-analytics-event="docs_click">Docs</a> · <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub</a></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+  <script src="../../assets/app.js" defer></script>
+</body>
+</html>

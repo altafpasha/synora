@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to Resolve Obsidian Sync Conflicts Safely | Synora</title>
+  <meta name="description" content="Understand optimistic revision checking, SHA-256 verification, offline queues, and Synora&#x27;s non-destructive .conflict- file copies during offline edits.">
+  <meta name="author" content="Altaf Pasha">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta property="og:site_name" content="Synora">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="How to Resolve Obsidian Sync Conflicts Safely | Synora">
+  <meta property="og:description" content="Understand optimistic revision checking, SHA-256 verification, offline queues, and Synora&#x27;s non-destructive .conflict- file copies during offline edits.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://synora.codesec.me/blog/obsidian-sync-conflict-resolution/">
+  <meta property="og:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How to Resolve Obsidian Sync Conflicts Safely | Synora">
+  <meta name="twitter:description" content="Understand optimistic revision checking, SHA-256 verification, offline queues, and Synora&#x27;s non-destructive .conflict- file copies during offline edits.">
+  <meta name="twitter:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta name="twitter:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta property="article:published_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:modified_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:author" content="Altaf Pasha">
+  <meta property="article:section" content="Architecture">
+  <meta property="article:tag" content="synchronization">
+  <meta property="article:tag" content="offline-sync">
+  <meta property="article:tag" content="obsidian-sync">
+  <meta property="article:tag" content="desktop-sync">
+  <meta property="article:tag" content="android">
+  <meta property="article:tag" content="ios">
+  <meta property="article:tag" content="note-taking">
+  <link rel="canonical" href="https://synora.codesec.me/blog/obsidian-sync-conflict-resolution/">
+  <link rel="alternate" type="application/rss+xml" title="Synora Blog RSS Feed" href="https://synora.codesec.me/blog/feed.xml">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "What Happens When Two Devices Edit the Same Obsidian Note?", "description": "Understand optimistic revision checking, SHA-256 verification, offline queues, and Synora's non-destructive .conflict- file copies during offline edits.", "image": ["https://synora.codesec.me/assets/og-preview.png"], "datePublished": "2026-12-07", "dateModified": "2026-12-07", "articleSection": "Architecture", "keywords": ["synchronization", "offline-sync", "obsidian-sync", "desktop-sync", "android", "ios", "note-taking", "Obsidian sync conflicts", "Obsidian conflict resolution", "offline note synchronization", "prevent note overwrites"], "author": {"@type": "Person", "name": "Altaf Pasha", "url": "https://github.com/altafpasha"}, "publisher": {"@type": "Organization", "name": "CodeSec", "url": "https://synora.codesec.me/", "logo": {"@type": "ImageObject", "url": "https://synora.codesec.me/assets/logo.svg"}}, "mainEntityOfPage": {"@type": "WebPage", "@id": "https://synora.codesec.me/blog/obsidian-sync-conflict-resolution/"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Overview", "item": "https://synora.codesec.me/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://synora.codesec.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "What Happens When Two Devices Edit the Same Obsidian Note?", "item": "https://synora.codesec.me/blog/obsidian-sync-conflict-resolution/"}]}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="../../">
+            <img src="../../assets/logo.svg" alt="Synora orbital sync logo" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">Blog</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="../../">Overview</a>
+            <a href="../../docs/">Docs</a>
+            <a href="../../blog/" aria-current="page">Blog</a>
+            <a href="../../docs/getting-started/">Getting Started</a>
+            <a href="../../docs/server-installation/">Server Install</a>
+            <a href="../../docs/mobile-setup/">Mobile Setup</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click" data-analytics-label="Header GitHub">GitHub</a>
+          </nav>
+          <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+            Menu
+          </button>
+        </div>
+        <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+          <a href="../../">Overview</a>
+          <a href="../../docs/">Documentation Hub</a>
+          <a href="../../blog/">Blog &amp; Guides</a>
+          <a href="../../docs/getting-started/">Getting Started</a>
+          <a href="../../docs/server-installation/">Server Installation</a>
+          <a href="../../docs/mobile-setup/">Mobile Setup</a>
+          <a href="../../docs/qr-pairing/">QR Device Pairing</a>
+          <a href="../../docs/encryption/">End-to-End Encryption</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub Repository</a>
+        </nav>
+      </header>
+
+      <main id="main-content" class="container">
+        <div class="article-layout">
+          <article class="docs-article">
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="../../">Overview</a>
+              <span>/</span>
+              <a href="../">Blog</a>
+              <span>/</span>
+              <span>What Happens When Two Devices Edit the Same Obsidian Note?</span>
+            </nav>
+
+            <div class="pill-group" style="margin-bottom: 12px;">
+              <span class="editorial-pill editorial-pill--lime">Architecture</span>
+              <span class="editorial-pill">Open Source · MIT</span>
+            </div>
+
+            <h1>What Happens When Two Devices Edit the Same Obsidian Note?</h1>
+            <p class="docs-lead">Understand optimistic revision checking, SHA-256 verification, offline queues, and Synora&#x27;s non-destructive .conflict- file copies during offline edits.</p>
+
+            <div class="article-meta-bar">
+              <span>By <a href="https://github.com/altafpasha" target="_blank" rel="noopener noreferrer">Altaf Pasha</a> (CodeSec)</span>
+              <span>Published: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>Updated: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>4 min read</span>
+            </div>
+
+            <div class="article-summary-box">
+              <strong>TL;DR Summary</strong>
+              <p>Naive timestamp-based file sync silently destroys work when clocks skew or phones go offline. Synora checks optimistic revisions and SHA-256 hashes, preserving competing edits as recoverable .conflict-&lt;timestamp&gt;-&lt;device&gt; copies.</p>
+            </div>
+
+            <h2 id="why-timestamp-only-sync-loses-notes">Why Timestamp-Only Sync Loses Notes</h2>
+<p>Every Obsidian user eventually edits the same daily note on a train with no reception and later edits that same file at their desk before the phone reconnects. In naive sync setups that simply compare <code>lastModified</code> timestamps ("last write wins"), whichever device uploads second silently erases the earlier edits.</p>
+
+<h2 id="how-synora-detects-collisions-before-writing">How Synora Detects Collisions Before Writing</h2>
+<p>Synora combines three safeguards across client and server so edits are never overwritten blindly:</p>
+<ol>
+  <li><strong>Content-hash scanning:</strong> Startup and periodic scans verify file state using <strong>SHA-256 content hashes</strong>, not file size or mtime alone (avoiding missed edits when a file is rewritten within the same second at identical byte length).</li>
+  <li><strong>Optimistic revision commits:</strong> When a client uploads an update via <code>POST /api/sync/commit</code>, it sends the server revision it last observed (<code>expectedRevision</code>). If another device committed a newer revision first, the server rejects the blind overwrite with a conflict signal.</li>
+  <li><strong>Operation-ID queue isolation:</strong> Local edits sit in <code>pendingQueue</code> with unique operation IDs. If you keep typing in Obsidian while an upload for the previous paragraph is still in flight, Synora does not delete the newer local edit after receiving the server acknowledgement.</li>
+</ol>
+
+<figure class="diagram-frame">
+  <svg viewBox="0 0 840 190" width="100%" fill="none" role="img" aria-label="Conflict preservation flow creating a non-destructive .conflict copy when expectedRevision mismatches">
+    <rect x="16" y="22" width="210" height="62" rx="12" fill="#171717" stroke="rgba(255,255,255,0.22)"/>
+    <text x="32" y="48" fill="#b5ff00" font-family="monospace" font-size="10">DEVICE A (DESKTOP)</text>
+    <text x="32" y="70" fill="#f7f7f5" font-family="Inter, sans-serif" font-size="13" font-weight="600">Commits Rev 4 -> Rev 5</text>
+
+    <rect x="16" y="106" width="210" height="62" rx="12" fill="#171717" stroke="rgba(255,255,255,0.22)"/>
+    <text x="32" y="132" fill="#b5ff00" font-family="monospace" font-size="10">DEVICE B (ANDROID OFFLINE)</text>
+    <text x="32" y="154" fill="#f7f7f5" font-family="Inter, sans-serif" font-size="13" font-weight="600">Edits Rev 4 (queued)</text>
+
+    <path d="M226 137 H310" stroke="#facc15" stroke-width="1.6"/>
+    <rect x="310" y="64" width="216" height="90" rx="14" fill="#1b1912" stroke="#facc15"/>
+    <text x="326" y="92" fill="#facc15" font-family="monospace" font-size="10" font-weight="700">EXPECTED_REV = 4 != 5</text>
+    <text x="326" y="116" fill="#f7f7f5" font-family="Inter, sans-serif" font-size="14" font-weight="600">Conflict Detected</text>
+    <text x="326" y="138" fill="#d4d4cd" font-family="monospace" font-size="10">Server keeps Rev 5 safe</text>
+
+    <path d="M526 109 H582" stroke="#b5ff00" stroke-width="1.6"/>
+    <rect x="582" y="34" width="242" height="122" rx="14" fill="#121212" stroke="#b5ff00"/>
+    <text x="600" y="62" fill="#b5ff00" font-family="monospace" font-size="10" font-weight="700">NON-DESTRUCTIVE RESULT</text>
+    <text x="600" y="88" fill="#f7f7f5" font-family="Inter, sans-serif" font-size="13" font-weight="600">note.md (Rev 5 synced)</text>
+    <text x="600" y="112" fill="#f7f7f5" font-family="monospace" font-size="10">note.conflict-ts-phone.md</text>
+    <text x="600" y="136" fill="#b8b8b2" font-family="monospace" font-size="10">Review modal surfaces diff</text>
+  </svg>
+  <figcaption>Figure 4: When a stale expectedRevision collides with a newer server revision, neither version is discarded.</figcaption>
+</figure>
+
+<h2 id="two-real-world-collision-scenarios">Two Real-World Collision Scenarios</h2>
+<ul>
+  <li><strong>Concurrent edit collision:</strong> Both Laptop and Phone edited <code>Daily/2026-12-07.md</code> while offline. Laptop synced first; Phone downloads Laptop's version to <code>Daily/2026-12-07.md</code> and writes Phone's local edit into <code>Daily/2026-12-07.conflict-&lt;timestamp&gt;-&lt;device&gt;.md</code>.</li>
+  <li><strong>Edit vs. Remote Delete collision:</strong> One device deleted a note while your phone edited it offline. Synora preserves your local edits cleanly rather than blindly deleting the note under you.</li>
+</ul>
+
+<h2 id="conflict-preservation-under-end-to-end-encryption">Conflict Preservation Under End-to-End Encryption</h2>
+<p>Even on Quantum-Safe encrypted vaults, conflict copies stay protected end-to-end: conflict detection runs against revision numbers and encrypted blobs on the server, while decryption and conflict copy naming happen inside Obsidian on your device—meaning conflict filenames and contents never expose plaintext to the server.</p>
+
+<h2 id="resolving-conflicts-in-obsidian">Resolving Conflicts in Obsidian</h2>
+<p>Whenever conflicts occur, Synora updates its status indicator to <code>Conflict detected</code> and makes both files easy to compare. Open the command palette and run <strong>Synora: Review sync conflicts</strong> to inspect, keep, or clean up conflict files. See <a href="../../docs/troubleshooting/">Troubleshooting</a> for more diagnostics tips.</p>
+
+            <div class="tag-list" style="margin-top: 26px;" aria-label="Article tags">
+              <span class="tag-chip">#synchronization</span><span class="tag-chip">#offline-sync</span><span class="tag-chip">#obsidian-sync</span><span class="tag-chip">#desktop-sync</span><span class="tag-chip">#android</span><span class="tag-chip">#ios</span><span class="tag-chip">#note-taking</span>
+            </div>
+
+            <div class="article-cta-box">
+              <h2>Deploy Synora on Your Server</h2>
+              <p style="color: var(--text-secondary);">
+                Synora is an open-source, self-hosted synchronization plugin for Obsidian across Windows, macOS, Linux, Android, and iOS. Install the plugin from <a href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="plugin_click">Obsidian Community Plugins</a> or deploy your own Ubuntu server in one command:
+              </p>
+              <div class="code-wrap">
+                <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
+                <button class="copy-btn" type="button" data-analytics-event="install_cta_copy">Copy</button>
+              </div>
+              <div class="btn-row" style="margin-top: 12px;">
+                <a class="btn btn-lime" href="../../docs/getting-started/" data-analytics-event="docs_click">Getting Started Docs</a>
+                <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">Inspect Source on GitHub</a>
+              </div>
+            </div>
+
+            <div class="share-bar" aria-label="Share this article">
+              <span class="share-label">Share guide</span>
+              <a class="share-btn" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-sync-conflict-resolution%2F&text=What%20Happens%20When%20Two%20Devices%20Edit%20the%20Same%20Obsidian%20Note%3F" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share X">X / Twitter</a>
+              <a class="share-btn" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-sync-conflict-resolution%2F" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share LinkedIn">LinkedIn</a>
+              <a class="share-btn" href="https://www.reddit.com/submit?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-sync-conflict-resolution%2F&title=What%20Happens%20When%20Two%20Devices%20Edit%20the%20Same%20Obsidian%20Note%3F" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share Reddit">Reddit</a>
+              <a class="share-btn" href="https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-sync-conflict-resolution%2F&t=What%20Happens%20When%20Two%20Devices%20Edit%20the%20Same%20Obsidian%20Note%3F" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share HN">Hacker News</a>
+              <button class="share-btn" type="button" data-copy-text="https://synora.codesec.me/blog/obsidian-sync-conflict-resolution/" data-analytics-event="share_click" data-analytics-label="Copy Article Link">Copy link</button>
+            </div>
+
+            <div class="author-card">
+              <strong>Altaf Pasha — Creator of Synora (CodeSec)</strong>
+              <p>Developer focused on practical self-hosted infrastructure, Obsidian vault synchronization, and client-side cryptography. View source and contribute at <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">github.com/altafpasha/synora</a>.</p>
+            </div>
+
+            <section aria-label="Related guides">
+              <h2>Related Articles</h2>
+              <div class="docs-grid" style="margin-top: 14px;">
+                
+          <a class="doc-card" href="../sync-obsidian-android-desktop/">
+            <span class="blog-meta">Getting Started · 4 min read</span>
+            <h3 style="margin-top: 6px;">How to Sync Obsidian Between Android and Desktop Using Your Own Server</h3>
+            <p>Step-by-step guide to self-hosted Obsidian synchronization between Windows, macOS, Linux, and Android using Synora, Cloudflare Tunnel HTTPS, and QR pairing.</p>
+          </a>
+          <a class="doc-card" href="../obsidian-notes-end-to-end-encryption/">
+            <span class="blog-meta">Security &amp; Encryption · 4 min read</span>
+            <h3 style="margin-top: 6px;">How End-to-End Encryption Protects Your Obsidian Notes</h3>
+            <p>How Synora encrypts Obsidian notes locally using AES-256-GCM (SYN2), hybrid ML-KEM-768 + X25519 key exchange, HKDF-SHA-256, and Argon2id recovery.</p>
+          </a>
+          <a class="doc-card" href="../sqlite-vs-couchdb-sync-server/">
+            <span class="blog-meta">Architecture · 4 min read</span>
+            <h3 style="margin-top: 6px;">SQLite vs CouchDB for a Self-Hosted Sync Server</h3>
+            <p>Why Synora supports SQLite WAL (1 GB Lite Mode) and CouchDB 3.4 (2+ GB Standard Mode) behind one plugin API with non-destructive upgrades.</p>
+          </a>
+              </div>
+            </section>
+
+            <nav class="docs-pager" aria-label="Article pagination">
+              <a class="pager-link" href="../obsidian-qr-device-pairing/"><span class="pager-label">Previous article</span><span class="pager-title">← How QR Pairing Makes Multi-Device Vault Synchronization Easier</span></a>
+              <a class="pager-link" href="../sqlite-vs-couchdb-sync-server/" style="text-align: right;"><span class="pager-label">Next article</span><span class="pager-title">SQLite vs CouchDB for a Self-Hosted Sync Server →</span></a>
+            </nav>
+          </article>
+
+          <aside class="docs-toc" aria-label="On this page">
+  <p class="toc-title">On this page</p>
+  <ul class="toc-list">
+    <li><a href="#why-timestamp-only-sync-loses-notes">Why Timestamp-Only Sync Loses Notes</a></li>
+    <li><a href="#how-synora-detects-collisions-before-writing">How Synora Detects Collisions Before Writing</a></li>
+    <li><a href="#two-real-world-collision-scenarios">Two Real-World Collision Scenarios</a></li>
+    <li><a href="#conflict-preservation-under-end-to-end-encryption">Conflict Preservation Under End-to-End Encryption</a></li>
+    <li><a href="#resolving-conflicts-in-obsidian">Resolving Conflicts in Obsidian</a></li>
+  </ul>
+</aside>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+            <span>Synora by CodeSec (Altaf Pasha) · <a href="../../">synora.codesec.me</a></span>
+            <span><a href="../../blog/feed.xml">RSS Feed</a> · <a href="../../docs/" data-analytics-event="docs_click">Docs</a> · <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub</a></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+  <script src="../../assets/app.js" defer></script>
+</body>
+</html>

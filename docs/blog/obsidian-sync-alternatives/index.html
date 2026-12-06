@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Obsidian Sync Alternatives Compared (2026 Guide) | Synora</title>
+  <meta name="description" content="Compare Obsidian Sync alternatives: Synora, Self-hosted LiveSync, Remotely Save, Syncthing, and Git—pricing, E2EE, mobile support, and trade-offs.">
+  <meta name="author" content="Altaf Pasha">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta property="og:site_name" content="Synora">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Obsidian Sync Alternatives Compared (2026 Guide) | Synora">
+  <meta property="og:description" content="Compare Obsidian Sync alternatives: Synora, Self-hosted LiveSync, Remotely Save, Syncthing, and Git—pricing, E2EE, mobile support, and trade-offs.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://synora.codesec.me/blog/obsidian-sync-alternatives/">
+  <meta property="og:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Obsidian Sync Alternatives Compared (2026 Guide) | Synora">
+  <meta name="twitter:description" content="Compare Obsidian Sync alternatives: Synora, Self-hosted LiveSync, Remotely Save, Syncthing, and Git—pricing, E2EE, mobile support, and trade-offs.">
+  <meta name="twitter:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta name="twitter:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta property="article:published_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:modified_time" content="2026-12-07T00:00:00Z">
+  <meta property="article:author" content="Altaf Pasha">
+  <meta property="article:section" content="Self-Hosted Sync">
+  <meta property="article:tag" content="obsidian">
+  <meta property="article:tag" content="obsidian-sync">
+  <meta property="article:tag" content="self-hosted">
+  <meta property="article:tag" content="open-source">
+  <meta property="article:tag" content="privacy">
+  <meta property="article:tag" content="note-taking">
+  <link rel="canonical" href="https://synora.codesec.me/blog/obsidian-sync-alternatives/">
+  <link rel="alternate" type="application/rss+xml" title="Synora Blog RSS Feed" href="https://synora.codesec.me/blog/feed.xml">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Obsidian Sync Alternatives: Why Self-Hosting Your Notes Matters", "description": "Compare Obsidian Sync alternatives: Synora, Self-hosted LiveSync, Remotely Save, Syncthing, and Git—pricing, E2EE, mobile support, and trade-offs.", "image": ["https://synora.codesec.me/assets/og-preview.png"], "datePublished": "2026-12-07", "dateModified": "2026-12-07", "articleSection": "Self-Hosted Sync", "keywords": ["obsidian", "obsidian-sync", "self-hosted", "open-source", "privacy", "note-taking", "Obsidian Sync alternatives", "free Obsidian sync alternative", "self-hosted Obsidian sync", "open-source Obsidian sync"], "author": {"@type": "Person", "name": "Altaf Pasha", "url": "https://github.com/altafpasha"}, "publisher": {"@type": "Organization", "name": "CodeSec", "url": "https://synora.codesec.me/", "logo": {"@type": "ImageObject", "url": "https://synora.codesec.me/assets/logo.svg"}}, "mainEntityOfPage": {"@type": "WebPage", "@id": "https://synora.codesec.me/blog/obsidian-sync-alternatives/"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Overview", "item": "https://synora.codesec.me/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://synora.codesec.me/blog/"}, {"@type": "ListItem", "position": 3, "name": "Obsidian Sync Alternatives: Why Self-Hosting Your Notes Matters", "item": "https://synora.codesec.me/blog/obsidian-sync-alternatives/"}]}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="../../">
+            <img src="../../assets/logo.svg" alt="Synora orbital sync logo" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">Blog</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="../../">Overview</a>
+            <a href="../../docs/">Docs</a>
+            <a href="../../blog/" aria-current="page">Blog</a>
+            <a href="../../docs/getting-started/">Getting Started</a>
+            <a href="../../docs/server-installation/">Server Install</a>
+            <a href="../../docs/mobile-setup/">Mobile Setup</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click" data-analytics-label="Header GitHub">GitHub</a>
+          </nav>
+          <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+            Menu
+          </button>
+        </div>
+        <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+          <a href="../../">Overview</a>
+          <a href="../../docs/">Documentation Hub</a>
+          <a href="../../blog/">Blog &amp; Guides</a>
+          <a href="../../docs/getting-started/">Getting Started</a>
+          <a href="../../docs/server-installation/">Server Installation</a>
+          <a href="../../docs/mobile-setup/">Mobile Setup</a>
+          <a href="../../docs/qr-pairing/">QR Device Pairing</a>
+          <a href="../../docs/encryption/">End-to-End Encryption</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub Repository</a>
+        </nav>
+      </header>
+
+      <main id="main-content" class="container">
+        <div class="article-layout">
+          <article class="docs-article">
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="../../">Overview</a>
+              <span>/</span>
+              <a href="../">Blog</a>
+              <span>/</span>
+              <span>Obsidian Sync Alternatives: Why Self-Hosting Your Notes Matters</span>
+            </nav>
+
+            <div class="pill-group" style="margin-bottom: 12px;">
+              <span class="editorial-pill editorial-pill--lime">Self-Hosted Sync</span>
+              <span class="editorial-pill">Open Source · MIT</span>
+            </div>
+
+            <h1>Obsidian Sync Alternatives: Why Self-Hosting Your Notes Matters</h1>
+            <p class="docs-lead">Compare Obsidian Sync alternatives: Synora, Self-hosted LiveSync, Remotely Save, Syncthing, and Git—pricing, E2EE, mobile support, and trade-offs.</p>
+
+            <div class="article-meta-bar">
+              <span>By <a href="https://github.com/altafpasha" target="_blank" rel="noopener noreferrer">Altaf Pasha</a> (CodeSec)</span>
+              <span>Published: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>Updated: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>4 min read</span>
+            </div>
+
+            <div class="article-summary-box">
+              <strong>TL;DR Summary</strong>
+              <p>Official Obsidian Sync offers zero-setup reliability starting at $4/month billed annually, while open-source alternatives like Synora, Self-hosted LiveSync, Remotely Save, and Syncthing give you full infrastructure ownership with different trade-offs in setup complexity and mobile support.</p>
+            </div>
+
+            <h2 id="understanding-your-obsidian-synchronization-options">Understanding Your Obsidian Synchronization Options</h2>
+<p>Obsidian stores your notes as plain local Markdown files on your device—which means synchronization is decoupled from the editor. When users look for <strong>Obsidian Sync alternatives</strong>, they are usually balancing four real constraints: monthly cost, storage ceilings for attachments and PDFs, mobile support across Android and iOS, and full ownership over server infrastructure and encryption keys.</p>
+<p>Official <a href="https://obsidian.md/sync" target="_blank" rel="noopener noreferrer">Obsidian Sync</a> is an excellent product built by the Obsidian team—currently offered as <strong>Sync Standard</strong> ($4/month billed annually: 1 vault, 1 GB storage, 5 MB max file size) and <strong>Sync Plus</strong> ($8/month billed annually: up to 10 vaults, 10 GB base storage, 200 MB max file size), with client-side AES-256 E2EE built in. If you want zero server administration and want to fund Obsidian directly, official Sync is the simplest path.</p>
+<p>If you want open-source, self-hosted control over your own VPS, backups, and storage budget, here is an honest comparison of the leading self-hosted approaches.</p>
+
+<h2 id="honest-side-by-side-comparison">Honest Side-by-Side Comparison</h2>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Solution</th>
+        <th class="compare-synora-col">Synora (MIT)</th>
+        <th>Obsidian Sync (Official)</th>
+        <th>Self-hosted LiveSync</th>
+        <th>Remotely Save</th>
+        <th>Syncthing</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Hosting model</strong></td>
+        <td class="compare-synora-col">Self-hosted VPS (Lite SQLite or Standard CouchDB)</td>
+        <td>Managed Obsidian Cloud ($4–$8/mo annual)</td>
+        <td>Self-hosted CouchDB / S3</td>
+        <td>WebDAV, S3, Dropbox, OneDrive</td>
+        <td>Peer-to-peer (no central server needed)</td>
+      </tr>
+      <tr>
+        <td><strong>Platforms</strong></td>
+        <td class="compare-synora-col">Desktop, Android, iOS</td>
+        <td>Desktop, Android, iOS</td>
+        <td>Desktop, Android, iOS</td>
+        <td>Desktop, Android, iOS</td>
+        <td>Desktop, Android (third-party apps on iOS)</td>
+      </tr>
+      <tr>
+        <td><strong>VPS Minimum RAM</strong></td>
+        <td class="compare-synora-col">1 GB RAM (Lite) / 2+ GB (Standard)</td>
+        <td>N/A (hosted)</td>
+        <td>Typically needs CouchDB VPS + TLS proxy</td>
+        <td>Depends on WebDAV/S3 host</td>
+        <td>Peer devices only</td>
+      </tr>
+      <tr>
+        <td><strong>Setup Experience</strong></td>
+        <td class="compare-synora-col">Guided one-line Ubuntu installer + QR pairing</td>
+        <td>Managed in Obsidian Settings</td>
+        <td>Manual CouchDB CORS, proxy &amp; plugin tuning</td>
+        <td>Plugin config + existing WebDAV/S3 bucket</td>
+        <td>Install OS daemon + ignore rules on each device</td>
+      </tr>
+      <tr>
+        <td><strong>Encryption</strong></td>
+        <td class="compare-synora-col">Optional SYN2: AES-256-GCM + ML-KEM-768 + X25519</td>
+        <td>Managed AES-256 E2EE</td>
+        <td>Built-in AES E2EE</td>
+        <td>Optional plugin password encryption</td>
+        <td>TLS in transit (plaintext on trusted peers)</td>
+      </tr>
+      <tr>
+        <td><strong>Conflict Handling</strong></td>
+        <td class="compare-synora-col">Optimistic revisions + <code>.conflict-</code> modal</td>
+        <td>Built-in merge &amp; history</td>
+        <td>Document-level sync + conflict UI</td>
+        <td>Timestamp / merge strategies</td>
+        <td>P2P <code>.sync-conflict</code> files</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="where-each-alternative-shines">Where Each Alternative Shines</h2>
+<h3>1. Self-hosted LiveSync</h3>
+<p><a href="https://github.com/vrtmrz/obsidian-livesync" target="_blank" rel="noopener noreferrer">Obsidian LiveSync</a> is mature and feature-rich, especially if you want real-time document replication across devices and already enjoy operating Apache CouchDB and reverse proxies. Its main barrier for newcomers is initial setup: configuring CouchDB CORS headers, TLS termination, and synchronization chunk parameters by hand.</p>
+
+<h3>2. Remotely Save</h3>
+<p><a href="https://github.com/remotely-save/remotely-save" target="_blank" rel="noopener noreferrer">Remotely Save</a> is straightforward if you already run Nextcloud, OwnCloud, or a generic S3/MinIO bucket and want an inside-Obsidian plugin over WebDAV or object storage without spinning up a sync API.</p>
+
+<h3>3. Syncthing</h3>
+<p><a href="https://syncthing.net/" target="_blank" rel="noopener noreferrer">Syncthing</a> is unmatched if you want serverless peer-to-peer synchronization between Linux/Windows/macOS and Android over local Wi-Fi or relay nodes. Its main gaps for Obsidian users are iOS (where Syncthing has no official first-party app) and the need to carefully configure <code>.stignore</code> rules for <code>.obsidian/</code> cache files.</p>
+
+<h3>4. Git &amp; Obsidian Git</h3>
+<p>Pairing Forgejo/Gitea with Obsidian Git gives software engineers complete commit diffs and branch history. On Android and iOS, however, mobile Git clients and merge conflict resolution feel clunky compared to single-tap Obsidian plugins.</p>
+
+<h2 id="where-synora-fits-in">Where Synora Fits In</h2>
+<p>Synora was engineered for people who want the <strong>control of self-hosting without manual CouchDB and reverse-proxy plumbing</strong>:</p>
+<ul>
+  <li><strong>Turnkey Ubuntu deployment:</strong> Hardware detection automatically chooses 1 GB Lite (SQLite) or 2+ GB Standard (CouchDB) and exposes HTTPS via Cloudflare Tunnel or Caddy.</li>
+  <li><strong>Zero config leakage in QR codes:</strong> Scan a 5-minute <code>obsidian://synora-pair</code> code to enroll Desktop, Android, and iOS safely.</li>
+  <li><strong>Modern client-side cryptography:</strong> Optional <a href="../obsidian-notes-end-to-end-encryption/">Quantum-Safe End-to-End Encryption</a> pairs hybrid <code>ML-KEM-768 + X25519</code> key establishment with <code>AES-256-GCM</code> and <code>Argon2id</code> recovery keys.</li>
+</ul>
+
+<h2 id="faq-choosing-an-obsidian-sync-alternative">FAQ: Choosing an Obsidian Sync Alternative</h2>
+<h3>Is Synora free?</h3>
+<p>Yes. Synora is licensed under the open-source MIT license. Your only cost is whatever server hardware you choose (a low-cost 1 GB VPS or spare Ubuntu machine at home).</p>
+<h3>Can I migrate between tools safely?</h3>
+<p>Because Obsidian keeps standard Markdown files locally on every device, your notes never live in a proprietary format. Check our <a href="../../docs/getting-started/">Getting Started guide</a> to test Synora safely alongside your backup.</p>
+
+            <div class="tag-list" style="margin-top: 26px;" aria-label="Article tags">
+              <span class="tag-chip">#obsidian</span><span class="tag-chip">#obsidian-sync</span><span class="tag-chip">#self-hosted</span><span class="tag-chip">#open-source</span><span class="tag-chip">#privacy</span><span class="tag-chip">#note-taking</span>
+            </div>
+
+            <div class="article-cta-box">
+              <h2>Deploy Synora on Your Server</h2>
+              <p style="color: var(--text-secondary);">
+                Synora is an open-source, self-hosted synchronization plugin for Obsidian across Windows, macOS, Linux, Android, and iOS. Install the plugin from <a href="https://community.obsidian.md/plugins/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="plugin_click">Obsidian Community Plugins</a> or deploy your own Ubuntu server in one command:
+              </p>
+              <div class="code-wrap">
+                <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
+                <button class="copy-btn" type="button" data-analytics-event="install_cta_copy">Copy</button>
+              </div>
+              <div class="btn-row" style="margin-top: 12px;">
+                <a class="btn btn-lime" href="../../docs/getting-started/" data-analytics-event="docs_click">Getting Started Docs</a>
+                <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">Inspect Source on GitHub</a>
+              </div>
+            </div>
+
+            <div class="share-bar" aria-label="Share this article">
+              <span class="share-label">Share guide</span>
+              <a class="share-btn" href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-sync-alternatives%2F&text=Obsidian%20Sync%20Alternatives%3A%20Why%20Self-Hosting%20Your%20Notes%20Matters" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share X">X / Twitter</a>
+              <a class="share-btn" href="https://www.linkedin.com/sharing/share-offsite/?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-sync-alternatives%2F" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share LinkedIn">LinkedIn</a>
+              <a class="share-btn" href="https://www.reddit.com/submit?url=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-sync-alternatives%2F&title=Obsidian%20Sync%20Alternatives%3A%20Why%20Self-Hosting%20Your%20Notes%20Matters" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share Reddit">Reddit</a>
+              <a class="share-btn" href="https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fsynora.codesec.me%2Fblog%2Fobsidian-sync-alternatives%2F&t=Obsidian%20Sync%20Alternatives%3A%20Why%20Self-Hosting%20Your%20Notes%20Matters" target="_blank" rel="noopener noreferrer" data-analytics-event="share_click" data-analytics-label="Share HN">Hacker News</a>
+              <button class="share-btn" type="button" data-copy-text="https://synora.codesec.me/blog/obsidian-sync-alternatives/" data-analytics-event="share_click" data-analytics-label="Copy Article Link">Copy link</button>
+            </div>
+
+            <div class="author-card">
+              <strong>Altaf Pasha — Creator of Synora (CodeSec)</strong>
+              <p>Developer focused on practical self-hosted infrastructure, Obsidian vault synchronization, and client-side cryptography. View source and contribute at <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">github.com/altafpasha/synora</a>.</p>
+            </div>
+
+            <section aria-label="Related guides">
+              <h2>Related Articles</h2>
+              <div class="docs-grid" style="margin-top: 14px;">
+                
+          <a class="doc-card" href="../sync-obsidian-android-desktop/">
+            <span class="blog-meta">Getting Started · 4 min read</span>
+            <h3 style="margin-top: 6px;">How to Sync Obsidian Between Android and Desktop Using Your Own Server</h3>
+            <p>Step-by-step guide to self-hosted Obsidian synchronization between Windows, macOS, Linux, and Android using Synora, Cloudflare Tunnel HTTPS, and QR pairing.</p>
+          </a>
+          <a class="doc-card" href="../self-hosted-obsidian-sync-server/">
+            <span class="blog-meta">Tutorials · 4 min read</span>
+            <h3 style="margin-top: 6px;">How to Build Your Own Self-Hosted Obsidian Sync Server</h3>
+            <p>Deploy a self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 (AMD64/ARM64) with Docker Compose, Cloudflare Tunnel, or Caddy HTTPS.</p>
+          </a>
+          <a class="doc-card" href="../sqlite-vs-couchdb-sync-server/">
+            <span class="blog-meta">Architecture · 4 min read</span>
+            <h3 style="margin-top: 6px;">SQLite vs CouchDB for a Self-Hosted Sync Server</h3>
+            <p>Why Synora supports SQLite WAL (1 GB Lite Mode) and CouchDB 3.4 (2+ GB Standard Mode) behind one plugin API with non-destructive upgrades.</p>
+          </a>
+              </div>
+            </section>
+
+            <nav class="docs-pager" aria-label="Article pagination">
+              <a class="pager-link" href="../sync-obsidian-android-desktop/"><span class="pager-label">Previous article</span><span class="pager-title">← How to Sync Obsidian Between Android and Desktop Using Your Own Server</span></a>
+              <a class="pager-link" href="../self-hosted-obsidian-sync-server/" style="text-align: right;"><span class="pager-label">Next article</span><span class="pager-title">How to Build Your Own Self-Hosted Obsidian Sync Server →</span></a>
+            </nav>
+          </article>
+
+          <aside class="docs-toc" aria-label="On this page">
+  <p class="toc-title">On this page</p>
+  <ul class="toc-list">
+    <li><a href="#understanding-your-obsidian-synchronization-options">Understanding Your Obsidian Synchronization Options</a></li>
+    <li><a href="#honest-side-by-side-comparison">Honest Side-by-Side Comparison</a></li>
+    <li><a href="#where-each-alternative-shines">Where Each Alternative Shines</a></li>
+    <li><a href="#where-synora-fits-in">Where Synora Fits In</a></li>
+    <li><a href="#faq-choosing-an-obsidian-sync-alternative">FAQ: Choosing an Obsidian Sync Alternative</a></li>
+  </ul>
+</aside>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+            <span>Synora by CodeSec (Altaf Pasha) · <a href="../../">synora.codesec.me</a></span>
+            <span><a href="../../blog/feed.xml">RSS Feed</a> · <a href="../../docs/" data-analytics-event="docs_click">Docs</a> · <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub</a></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+  <script src="../../assets/app.js" defer></script>
+</body>
+</html>

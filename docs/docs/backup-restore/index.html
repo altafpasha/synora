@@ -5,9 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Backup and Restore — Synora Docs</title>
   <meta name="description" content="How to back up and restore Synora Lite Mode and Standard Mode deployments using installer/backup-and-restore.sh.">
+  <meta name="author" content="Altaf Pasha">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta property="og:site_name" content="Synora">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Backup and Restore — Synora Docs">
+  <meta property="og:description" content="How to back up and restore Synora Lite Mode and Standard Mode deployments using installer/backup-and-restore.sh.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://synora.codesec.me/docs/backup-restore/">
+  <meta property="og:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Backup and Restore — Synora Docs">
+  <meta name="twitter:description" content="How to back up and restore Synora Lite Mode and Standard Mode deployments using installer/backup-and-restore.sh.">
+  <meta name="twitter:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta name="twitter:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
   <link rel="canonical" href="https://synora.codesec.me/docs/backup-restore/">
+  <link rel="alternate" type="application/rss+xml" title="Synora Blog RSS Feed" href="https://synora.codesec.me/blog/feed.xml">
   <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../assets/styles.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "Backup and Restore", "description": "How to back up and restore Synora Lite Mode and Standard Mode deployments using installer/backup-and-restore.sh.", "image": ["https://synora.codesec.me/assets/og-preview.png"], "datePublished": "2026-12-07", "dateModified": "2026-12-07", "author": {"@type": "Person", "name": "Altaf Pasha", "url": "https://github.com/altafpasha"}, "publisher": {"@type": "Organization", "name": "CodeSec", "url": "https://synora.codesec.me/", "logo": {"@type": "ImageObject", "url": "https://synora.codesec.me/assets/logo.svg"}}, "mainEntityOfPage": {"@type": "WebPage", "@id": "https://synora.codesec.me/docs/backup-restore/"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Overview", "item": "https://synora.codesec.me/"}, {"@type": "ListItem", "position": 2, "name": "Docs", "item": "https://synora.codesec.me/docs/"}, {"@type": "ListItem", "position": 3, "name": "Backup and Restore", "item": "https://synora.codesec.me/docs/backup-restore/"}]}</script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -17,18 +37,19 @@
       <header class="site-header">
         <div class="container header-inner">
           <a class="brand" href="../../">
-            <img src="../../assets/logo.svg" alt="" width="30" height="30">
+            <img src="../../assets/logo.svg" alt="Synora orbital sync logo" width="30" height="30">
             <span>Synora</span>
             <span class="brand-tag">Docs</span>
           </a>
           <nav class="nav-links" aria-label="Primary navigation">
             <a href="../../">Overview</a>
-            <a href="../../docs/">Docs</a>
-            <a href="../../docs/getting-started/">Getting Started</a>
-            <a href="../../docs/server-installation/">Server Install</a>
-            <a href="../../docs/mobile-setup/">Mobile Setup</a>
-            <a href="../../docs/troubleshooting/">Troubleshooting</a>
-            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
+            <a href="../../docs/" data-analytics-event="docs_click">Docs</a>
+            <a href="../../blog/" data-analytics-event="blog_click">Blog</a>
+            <a href="../../docs/getting-started/" data-analytics-event="docs_click">Getting Started</a>
+            <a href="../../docs/server-installation/" data-analytics-event="docs_click">Server Install</a>
+            <a href="../../docs/mobile-setup/" data-analytics-event="docs_click">Mobile Setup</a>
+            <a href="../../docs/troubleshooting/" data-analytics-event="docs_click">Troubleshooting</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click" data-analytics-label="Header GitHub">GitHub</a>
           </nav>
           <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
             Menu
@@ -37,13 +58,14 @@
         <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
           <a href="../../">Overview</a>
           <a href="../../docs/">Documentation Hub</a>
+          <a href="../../blog/">Blog &amp; Guides</a>
           <a href="../../docs/getting-started/">Getting Started</a>
           <a href="../../docs/server-installation/">Server Installation</a>
           <a href="../../docs/mobile-setup/">Mobile Setup</a>
           <a href="../../docs/qr-pairing/">QR Device Pairing</a>
           <a href="../../docs/encryption/">End-to-End Encryption</a>
           <a href="../../docs/troubleshooting/">Troubleshooting</a>
-          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub Repository</a>
         </nav>
       </header>
 
@@ -109,6 +131,11 @@
 
             <h1>Backup and Restore</h1>
             <p class="docs-lead">Create consistent backups of your Synora database, blobs, and environment configuration, and restore safely.</p>
+            <div class="article-meta-bar">
+              <span>Author: <a href="https://github.com/altafpasha" target="_blank" rel="noopener noreferrer">Altaf Pasha</a> (CodeSec)</span>
+              <span>Updated: <time datetime="2026-12-07">2026-12-07</time></span>
+              <span>Release: v0.4.0</span>
+            </div>
 
             <h2 id="creating-a-backup">Creating a Backup</h2>
 <p>Use <code>installer/backup-and-restore.sh</code> with your active mode (<code>lite</code> or <code>standard</code>):</p>
@@ -160,7 +187,7 @@
         <div class="container">
           <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
             <span>Synora Documentation · <a href="../../">synora.codesec.me</a></span>
-            <span><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="../../install.sh">install.sh</a></span>
+            <span><a href="../../blog/" data-analytics-event="blog_click">Blog</a> · <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub</a> · <a href="../../install.sh">install.sh</a></span>
           </div>
         </div>
       </footer>

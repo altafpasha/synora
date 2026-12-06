@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Synora Blog — Self-Hosted Obsidian Sync Guides &amp; Architecture</title>
+  <meta name="description" content="Technical tutorials, honest Obsidian Sync comparisons, Ubuntu server deployment guides, and cryptography deep dives by Altaf Pasha.">
+  <meta name="author" content="Altaf Pasha">
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
+  <meta property="og:site_name" content="Synora">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Synora Blog — Self-Hosted Obsidian Sync Guides &amp; Architecture">
+  <meta property="og:description" content="Technical tutorials, honest Obsidian Sync comparisons, Ubuntu server deployment guides, and cryptography deep dives by Altaf Pasha.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://synora.codesec.me/blog/">
+  <meta property="og:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Synora Blog — Self-Hosted Obsidian Sync Guides &amp; Architecture">
+  <meta name="twitter:description" content="Technical tutorials, honest Obsidian Sync comparisons, Ubuntu server deployment guides, and cryptography deep dives by Altaf Pasha.">
+  <meta name="twitter:image" content="https://synora.codesec.me/assets/og-preview.png">
+  <meta name="twitter:image:alt" content="Synora — Self-Hosted Obsidian Sync for Desktop, Android, and iOS">
+  
+  <link rel="canonical" href="https://synora.codesec.me/blog/">
+  <link rel="alternate" type="application/rss+xml" title="Synora Blog RSS Feed" href="https://synora.codesec.me/blog/feed.xml">
+  <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/styles.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Blog", "name": "Synora Technical Blog", "description": "Technical tutorials, honest Obsidian Sync comparisons, Ubuntu server deployment guides, and cryptography deep dives by Altaf Pasha.", "url": "https://synora.codesec.me/blog/", "publisher": {"@type": "Organization", "name": "CodeSec", "url": "https://synora.codesec.me/"}, "author": {"@type": "Person", "name": "Altaf Pasha", "url": "https://github.com/altafpasha"}}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Overview", "item": "https://synora.codesec.me/"}, {"@type": "ListItem", "position": 2, "name": "Blog", "item": "https://synora.codesec.me/blog/"}]}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="../">
+            <img src="../assets/logo.svg" alt="Synora orbital sync logo" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">Blog</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="../">Overview</a>
+            <a href="../docs/">Docs</a>
+            <a href="../blog/" aria-current="page">Blog</a>
+            <a href="../docs/getting-started/">Getting Started</a>
+            <a href="../docs/server-installation/">Server Install</a>
+            <a href="../docs/mobile-setup/">Mobile Setup</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click" data-analytics-label="Header GitHub">GitHub</a>
+          </nav>
+          <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+            Menu
+          </button>
+        </div>
+        <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+          <a href="../">Overview</a>
+          <a href="../docs/">Documentation Hub</a>
+          <a href="../blog/">Blog &amp; Guides</a>
+          <a href="../docs/getting-started/">Getting Started</a>
+          <a href="../docs/server-installation/">Server Installation</a>
+          <a href="../docs/mobile-setup/">Mobile Setup</a>
+          <a href="../docs/qr-pairing/">QR Device Pairing</a>
+          <a href="../docs/encryption/">End-to-End Encryption</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub Repository</a>
+        </nav>
+      </header>
+
+      <main id="main-content" class="container">
+        <section class="blog-header">
+          <nav class="breadcrumbs" aria-label="Breadcrumb">
+            <a href="../">Overview</a>
+            <span>/</span>
+            <span>Blog</span>
+          </nav>
+          <div class="pill-group">
+            <span class="editorial-pill">Self-Hosted Obsidian Sync</span>
+            <span class="editorial-pill editorial-pill--lime">Technical Guides</span>
+          </div>
+          <h1>Synora Technical Blog &amp; Field Guides</h1>
+          <p class="docs-lead" style="max-width: 70ch; margin-bottom: 14px;">
+            Practical tutorials, honest Obsidian Sync comparisons, VPS sizing notes, QR pairing flows, and cryptography deep dives for running an open-source, self-hosted Obsidian synchronization server.
+          </p>
+          <div class="section-meta-line">
+            <span>Author: Altaf Pasha (CodeSec)</span>
+            <span>8 Guides · Updated 2026-12-07</span>
+            <a href="./feed.xml">Subscribe via RSS</a>
+          </div>
+        </section>
+
+        <section class="blog-controls" aria-label="Filter articles">
+          <input class="docs-filter" type="search" data-blog-filter placeholder="Filter articles by topic, command, or platform (e.g., Android, CouchDB, ML-KEM)..." aria-label="Search blog articles" style="margin-bottom: 0;">
+          <div class="blog-filter-row" role="group" aria-label="Categories">
+            <button class="filter-chip is-active" type="button" data-blog-cat="all">All Categories</button> <button class="filter-chip" type="button" data-blog-cat="getting started">Getting Started</button> <button class="filter-chip" type="button" data-blog-cat="self-hosted sync">Self-Hosted Sync</button> <button class="filter-chip" type="button" data-blog-cat="obsidian">Obsidian</button> <button class="filter-chip" type="button" data-blog-cat="security &amp; encryption">Security &amp; Encryption</button> <button class="filter-chip" type="button" data-blog-cat="infrastructure">Infrastructure</button> <button class="filter-chip" type="button" data-blog-cat="tutorials">Tutorials</button> <button class="filter-chip" type="button" data-blog-cat="architecture">Architecture</button>
+          </div>
+          <div class="blog-filter-row" role="group" aria-label="Article tags">
+            <button class="filter-chip is-active" type="button" data-blog-tag="all">All Tags</button> <button class="filter-chip" type="button" data-blog-tag="obsidian">#obsidian</button> <button class="filter-chip" type="button" data-blog-tag="obsidian-sync">#obsidian-sync</button> <button class="filter-chip" type="button" data-blog-tag="self-hosted">#self-hosted</button> <button class="filter-chip" type="button" data-blog-tag="open-source">#open-source</button> <button class="filter-chip" type="button" data-blog-tag="android">#android</button> <button class="filter-chip" type="button" data-blog-tag="ios">#ios</button> <button class="filter-chip" type="button" data-blog-tag="desktop-sync">#desktop-sync</button> <button class="filter-chip" type="button" data-blog-tag="end-to-end-encryption">#end-to-end-encryption</button> <button class="filter-chip" type="button" data-blog-tag="privacy">#privacy</button> <button class="filter-chip" type="button" data-blog-tag="qr-pairing">#qr-pairing</button> <button class="filter-chip" type="button" data-blog-tag="offline-sync">#offline-sync</button> <button class="filter-chip" type="button" data-blog-tag="sqlite">#sqlite</button> <button class="filter-chip" type="button" data-blog-tag="couchdb">#couchdb</button> <button class="filter-chip" type="button" data-blog-tag="ubuntu">#ubuntu</button> <button class="filter-chip" type="button" data-blog-tag="vps">#vps</button> <button class="filter-chip" type="button" data-blog-tag="arm64">#arm64</button> <button class="filter-chip" type="button" data-blog-tag="devops">#devops</button> <button class="filter-chip" type="button" data-blog-tag="synchronization">#synchronization</button> <button class="filter-chip" type="button" data-blog-tag="note-taking">#note-taking</button> <button class="filter-chip" type="button" data-blog-tag="security">#security</button>
+          </div>
+        </section>
+
+        <section class="blog-grid" data-blog-grid aria-label="Blog articles">
+
+            <article class="blog-card" data-blog-card data-category="getting started" data-tags="obsidian,obsidian-sync,self-hosted,android,desktop-sync,qr-pairing,offline-sync">
+              <div>
+                <div class="blog-card-top">
+                  <span class="editorial-pill editorial-pill--lime">Getting Started</span>
+                  <span class="blog-meta">2026-12-07 · 4 min read</span>
+                </div>
+                <h2><a href="./sync-obsidian-android-desktop/">How to Sync Obsidian Between Android and Desktop Using Your Own Server</a></h2>
+                <p>Step-by-step guide to self-hosted Obsidian synchronization between Windows, macOS, Linux, and Android using Synora, Cloudflare Tunnel HTTPS, and QR pairing.</p>
+              </div>
+              <div>
+                <div class="tag-list" style="margin-bottom: 14px;"><span class="tag-chip">#obsidian</span><span class="tag-chip">#obsidian-sync</span><span class="tag-chip">#self-hosted</span><span class="tag-chip">#android</span><span class="tag-chip">#desktop-sync</span><span class="tag-chip">#qr-pairing</span><span class="tag-chip">#offline-sync</span></div>
+                <a class="btn btn-outline" href="./sync-obsidian-android-desktop/" style="padding: 8px 14px; font-size: 0.84rem;">Read guide →</a>
+              </div>
+            </article>
+            <article class="blog-card" data-blog-card data-category="self-hosted sync" data-tags="obsidian,obsidian-sync,self-hosted,open-source,privacy,note-taking">
+              <div>
+                <div class="blog-card-top">
+                  <span class="editorial-pill editorial-pill--lime">Self-Hosted Sync</span>
+                  <span class="blog-meta">2026-12-07 · 4 min read</span>
+                </div>
+                <h2><a href="./obsidian-sync-alternatives/">Obsidian Sync Alternatives: Why Self-Hosting Your Notes Matters</a></h2>
+                <p>Compare Obsidian Sync alternatives: Synora, Self-hosted LiveSync, Remotely Save, Syncthing, and Git—pricing, E2EE, mobile support, and trade-offs.</p>
+              </div>
+              <div>
+                <div class="tag-list" style="margin-bottom: 14px;"><span class="tag-chip">#obsidian</span><span class="tag-chip">#obsidian-sync</span><span class="tag-chip">#self-hosted</span><span class="tag-chip">#open-source</span><span class="tag-chip">#privacy</span><span class="tag-chip">#note-taking</span></div>
+                <a class="btn btn-outline" href="./obsidian-sync-alternatives/" style="padding: 8px 14px; font-size: 0.84rem;">Read guide →</a>
+              </div>
+            </article>
+            <article class="blog-card" data-blog-card data-category="tutorials" data-tags="self-hosted,obsidian-sync,ubuntu,vps,devops,arm64,sqlite,couchdb">
+              <div>
+                <div class="blog-card-top">
+                  <span class="editorial-pill editorial-pill--lime">Tutorials</span>
+                  <span class="blog-meta">2026-12-07 · 4 min read</span>
+                </div>
+                <h2><a href="./self-hosted-obsidian-sync-server/">How to Build Your Own Self-Hosted Obsidian Sync Server</a></h2>
+                <p>Deploy a self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 (AMD64/ARM64) with Docker Compose, Cloudflare Tunnel, or Caddy HTTPS.</p>
+              </div>
+              <div>
+                <div class="tag-list" style="margin-bottom: 14px;"><span class="tag-chip">#self-hosted</span><span class="tag-chip">#obsidian-sync</span><span class="tag-chip">#ubuntu</span><span class="tag-chip">#vps</span><span class="tag-chip">#devops</span><span class="tag-chip">#arm64</span><span class="tag-chip">#sqlite</span><span class="tag-chip">#couchdb</span></div>
+                <a class="btn btn-outline" href="./self-hosted-obsidian-sync-server/" style="padding: 8px 14px; font-size: 0.84rem;">Read guide →</a>
+              </div>
+            </article>
+            <article class="blog-card" data-blog-card data-category="security &amp; encryption" data-tags="end-to-end-encryption,security,privacy,obsidian,self-hosted,open-source">
+              <div>
+                <div class="blog-card-top">
+                  <span class="editorial-pill editorial-pill--lime">Security &amp; Encryption</span>
+                  <span class="blog-meta">2026-12-07 · 4 min read</span>
+                </div>
+                <h2><a href="./obsidian-notes-end-to-end-encryption/">How End-to-End Encryption Protects Your Obsidian Notes</a></h2>
+                <p>How Synora encrypts Obsidian notes locally using AES-256-GCM (SYN2), hybrid ML-KEM-768 + X25519 key exchange, HKDF-SHA-256, and Argon2id recovery.</p>
+              </div>
+              <div>
+                <div class="tag-list" style="margin-bottom: 14px;"><span class="tag-chip">#end-to-end-encryption</span><span class="tag-chip">#security</span><span class="tag-chip">#privacy</span><span class="tag-chip">#obsidian</span><span class="tag-chip">#self-hosted</span><span class="tag-chip">#open-source</span></div>
+                <a class="btn btn-outline" href="./obsidian-notes-end-to-end-encryption/" style="padding: 8px 14px; font-size: 0.84rem;">Read guide →</a>
+              </div>
+            </article>
+            <article class="blog-card" data-blog-card data-category="infrastructure" data-tags="vps,sqlite,arm64,ubuntu,self-hosted,obsidian-sync,devops">
+              <div>
+                <div class="blog-card-top">
+                  <span class="editorial-pill editorial-pill--lime">Infrastructure</span>
+                  <span class="blog-meta">2026-12-07 · 4 min read</span>
+                </div>
+                <h2><a href="./obsidian-sync-1gb-vps/">How to Sync Obsidian on a 1 GB RAM VPS</a></h2>
+                <p>Run a self-hosted Obsidian sync server inside a 1 GB RAM Ubuntu VPS (AMD64 or ARM64) using Synora Lite Mode, SQLite WAL, and strict memory limits.</p>
+              </div>
+              <div>
+                <div class="tag-list" style="margin-bottom: 14px;"><span class="tag-chip">#vps</span><span class="tag-chip">#sqlite</span><span class="tag-chip">#arm64</span><span class="tag-chip">#ubuntu</span><span class="tag-chip">#self-hosted</span><span class="tag-chip">#obsidian-sync</span><span class="tag-chip">#devops</span></div>
+                <a class="btn btn-outline" href="./obsidian-sync-1gb-vps/" style="padding: 8px 14px; font-size: 0.84rem;">Read guide →</a>
+              </div>
+            </article>
+            <article class="blog-card" data-blog-card data-category="obsidian" data-tags="qr-pairing,obsidian,android,ios,desktop-sync,security">
+              <div>
+                <div class="blog-card-top">
+                  <span class="editorial-pill editorial-pill--lime">Obsidian</span>
+                  <span class="blog-meta">2026-12-07 · 4 min read</span>
+                </div>
+                <h2><a href="./obsidian-qr-device-pairing/">How QR Pairing Makes Multi-Device Vault Synchronization Easier</a></h2>
+                <p>How Synora uses short-lived single-use obsidian://synora-pair QR codes, fingerprint verification, and hybrid key envelopes to add phones and tablets safely.</p>
+              </div>
+              <div>
+                <div class="tag-list" style="margin-bottom: 14px;"><span class="tag-chip">#qr-pairing</span><span class="tag-chip">#obsidian</span><span class="tag-chip">#android</span><span class="tag-chip">#ios</span><span class="tag-chip">#desktop-sync</span><span class="tag-chip">#security</span></div>
+                <a class="btn btn-outline" href="./obsidian-qr-device-pairing/" style="padding: 8px 14px; font-size: 0.84rem;">Read guide →</a>
+              </div>
+            </article>
+            <article class="blog-card" data-blog-card data-category="architecture" data-tags="synchronization,offline-sync,obsidian-sync,desktop-sync,android,ios,note-taking">
+              <div>
+                <div class="blog-card-top">
+                  <span class="editorial-pill editorial-pill--lime">Architecture</span>
+                  <span class="blog-meta">2026-12-07 · 4 min read</span>
+                </div>
+                <h2><a href="./obsidian-sync-conflict-resolution/">What Happens When Two Devices Edit the Same Obsidian Note?</a></h2>
+                <p>Understand optimistic revision checking, SHA-256 verification, offline queues, and Synora&#x27;s non-destructive .conflict- file copies during offline edits.</p>
+              </div>
+              <div>
+                <div class="tag-list" style="margin-bottom: 14px;"><span class="tag-chip">#synchronization</span><span class="tag-chip">#offline-sync</span><span class="tag-chip">#obsidian-sync</span><span class="tag-chip">#desktop-sync</span><span class="tag-chip">#android</span><span class="tag-chip">#ios</span><span class="tag-chip">#note-taking</span></div>
+                <a class="btn btn-outline" href="./obsidian-sync-conflict-resolution/" style="padding: 8px 14px; font-size: 0.84rem;">Read guide →</a>
+              </div>
+            </article>
+            <article class="blog-card" data-blog-card data-category="architecture" data-tags="sqlite,couchdb,architecture,self-hosted,synchronization,vps,devops">
+              <div>
+                <div class="blog-card-top">
+                  <span class="editorial-pill editorial-pill--lime">Architecture</span>
+                  <span class="blog-meta">2026-12-07 · 4 min read</span>
+                </div>
+                <h2><a href="./sqlite-vs-couchdb-sync-server/">SQLite vs CouchDB for a Self-Hosted Sync Server</a></h2>
+                <p>Why Synora supports SQLite WAL (1 GB Lite Mode) and CouchDB 3.4 (2+ GB Standard Mode) behind one plugin API with non-destructive upgrades.</p>
+              </div>
+              <div>
+                <div class="tag-list" style="margin-bottom: 14px;"><span class="tag-chip">#sqlite</span><span class="tag-chip">#couchdb</span><span class="tag-chip">#architecture</span><span class="tag-chip">#self-hosted</span><span class="tag-chip">#synchronization</span><span class="tag-chip">#vps</span><span class="tag-chip">#devops</span></div>
+                <a class="btn btn-outline" href="./sqlite-vs-couchdb-sync-server/" style="padding: 8px 14px; font-size: 0.84rem;">Read guide →</a>
+              </div>
+            </article>
+        </section>
+        <p data-blog-empty hidden style="color: var(--text-secondary); padding-bottom: 48px;">No articles match that filter. Reset the category or tag selection above.</p>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+            <span>Synora by CodeSec (Altaf Pasha) · <a href="../">synora.codesec.me</a></span>
+            <span><a href="../blog/feed.xml">RSS Feed</a> · <a href="../docs/" data-analytics-event="docs_click">Docs</a> · <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer" data-analytics-event="github_click">GitHub</a></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+  <script src="../assets/app.js" defer></script>
+</body>
+</html>

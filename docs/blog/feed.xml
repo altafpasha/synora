@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>Synora Technical Blog — Self-Hosted Obsidian Sync</title>
+  <link>https://synora.codesec.me/blog/</link>
+  <atom:link href="https://synora.codesec.me/blog/feed.xml" rel="self" type="application/rss+xml"/>
+  <description>Guides on self-hosted Obsidian synchronization, desktop and mobile vault syncing, QR device pairing, conflict resolution, and end-to-end encryption.</description>
+  <language>en-us</language>
+  <lastBuildDate>Mon, 07 Dec 2026 00:00:00 +0000</lastBuildDate>
+  <item>
+    <title>How to Sync Obsidian Between Android and Desktop Using Your Own Server</title>
+    <link>https://synora.codesec.me/blog/sync-obsidian-android-desktop/</link>
+    <guid isPermaLink="true">https://synora.codesec.me/blog/sync-obsidian-android-desktop/</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    <author>Altaf Pasha (CodeSec)</author>
+    <description>Step-by-step guide to self-hosted Obsidian synchronization between Windows, macOS, Linux, and Android using Synora, Cloudflare Tunnel HTTPS, and QR pairing.</description>
+    <category>Getting Started</category><category>obsidian</category><category>obsidian-sync</category><category>self-hosted</category><category>android</category><category>desktop-sync</category><category>qr-pairing</category><category>offline-sync</category>
+  </item>
+  <item>
+    <title>Obsidian Sync Alternatives: Why Self-Hosting Your Notes Matters</title>
+    <link>https://synora.codesec.me/blog/obsidian-sync-alternatives/</link>
+    <guid isPermaLink="true">https://synora.codesec.me/blog/obsidian-sync-alternatives/</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    <author>Altaf Pasha (CodeSec)</author>
+    <description>Compare Obsidian Sync alternatives: Synora, Self-hosted LiveSync, Remotely Save, Syncthing, and Git—pricing, E2EE, mobile support, and trade-offs.</description>
+    <category>Self-Hosted Sync</category><category>obsidian</category><category>obsidian-sync</category><category>self-hosted</category><category>open-source</category><category>privacy</category><category>note-taking</category>
+  </item>
+  <item>
+    <title>How to Build Your Own Self-Hosted Obsidian Sync Server</title>
+    <link>https://synora.codesec.me/blog/self-hosted-obsidian-sync-server/</link>
+    <guid isPermaLink="true">https://synora.codesec.me/blog/self-hosted-obsidian-sync-server/</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    <author>Altaf Pasha (CodeSec)</author>
+    <description>Deploy a self-hosted Obsidian sync server on Ubuntu 22.04 or 24.04 (AMD64/ARM64) with Docker Compose, Cloudflare Tunnel, or Caddy HTTPS.</description>
+    <category>Tutorials</category><category>self-hosted</category><category>obsidian-sync</category><category>ubuntu</category><category>vps</category><category>devops</category><category>arm64</category><category>sqlite</category><category>couchdb</category>
+  </item>
+  <item>
+    <title>How End-to-End Encryption Protects Your Obsidian Notes</title>
+    <link>https://synora.codesec.me/blog/obsidian-notes-end-to-end-encryption/</link>
+    <guid isPermaLink="true">https://synora.codesec.me/blog/obsidian-notes-end-to-end-encryption/</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    <author>Altaf Pasha (CodeSec)</author>
+    <description>How Synora encrypts Obsidian notes locally using AES-256-GCM (SYN2), hybrid ML-KEM-768 + X25519 key exchange, HKDF-SHA-256, and Argon2id recovery.</description>
+    <category>Security &amp; Encryption</category><category>end-to-end-encryption</category><category>security</category><category>privacy</category><category>obsidian</category><category>self-hosted</category><category>open-source</category>
+  </item>
+  <item>
+    <title>How to Sync Obsidian on a 1 GB RAM VPS</title>
+    <link>https://synora.codesec.me/blog/obsidian-sync-1gb-vps/</link>
+    <guid isPermaLink="true">https://synora.codesec.me/blog/obsidian-sync-1gb-vps/</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    <author>Altaf Pasha (CodeSec)</author>
+    <description>Run a self-hosted Obsidian sync server inside a 1 GB RAM Ubuntu VPS (AMD64 or ARM64) using Synora Lite Mode, SQLite WAL, and strict memory limits.</description>
+    <category>Infrastructure</category><category>vps</category><category>sqlite</category><category>arm64</category><category>ubuntu</category><category>self-hosted</category><category>obsidian-sync</category><category>devops</category>
+  </item>
+  <item>
+    <title>How QR Pairing Makes Multi-Device Vault Synchronization Easier</title>
+    <link>https://synora.codesec.me/blog/obsidian-qr-device-pairing/</link>
+    <guid isPermaLink="true">https://synora.codesec.me/blog/obsidian-qr-device-pairing/</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    <author>Altaf Pasha (CodeSec)</author>
+    <description>How Synora uses short-lived single-use obsidian://synora-pair QR codes, fingerprint verification, and hybrid key envelopes to add phones and tablets safely.</description>
+    <category>Obsidian</category><category>qr-pairing</category><category>obsidian</category><category>android</category><category>ios</category><category>desktop-sync</category><category>security</category>
+  </item>
+  <item>
+    <title>What Happens When Two Devices Edit the Same Obsidian Note?</title>
+    <link>https://synora.codesec.me/blog/obsidian-sync-conflict-resolution/</link>
+    <guid isPermaLink="true">https://synora.codesec.me/blog/obsidian-sync-conflict-resolution/</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    <author>Altaf Pasha (CodeSec)</author>
+    <description>Understand optimistic revision checking, SHA-256 verification, offline queues, and Synora&#x27;s non-destructive .conflict- file copies during offline edits.</description>
+    <category>Architecture</category><category>synchronization</category><category>offline-sync</category><category>obsidian-sync</category><category>desktop-sync</category><category>android</category><category>ios</category><category>note-taking</category>
+  </item>
+  <item>
+    <title>SQLite vs CouchDB for a Self-Hosted Sync Server</title>
+    <link>https://synora.codesec.me/blog/sqlite-vs-couchdb-sync-server/</link>
+    <guid isPermaLink="true">https://synora.codesec.me/blog/sqlite-vs-couchdb-sync-server/</guid>
+    <pubDate>Mon, 07 Dec 2026 00:00:00 +0000</pubDate>
+    <author>Altaf Pasha (CodeSec)</author>
+    <description>Why Synora supports SQLite WAL (1 GB Lite Mode) and CouchDB 3.4 (2+ GB Standard Mode) behind one plugin API with non-destructive upgrades.</description>
+    <category>Architecture</category><category>sqlite</category><category>couchdb</category><category>architecture</category><category>self-hosted</category><category>synchronization</category><category>vps</category><category>devops</category>
+  </item>
+</channel>
+</rss>
