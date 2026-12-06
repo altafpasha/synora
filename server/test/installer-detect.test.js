@@ -363,5 +363,25 @@ describe("Synora installer system detection and mode recommendations", () => {
       [upgHelperScript, "--dry-run", "--version", "latest", "--no-cache"],
     );
     assert.match(helperDry.stdout, /would fetch Synora 'latest'.*--upgrade --no-cache/);
+
+    // Execute installer/upgrade.sh end-to-end against real docs/install.sh without Unknown option errors
+    const helperExec = await execFileAsync(
+      "bash",
+      [upgHelperScript, "--dry-run", "--version", "latest", "--no-cache", "--dir", targetDir],
+      {
+        env: {
+          ...process.env,
+          SYNORA_BOOTSTRAP_SCRIPT: BOOTSTRAP_SCRIPT,
+          SYNORA_OS_RELEASE_FILE: osFile,
+          SYNORA_ARCH: "x86_64",
+          SYNORA_ALLOW_NON_ROOT: "1",
+          SYNORA_NO_APT: "1",
+          SYNORA_LATEST_TAG: "0.4.3",
+        },
+      },
+    );
+    assert.match(helperExec.stdout, /Resolved latest Synora release tag: 0\.4\.3/);
+    assert.match(helperExec.stdout, /Upgrading existing Synora installation .*-> 0\.4\.3/);
+    assert.match(helperExec.stdout, /Dry run complete/);
   });
 });

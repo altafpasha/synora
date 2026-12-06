@@ -230,6 +230,34 @@ collect_system_report() {
   recommend_mode "$TOTAL_RAM_MB" "$CPU_CORES"
 }
 
+run_bootstrap_upgrade() {
+  local bootstrap_url="$1"
+  local target_dir="$2"
+  local target_version="$3"
+  local no_cache="${4:-0}"
+  shift 4
+
+  local tmp_script
+  tmp_script="$(mktemp -t synora-bootstrap-run.XXXXXX)"
+  trap 'rm -f -- "$tmp_script"' RETURN
+
+  if [[ -n "${SYNORA_BOOTSTRAP_SCRIPT:-}" ]]; then
+    cp -- "$SYNORA_BOOTSTRAP_SCRIPT" "$tmp_script"
+  else
+    curl -fsSL --proto '=https' --tlsv1.2 "$bootstrap_url" -o "$tmp_script"
+  fi
+
+  local flags=("--upgrade" "--version" "$target_version" "--dir" "$target_dir")
+  if [[ "$no_cache" == "1" ]]; then
+    flags+=("--no-cache")
+  fi
+  if [[ $# -gt 0 ]]; then
+    flags+=("$@")
+  fi
+
+  SYNORA_NO_CACHE_BUILD="$no_cache" bash "$tmp_script" "${flags[@]}"
+}
+
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   set -Eeuo pipefail
   MODE_FLAG="${1:-}"

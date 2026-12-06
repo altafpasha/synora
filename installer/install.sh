@@ -46,14 +46,10 @@ check_latest_server_release() {
 fetch_and_upgrade_latest() {
   local target_tag="${1:-latest}"
   local bootstrap_url="${SYNORA_BOOTSTRAP_URL:-https://synora.codesec.me/install.sh}"
-  local extra_flags=()
-  if [[ "$SYNORA_NO_CACHE_BUILD" == "1" ]]; then
-    extra_flags+=("--no-cache")
-  fi
   echo
   echo "Downloading Synora (${target_tag}), rebuilding Docker image, and deploying..."
-  exec bash -c 'curl -fsSL --proto "=https" --tlsv1.2 "$1" | bash -s -- "$@"' _ \
-    "$bootstrap_url" --upgrade --version "$target_tag" --dir "$ROOT_DIR" "${extra_flags[@]}"
+  run_bootstrap_upgrade "$bootstrap_url" "$ROOT_DIR" "$target_tag" "$SYNORA_NO_CACHE_BUILD"
+  exit $?
 }
 
 ensure_docker_ready() {
