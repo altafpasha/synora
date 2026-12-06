@@ -46,6 +46,6 @@ jobs:
 
       - name: Validate installer and Docker Compose files
         run: |
-          bash -n installer/install.sh installer/pair.sh installer/upgrade-to-standard.sh installer/backup-and-restore.sh installer/lib/system-detect.sh
+          bash -n docs/install.sh installer/install.sh installer/pair.sh installer/upgrade-to-standard.sh installer/backup-and-restore.sh installer/lib/system-detect.sh
           SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com ACME_EMAIL=test@example.com COUCHDB_USER=synora COUCHDB_PASSWORD=testpass CLOUDFLARE_TUNNEL_TOKEN=test-token docker compose -f deployment/lite/docker-compose.yml --profile quick --profile named config --quiet
           SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com ACME_EMAIL=test@example.com COUCHDB_USER=synora COUCHDB_PASSWORD=testpass CLOUDFLARE_TUNNEL_TOKEN=test-token docker compose -f deployment/standard/docker-compose.yml --profile quick --profile named --profile caddy config --quiet

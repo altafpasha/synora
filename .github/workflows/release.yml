@@ -39,6 +39,11 @@ jobs:
           npm run build
           npm test
 
+      - name: Package source archive and SHA256SUMS
+        run: |
+          git archive --format=tar.gz --prefix="synora-${GITHUB_REF_NAME}/" -o "synora-${GITHUB_REF_NAME}.tar.gz" HEAD
+          sha256sum "synora-${GITHUB_REF_NAME}.tar.gz" plugin/main.js manifest.json plugin/styles.css > SHA256SUMS
+
       - name: Attest Obsidian plugin build artifacts
         uses: actions/attest-build-provenance@v2
         with:
@@ -55,3 +60,5 @@ jobs:
             plugin/main.js
             manifest.json
             plugin/styles.css
+            synora-${{ github.ref_name }}.tar.gz
+            SHA256SUMS

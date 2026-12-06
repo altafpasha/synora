@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Getting Started — Synora Docs</title>
+  <meta name="description" content="Step-by-step getting started guide for Synora self-hosted Obsidian vault synchronization.">
+  <link rel="canonical" href="https://synora.codesec.me/docs/getting-started/">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/">
+        <img src="/assets/logo.svg" alt="" width="30" height="30">
+        <span>Synora</span>
+        <span class="brand-badge">Docs</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="/">Home</a>
+        <a href="/docs/">Docs</a>
+        <a href="/docs/getting-started/" aria-current="page">Getting Started</a>
+        <a href="/docs/server-installation/">Server Install</a>
+        <a href="/docs/mobile-setup/">Mobile Setup</a>
+        <a href="/docs/troubleshooting/">Troubleshooting</a>
+        <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+        Menu
+      </button>
+    </div>
+    <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+      <a href="/">Home</a>
+      <a href="/docs/">Documentation Hub</a>
+      <a href="/docs/getting-started/">Getting Started</a>
+      <a href="/docs/server-installation/">Server Installation</a>
+      <a href="/docs/mobile-setup/">Mobile Setup</a>
+      <a href="/docs/qr-pairing/">QR Device Pairing</a>
+      <a href="/docs/encryption/">End-to-End Encryption</a>
+      <a href="/docs/troubleshooting/">Troubleshooting</a>
+      <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+    </nav>
+  </header>
+
+  <main id="main-content" class="container">
+    <div class="docs-shell">
+      <div>
+        <button class="docs-sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-controls="docs-sidebar">
+          Documentation Menu
+        </button>
+        <aside class="docs-sidebar" id="docs-sidebar" data-docs-sidebar aria-label="Documentation navigation">
+  <div class="sidebar-group">
+    <p class="sidebar-title">Overview</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/">Documentation Home</a></li>
+      <li><a href="/docs/getting-started/" aria-current="page">Getting Started</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Server &amp; Networking</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/server-installation/">Server Installation</a></li>
+      <li><a href="/docs/architecture/">Lite vs Standard Architecture</a></li>
+      <li><a href="/docs/cloudflare-tunnel/">Cloudflare Tunnel Configuration</a></li>
+      <li><a href="/docs/https-custom-domains/">HTTPS and Custom Domains</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Clients &amp; Pairing</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/desktop-installation/">Desktop Installation</a></li>
+      <li><a href="/docs/mobile-setup/">Android and iOS Setup</a></li>
+      <li><a href="/docs/qr-pairing/">QR Device Pairing</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Security &amp; Operations</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/encryption/">End-to-End Encryption</a></li>
+      <li><a href="/docs/security-model/">Security Model</a></li>
+      <li><a href="/docs/backup-restore/">Backup and Restore</a></li>
+      <li><a href="/docs/upgrade/">Lite to Standard Upgrade</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Support</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/troubleshooting/">Troubleshooting</a></li>
+      <li><a href="/docs/faq/">FAQ</a></li>
+    </ul>
+  </div>
+</aside>
+      </div>
+
+      <article class="docs-article">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span>/</span>
+          <a href="/docs/">Docs</a>
+          <span>/</span><span>Getting Started</span>
+        </nav>
+
+        <h1>Getting Started</h1>
+        <p class="docs-lead">Go from a fresh Ubuntu VPS to synchronized Obsidian vaults across desktop and mobile in four steps.</p>
+
+        <h2>Prerequisites</h2>
+<ul>
+  <li><strong>VPS:</strong> Ubuntu 22.04 LTS or 24.04 LTS (AMD64 or ARM64), minimum 1 GB RAM recommended.</li>
+  <li><strong>Privileges:</strong> Root or <code>sudo</code> SSH access on the server.</li>
+  <li><strong>Clients:</strong> Obsidian 1.5.0 or newer on Desktop (Windows, macOS, Linux), Android, or iOS.</li>
+  <li><strong>Domain (optional):</strong> Not required if using Cloudflare Quick Tunnel (default). Required only for Permanent Cloudflare Tunnel or Caddy HTTPS.</li>
+</ul>
+
+<h2>Step 1: Deploy the Synora Server</h2>
+<p>SSH into your Ubuntu VPS and run the one-line bootstrap installer:</p>
+<div class="code-wrap">
+  <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<p>The bootstrapper verifies your OS and CPU architecture, downloads the pinned <code>0.3.1</code> release into <code>/opt/synora</code>, and launches <code>installer/install.sh</code>. Follow the interactive prompts to:</p>
+<ol>
+  <li>Review detected CPU, RAM, disk, Docker status, and ports.</li>
+  <li>Select <strong>Lite Mode</strong> (1 GB RAM / 1 vCPU) or <strong>Standard Mode</strong> (2+ GB RAM / 2+ vCPU).</li>
+  <li>Choose how to expose HTTPS: <strong>Cloudflare Quick Tunnel</strong>, <strong>Permanent Cloudflare Tunnel</strong>, or <strong>Direct Caddy HTTPS</strong> (Standard Mode only).</li>
+  <li>Copy the printed <strong>Server URL</strong> and one-time <strong>Connection key</strong> (<code>SYNORA_API_KEY</code>) into a password manager.</li>
+</ol>
+
+<h2>Step 2: Install the Obsidian Plugin</h2>
+<p>Install Synora on your first device using <strong>BRAT</strong> (<code>https://github.com/altafpasha/synora</code>) or by copying <code>main.js</code>, <code>manifest.json</code>, and <code>styles.css</code> from the <a href="https://github.com/altafpasha/synora/releases" target="_blank" rel="noopener noreferrer">GitHub Release</a> into <code>&lt;YourVault&gt;/.obsidian/plugins/synora/</code>. Then enable <strong>Synora</strong> under <strong>Settings → Community plugins</strong>.</p>
+<p>See <a href="/docs/desktop-installation/">Desktop Installation</a> and <a href="/docs/mobile-setup/">Android and iOS Setup</a> for full details.</p>
+
+<h2>Step 3: Connect Your First Device</h2>
+<ol>
+  <li>Open Obsidian → <strong>Settings → Synora</strong>.</li>
+  <li>Select <strong>Create new vault (First device)</strong>.</li>
+  <li>Enter your <strong>Server URL</strong> (e.g. <code>https://...trycloudflare.com</code> or <code>https://sync.example.com</code>), your one-time <strong>Server setup key</strong>, a <strong>Vault name</strong>, and <strong>This device name</strong>.</li>
+  <li><em>Optional (recommended):</em> Enter an <strong>Encryption passphrase</strong> (minimum 8 characters) to enable client-side end-to-end encryption.</li>
+  <li>Click <strong>Create vault &amp; connect</strong>. Your device receives a unique bearer token (<code>syn_dev_...</code>), discards the setup key, and starts syncing automatically.</li>
+</ol>
+
+<div class="callout callout-warn">
+  <strong>Save Your E2EE Passphrase</strong>
+  If you enable end-to-end encryption, Synora never sends your passphrase to the server. There is no passphrase recovery mechanism if it is lost.
+</div>
+
+<h2>Step 4: Pair Additional Devices</h2>
+<p>On any connected device, click <strong>Generate QR code</strong> in <strong>Settings → Synora</strong> (or run the command <strong>Synora: Pair another device (QR code)</strong>). Alternatively, run on your VPS:</p>
+<div class="code-wrap">
+  <pre><code>sudo bash /opt/synora/installer/pair.sh</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<p>Scan the QR code with your phone camera or paste the <code>obsidian://synora-pair?...</code> URI / <code>XXXX-XXXX-XXXX</code> code under <strong>Pair existing vault (QR / code)</strong>. If E2EE is enabled on the vault, enter your vault passphrase when prompted.</p>
+
+        <nav class="docs-pager" aria-label="Pagination">
+<a class="pager-link" href="/docs/"><span class="pager-label">Previous</span><span class="pager-title">← Documentation Home</span></a>
+<a class="pager-link" href="/docs/server-installation/" style="text-align: right;"><span class="pager-label">Next</span><span class="pager-title">Server Installation →</span></a>
+</nav>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+        <span>Synora Documentation · <a href="/">synora.codesec.me</a></span>
+        <span><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="/install.sh">install.sh</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

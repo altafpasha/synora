@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Synora logo">
+  <defs>
+    <linearGradient id="synora-grad" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#a78bfa"/>
+      <stop offset="55%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#4c1d95"/>
+    </linearGradient>
+    <linearGradient id="synora-ring" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#c4b5fd"/>
+      <stop offset="100%" stop-color="#6d28d9"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#0d0b16" stroke="url(#synora-ring)" stroke-width="2"/>
+  <path d="M32 14L47 22.5V41.5L32 50L17 41.5V22.5L32 14Z" fill="url(#synora-grad)" fill-opacity="0.22" stroke="#a78bfa" stroke-width="2.2" stroke-linejoin="round"/>
+  <path d="M24 28.5C24 24.9 27.1 22.5 32 22.5C35.8 22.5 38.6 24.1 39.5 26.6" stroke="#ddd6fe" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M40 35.5C40 39.1 36.9 41.5 32 41.5C28.2 41.5 25.4 39.9 24.5 37.4" stroke="#8b5cf6" stroke-width="2.4" stroke-linecap="round"/>
+  <polyline points="36.5,27 40,27.5 40.5,24" stroke="#ddd6fe" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="27.5,37 24,36.5 23.5,39.8" stroke="#8b5cf6" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="32" cy="32" r="2.6" fill="#f5f3ff"/>
+</svg>

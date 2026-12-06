@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cloudflare Tunnel Configuration — Synora Docs</title>
+  <meta name="description" content="How to configure Cloudflare Quick Tunnels and Permanent Cloudflare Tunnels for Synora Lite and Standard deployments.">
+  <link rel="canonical" href="https://synora.codesec.me/docs/cloudflare-tunnel/">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/">
+        <img src="/assets/logo.svg" alt="" width="30" height="30">
+        <span>Synora</span>
+        <span class="brand-badge">Docs</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="/">Home</a>
+        <a href="/docs/">Docs</a>
+        <a href="/docs/getting-started/">Getting Started</a>
+        <a href="/docs/server-installation/">Server Install</a>
+        <a href="/docs/mobile-setup/">Mobile Setup</a>
+        <a href="/docs/troubleshooting/">Troubleshooting</a>
+        <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+        Menu
+      </button>
+    </div>
+    <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+      <a href="/">Home</a>
+      <a href="/docs/">Documentation Hub</a>
+      <a href="/docs/getting-started/">Getting Started</a>
+      <a href="/docs/server-installation/">Server Installation</a>
+      <a href="/docs/mobile-setup/">Mobile Setup</a>
+      <a href="/docs/qr-pairing/">QR Device Pairing</a>
+      <a href="/docs/encryption/">End-to-End Encryption</a>
+      <a href="/docs/troubleshooting/">Troubleshooting</a>
+      <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+    </nav>
+  </header>
+
+  <main id="main-content" class="container">
+    <div class="docs-shell">
+      <div>
+        <button class="docs-sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-controls="docs-sidebar">
+          Documentation Menu
+        </button>
+        <aside class="docs-sidebar" id="docs-sidebar" data-docs-sidebar aria-label="Documentation navigation">
+  <div class="sidebar-group">
+    <p class="sidebar-title">Overview</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/">Documentation Home</a></li>
+      <li><a href="/docs/getting-started/">Getting Started</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Server &amp; Networking</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/server-installation/">Server Installation</a></li>
+      <li><a href="/docs/architecture/">Lite vs Standard Architecture</a></li>
+      <li><a href="/docs/cloudflare-tunnel/" aria-current="page">Cloudflare Tunnel Configuration</a></li>
+      <li><a href="/docs/https-custom-domains/">HTTPS and Custom Domains</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Clients &amp; Pairing</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/desktop-installation/">Desktop Installation</a></li>
+      <li><a href="/docs/mobile-setup/">Android and iOS Setup</a></li>
+      <li><a href="/docs/qr-pairing/">QR Device Pairing</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Security &amp; Operations</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/encryption/">End-to-End Encryption</a></li>
+      <li><a href="/docs/security-model/">Security Model</a></li>
+      <li><a href="/docs/backup-restore/">Backup and Restore</a></li>
+      <li><a href="/docs/upgrade/">Lite to Standard Upgrade</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Support</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/troubleshooting/">Troubleshooting</a></li>
+      <li><a href="/docs/faq/">FAQ</a></li>
+    </ul>
+  </div>
+</aside>
+      </div>
+
+      <article class="docs-article">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span>/</span>
+          <a href="/docs/">Docs</a>
+          <span>/</span><span>Cloudflare Tunnel Configuration</span>
+        </nav>
+
+        <h1>Cloudflare Tunnel Configuration</h1>
+        <p class="docs-lead">Expose your Synora server over HTTPS without opening inbound firewall ports or configuring TLS certificates manually.</p>
+
+        <h2>Overview</h2>
+<p>Both <code>deployment/lite/docker-compose.yml</code> and <code>deployment/standard/docker-compose.yml</code> run <code>cloudflare/cloudflared:latest</code> inside the private Docker bridge network, forwarding HTTPS and WebSocket traffic directly to <code>http://api:3000</code>.</p>
+
+<h2>Option 1: Cloudflare Quick Tunnel (<code>COMPOSE_PROFILES=quick</code>)</h2>
+<p>Quick Tunnel is the default option in <code>installer/install.sh</code>. It requires no Cloudflare account, no domain name, and no open ports on your VPS firewall.</p>
+<div class="code-wrap">
+  <pre><code>cloudflared tunnel --no-autoupdate --url http://api:3000</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<p>On startup, <code>installer/install.sh</code> waits up to 60 seconds and reads the generated <code>https://&lt;random&gt;.trycloudflare.com</code> URL from the container logs.</p>
+
+<div class="callout callout-warn">
+  <strong>Ephemeral URL Notice</strong>
+  Quick Tunnel URLs change whenever the <code>cloudflared-quick</code> container is recreated or restarted after a container rebuild. If that happens, check the new URL with <code>docker compose logs cloudflared-quick</code> and update Server URL in your devices, or switch to a Permanent Cloudflare Tunnel for production use.
+</div>
+
+<h2>Option 2: Permanent Cloudflare Tunnel (<code>COMPOSE_PROFILES=named</code>)</h2>
+<p>For a stable hostname (for example <code>https://sync.example.com</code>) backed by your own domain in Cloudflare:</p>
+<ol>
+  <li>In the <strong>Cloudflare Zero Trust</strong> dashboard, go to <strong>Networks → Tunnels</strong> and create a new Cloudflared tunnel.</li>
+  <li>Copy the <strong>Tunnel Token</strong> (kept secret; never commit it to Git).</li>
+  <li>Add a <strong>Published application route</strong> in the tunnel configuration:
+    <ul>
+      <li><strong>Subdomain / Domain:</strong> e.g. <code>sync.example.com</code></li>
+      <li><strong>Service Type:</strong> <code>HTTP</code></li>
+      <li><strong>URL:</strong> <code>api:3000</code> (Docker service name inside the Synora compose network)</li>
+    </ul>
+  </li>
+  <li>During <code>installer/install.sh</code>, choose <strong>[2] Permanent Cloudflare Tunnel</strong> and enter your hostname and token.</li>
+</ol>
+<p>Docker Compose runs:</p>
+<div class="code-wrap">
+  <pre><code>cloudflared tunnel --no-autoupdate run --token "${CLOUDFLARE_TUNNEL_TOKEN}"</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+
+<h2>Switching From Quick Tunnel to Named Tunnel Later</h2>
+<p>Re-run <code>sudo bash /opt/synora/installer/install.sh</code>, choose <strong>Reuse existing credentials and update tunnel/domain settings only? [Y/n]: Y</strong>, and select option <strong>2</strong>. Your vaults, devices, and <code>SYNORA_API_KEY</code> stay intact.</p>
+
+        <nav class="docs-pager" aria-label="Pagination">
+<a class="pager-link" href="/docs/architecture/"><span class="pager-label">Previous</span><span class="pager-title">← Lite vs Standard Architecture</span></a>
+<a class="pager-link" href="/docs/https-custom-domains/" style="text-align: right;"><span class="pager-label">Next</span><span class="pager-title">HTTPS and Custom Domains →</span></a>
+</nav>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+        <span>Synora Documentation · <a href="/">synora.codesec.me</a></span>
+        <span><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="/install.sh">install.sh</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

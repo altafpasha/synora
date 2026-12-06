@@ -2,7 +2,31 @@
 
 **Simple, self-hosted synchronization for Obsidian across Desktop, Android, and iOS.**
 
+- **Official Website:** [https://synora.codesec.me/](https://synora.codesec.me/)
+- **Documentation:** [https://synora.codesec.me/docs/](https://synora.codesec.me/docs/)
+- **GitHub Repository:** [https://github.com/altafpasha/synora](https://github.com/altafpasha/synora)
+
 Synora lets you run your own private Obsidian sync server on an Ubuntu VPS in one guided command, connect your first vault with a URL and setup key, pair additional devices using a short-lived QR code, and optionally encrypt your notes end-to-end before they ever leave your device.
+
+### One-Line Server Installation
+
+```bash
+curl -fsSL https://synora.codesec.me/install.sh | sudo bash
+```
+
+Pinned by default to verified release tag `0.3.1` (override with `-s -- --version <tag>` or `SYNORA_VERSION=<tag>`). See the [Server Installation Guide](https://synora.codesec.me/docs/server-installation/) for options and manual verification.
+
+---
+
+## Supported Platforms & Requirements
+
+- **Server OS & Architecture:** Ubuntu `22.04 LTS` and `24.04 LTS` on `AMD64` (`x86_64`) and `ARM64` (`aarch64`).
+- **Server Resources:**
+  - **Lite Mode:** Minimum `1 GB RAM` / `1 vCPU` (SQLite WAL + Cloudflare Tunnel).
+  - **Standard Mode:** Recommended `2+ GB RAM` / `2+ vCPU` (CouchDB 3.4 + Cloudflare Tunnel or Caddy HTTPS).
+  - Root/`sudo` privileges; `git`, `curl`, `tar`, `openssl`, and `sha256sum` (installed automatically on Ubuntu if missing), plus Docker Engine & Docker Compose v2 (installed automatically by `installer/install.sh` if missing).
+  - No domain name or open firewall ports needed for **Cloudflare Quick Tunnel**. A Cloudflare Tunnel token or open ports `80`/`443` (Standard Mode Caddy) are required for a custom domain.
+- **Obsidian Clients:** Obsidian `1.5.0+` on **Desktop** (Windows, macOS, Linux), **Android**, and **iOS** (`isDesktopOnly: false`).
 
 ---
 
@@ -74,11 +98,17 @@ Requirements:
 - An Ubuntu 22.04 or 24.04 VPS (AMD64 or ARM64, minimum 1 GB RAM recommended).
 - No domain name or open ports needed if using **Cloudflare Quick Tunnel** (default). Use a Cloudflare Tunnel token or open ports `80`/`443` for a permanent custom hostname.
 
-SSH into your VPS and run:
+SSH into your VPS and run the one-line bootstrap installer:
+
+```bash
+curl -fsSL https://synora.codesec.me/install.sh | sudo bash
+```
+
+Or install manually from Git:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/altafpasha/synora.git
+git clone --branch 0.3.1 https://github.com/altafpasha/synora.git
 cd synora
 sudo bash installer/install.sh
 ```
@@ -88,7 +118,7 @@ The installer detects your CPU, RAM, disk, architecture, OS, Docker, ports, and 
 ### Step 2: Install the Obsidian Plugin
 
 - **Option A — BRAT / GitHub Release (Desktop, Android, iOS):**
-  Install from the tagged GitHub Release (`0.3.0`) via the **BRAT** community plugin (`https://github.com/altafpasha/synora`), or download `main.js`, `manifest.json`, and `styles.css` from Releases.
+  Install from the tagged GitHub Release (`0.3.1`) via the **BRAT** community plugin (`https://github.com/altafpasha/synora`), or download `main.js`, `manifest.json`, and `styles.css` from Releases.
 
 - **Option B — Build locally from source (requires Node.js 22+ and npm):**
 
@@ -161,7 +191,7 @@ npm run build
 npm test
 
 # Validate installer scripts and Docker Compose definitions
-bash -n installer/install.sh installer/upgrade-to-standard.sh installer/backup-and-restore.sh installer/lib/system-detect.sh
+bash -n docs/install.sh installer/install.sh installer/pair.sh installer/upgrade-to-standard.sh installer/backup-and-restore.sh installer/lib/system-detect.sh
 SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com ACME_EMAIL=test@example.com COUCHDB_USER=synora COUCHDB_PASSWORD=testpass CLOUDFLARE_TUNNEL_TOKEN=test-token docker compose -f deployment/lite/docker-compose.yml --profile quick --profile named config --quiet
 SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com ACME_EMAIL=test@example.com COUCHDB_USER=synora COUCHDB_PASSWORD=testpass CLOUDFLARE_TUNNEL_TOKEN=test-token docker compose -f deployment/standard/docker-compose.yml --profile quick --profile named --profile caddy config --quiet
 ```
@@ -175,10 +205,19 @@ SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com A
 ├── server/          # Fastify + WebSocket API (SQLite Lite & CouchDB Standard stores)
 ├── deployment/      # Separated lite/, standard/, and shared/ Docker Compose configs
 ├── installer/       # Hardware detection, guided installer, Lite->Standard upgrade, backups
-└── docs/            # Roadmap and mobile QA checklist
+├── docs/            # GitHub Pages site (synora.codesec.me), bootstrap installer, roadmap, QA
 ```
+
+## Security Notes
+
+- **Transport & credentials:** Remote server URLs require HTTPS (`wss://` for WebSockets). WebSocket auth uses the `Authorization` header or initial auth frame—never query-string tokens.
+- **Per-device revocable tokens:** Setup keys (`SYNORA_API_KEY`) are used once during initial vault creation and discarded by the client. Devices receive unique `syn_dev_...` tokens stored server-side only as SHA-256 digests and revocable at any time.
+- **QR enrollment safety:** Pairing QR codes carry only short-lived (5-minute), single-use enrollment codes and never embed `SYNORA_API_KEY`, device tokens, or E2EE passphrases.
+- **Server hardening:** Pairing and vault-creation endpoints are rate-limited (`15` failed attempts per `60s`), responses include `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` (on `/api/*`), and sensitive fields are redacted from server logs.
+- **Optional E2EE:** Enabling a vault passphrase encrypts notes, attachments, and metadata client-side (`PBKDF2-SHA256` + `HKDF-SHA256` + `AES-256-GCM`) and blinds paths (`HMAC-SHA256`). Passphrases cannot be recovered if lost.
 
 ## Further Documentation
 
+- [Synora Documentation Hub](https://synora.codesec.me/docs/) — Getting Started, Server Install, Mobile Setup, Security, and Troubleshooting
 - [docs/ROADMAP.md](docs/ROADMAP.md) — milestone status from M1 through M7
 - [docs/MOBILE_QA.md](docs/MOBILE_QA.md) — physical Android & iOS verification checklist

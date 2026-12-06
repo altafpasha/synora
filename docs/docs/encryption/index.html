@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>End-to-End Encryption — Synora Docs</title>
+  <meta name="description" content="Cryptographic architecture of Synora optional client-side end-to-end encryption (PBKDF2-SHA256, HKDF-SHA256, AES-256-GCM, HMAC-SHA256).">
+  <link rel="canonical" href="https://synora.codesec.me/docs/encryption/">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/">
+        <img src="/assets/logo.svg" alt="" width="30" height="30">
+        <span>Synora</span>
+        <span class="brand-badge">Docs</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="/">Home</a>
+        <a href="/docs/">Docs</a>
+        <a href="/docs/getting-started/">Getting Started</a>
+        <a href="/docs/server-installation/">Server Install</a>
+        <a href="/docs/mobile-setup/">Mobile Setup</a>
+        <a href="/docs/troubleshooting/">Troubleshooting</a>
+        <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+        Menu
+      </button>
+    </div>
+    <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+      <a href="/">Home</a>
+      <a href="/docs/">Documentation Hub</a>
+      <a href="/docs/getting-started/">Getting Started</a>
+      <a href="/docs/server-installation/">Server Installation</a>
+      <a href="/docs/mobile-setup/">Mobile Setup</a>
+      <a href="/docs/qr-pairing/">QR Device Pairing</a>
+      <a href="/docs/encryption/">End-to-End Encryption</a>
+      <a href="/docs/troubleshooting/">Troubleshooting</a>
+      <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+    </nav>
+  </header>
+
+  <main id="main-content" class="container">
+    <div class="docs-shell">
+      <div>
+        <button class="docs-sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-controls="docs-sidebar">
+          Documentation Menu
+        </button>
+        <aside class="docs-sidebar" id="docs-sidebar" data-docs-sidebar aria-label="Documentation navigation">
+  <div class="sidebar-group">
+    <p class="sidebar-title">Overview</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/">Documentation Home</a></li>
+      <li><a href="/docs/getting-started/">Getting Started</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Server &amp; Networking</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/server-installation/">Server Installation</a></li>
+      <li><a href="/docs/architecture/">Lite vs Standard Architecture</a></li>
+      <li><a href="/docs/cloudflare-tunnel/">Cloudflare Tunnel Configuration</a></li>
+      <li><a href="/docs/https-custom-domains/">HTTPS and Custom Domains</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Clients &amp; Pairing</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/desktop-installation/">Desktop Installation</a></li>
+      <li><a href="/docs/mobile-setup/">Android and iOS Setup</a></li>
+      <li><a href="/docs/qr-pairing/">QR Device Pairing</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Security &amp; Operations</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/encryption/" aria-current="page">End-to-End Encryption</a></li>
+      <li><a href="/docs/security-model/">Security Model</a></li>
+      <li><a href="/docs/backup-restore/">Backup and Restore</a></li>
+      <li><a href="/docs/upgrade/">Lite to Standard Upgrade</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Support</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/troubleshooting/">Troubleshooting</a></li>
+      <li><a href="/docs/faq/">FAQ</a></li>
+    </ul>
+  </div>
+</aside>
+      </div>
+
+      <article class="docs-article">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span>/</span>
+          <a href="/docs/">Docs</a>
+          <span>/</span><span>End-to-End Encryption</span>
+        </nav>
+
+        <h1>End-to-End Encryption</h1>
+        <p class="docs-lead">Encrypt file contents, attachments, metadata, and file paths on your device using Web Crypto before anything touches the server.</p>
+
+        <h2>How E2EE Works in Synora</h2>
+<p>End-to-end encryption is optional per vault and configured client-side in <code>plugin/src/sync/crypto.ts</code> using the standard Web Crypto API (<code>crypto.subtle</code>), which works identically across Desktop, Android, and iOS.</p>
+
+<h2>Key Derivation Pipeline</h2>
+<ol>
+  <li><strong>Passphrase input:</strong> You choose an encryption passphrase of at least 8 characters when creating your vault (or later via vault E2EE setup).</li>
+  <li><strong>Master key derivation:</strong> <code>PBKDF2-SHA256</code> with <strong>210,000 iterations</strong> and a random 16-byte salt derives a 256-bit master secret.</li>
+  <li><strong>Subkey separation (<code>HKDF-SHA256</code>):</strong>
+    <ul>
+      <li><code>info = "synora-content-v1"</code> → 256-bit <strong>AES-GCM content key</strong> (encrypts file bytes, metadata, and key-check token).</li>
+      <li><code>info = "synora-path-v1"</code> → 256-bit <strong>HMAC-SHA256 path key</strong> (blinds vault paths).</li>
+    </ul>
+  </li>
+</ol>
+
+<h2>Encrypted Wire Format (<code>SYN1</code>)</h2>
+<p>Every encrypted blob and encrypted metadata field uses the <code>SYN1</code> envelope:</p>
+<div class="code-wrap">
+  <pre><code>[ 4 bytes: "SYN1" (0x53 0x59 0x4E 0x31) ] + [ 12 bytes: random AES-GCM IV ] + [ AES-256-GCM ciphertext + 16-byte auth tag ]</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<ul>
+  <li><strong>Blinded paths:</strong> Vault paths are transformed locally via <code>HMAC-SHA256(pathMacKey, plainPath)</code> into <code>e2ee/&lt;64-hex-chars&gt;</code>.</li>
+  <li><strong>Encrypted metadata:</strong> Real <code>path</code>, <code>size</code>, <code>mtimeMs</code>, and <code>plaintextHash</code> are JSON-serialized, encrypted with <code>AES-256-GCM</code>, and stored inside <code>encryptedMeta</code> (max 4096 chars).</li>
+  <li><strong>Verification without secrets:</strong> The server stores only <code>kdf</code>, <code>iterations</code>, <code>salt</code>, and an encrypted constant <code>keyCheck</code> (plaintext <code>"synora-e2ee-keycheck-v1"</code>). When a newly paired device unlocks the vault, it decrypts <code>keyCheck</code> locally to confirm the passphrase before syncing.</li>
+</ul>
+
+<h2>What the Server Sees vs. Cannot See</h2>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Visible to Server (Metadata Required for Routing)</th>
+        <th>Hidden From Server (Encrypted / Blinded Client-Side)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Vault ID, device names/platforms, audit event timestamps, sequence numbers</td>
+        <td>Note contents, Markdown text, and binary attachment payloads</td>
+      </tr>
+      <tr>
+        <td>Opaque <code>e2ee/&lt;hmac&gt;</code> blinded path identifiers &amp; ciphertext SHA-256 hashes</td>
+        <td>Real file names, folder hierarchy, plaintext sizes, and plaintext hashes</td>
+      </tr>
+      <tr>
+        <td>Non-secret KDF salt, iteration count, and encrypted <code>keyCheck</code></td>
+        <td>Your vault passphrase and derived AES/HMAC keys</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+        <nav class="docs-pager" aria-label="Pagination">
+<a class="pager-link" href="/docs/qr-pairing/"><span class="pager-label">Previous</span><span class="pager-title">← QR Device Pairing</span></a>
+<a class="pager-link" href="/docs/security-model/" style="text-align: right;"><span class="pager-label">Next</span><span class="pager-title">Security Model →</span></a>
+</nav>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+        <span>Synora Documentation · <a href="/">synora.codesec.me</a></span>
+        <span><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="/install.sh">install.sh</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

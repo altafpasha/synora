@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Troubleshooting — Synora Docs</title>
+  <meta name="description" content="Troubleshooting guide for Synora bootstrapper, Docker services, Cloudflare Tunnels, mobile pairing, E2EE passphrases, and sync conflicts.">
+  <link rel="canonical" href="https://synora.codesec.me/docs/troubleshooting/">
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/">
+        <img src="/assets/logo.svg" alt="" width="30" height="30">
+        <span>Synora</span>
+        <span class="brand-badge">Docs</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="/">Home</a>
+        <a href="/docs/">Docs</a>
+        <a href="/docs/getting-started/">Getting Started</a>
+        <a href="/docs/server-installation/">Server Install</a>
+        <a href="/docs/mobile-setup/">Mobile Setup</a>
+        <a href="/docs/troubleshooting/" aria-current="page">Troubleshooting</a>
+        <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+        Menu
+      </button>
+    </div>
+    <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+      <a href="/">Home</a>
+      <a href="/docs/">Documentation Hub</a>
+      <a href="/docs/getting-started/">Getting Started</a>
+      <a href="/docs/server-installation/">Server Installation</a>
+      <a href="/docs/mobile-setup/">Mobile Setup</a>
+      <a href="/docs/qr-pairing/">QR Device Pairing</a>
+      <a href="/docs/encryption/">End-to-End Encryption</a>
+      <a href="/docs/troubleshooting/">Troubleshooting</a>
+      <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+    </nav>
+  </header>
+
+  <main id="main-content" class="container">
+    <div class="docs-shell">
+      <div>
+        <button class="docs-sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-controls="docs-sidebar">
+          Documentation Menu
+        </button>
+        <aside class="docs-sidebar" id="docs-sidebar" data-docs-sidebar aria-label="Documentation navigation">
+  <div class="sidebar-group">
+    <p class="sidebar-title">Overview</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/">Documentation Home</a></li>
+      <li><a href="/docs/getting-started/">Getting Started</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Server &amp; Networking</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/server-installation/">Server Installation</a></li>
+      <li><a href="/docs/architecture/">Lite vs Standard Architecture</a></li>
+      <li><a href="/docs/cloudflare-tunnel/">Cloudflare Tunnel Configuration</a></li>
+      <li><a href="/docs/https-custom-domains/">HTTPS and Custom Domains</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Clients &amp; Pairing</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/desktop-installation/">Desktop Installation</a></li>
+      <li><a href="/docs/mobile-setup/">Android and iOS Setup</a></li>
+      <li><a href="/docs/qr-pairing/">QR Device Pairing</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Security &amp; Operations</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/encryption/">End-to-End Encryption</a></li>
+      <li><a href="/docs/security-model/">Security Model</a></li>
+      <li><a href="/docs/backup-restore/">Backup and Restore</a></li>
+      <li><a href="/docs/upgrade/">Lite to Standard Upgrade</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Support</p>
+    <ul class="sidebar-list">
+      <li><a href="/docs/troubleshooting/" aria-current="page">Troubleshooting</a></li>
+      <li><a href="/docs/faq/">FAQ</a></li>
+    </ul>
+  </div>
+</aside>
+      </div>
+
+      <article class="docs-article">
+        <nav class="breadcrumbs" aria-label="Breadcrumb">
+          <a href="/">Home</a>
+          <span>/</span>
+          <a href="/docs/">Docs</a>
+          <span>/</span><span>Troubleshooting</span>
+        </nav>
+
+        <h1>Troubleshooting</h1>
+        <p class="docs-lead">Diagnose common installation, Cloudflare Tunnel, QR pairing, encryption passphrase, and sync conflict issues.</p>
+
+        <h2>1. Bootstrap Installer Errors</h2>
+<ul>
+  <li><strong>"Root privileges are required":</strong> Pipe into <code>sudo bash</code>, not plain <code>bash</code>: <code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code>.</li>
+  <li><strong>"Unsupported operating system":</strong> Synora targets Ubuntu 22.04 LTS and 24.04 LTS. If testing on another Ubuntu/Debian derivative at your own risk, pass <code>--allow-unsupported-os</code>.</li>
+  <li><strong>"Existing installation detected":</strong> By default <code>install.sh</code> refuses to overwrite <code>/opt/synora</code> without confirmation. Confirm interactively or pass <code>--confirm-existing</code> to update repository code while preserving <code>.env</code> and <code>data/</code>.</li>
+</ul>
+
+<h2>2. Server &amp; Cloudflare Tunnel Issues</h2>
+<h3>Check Container Health and Logs</h3>
+<div class="code-wrap">
+  <pre><code># For Lite Mode (or replace lite with standard)
+cd /opt/synora/deployment/lite
+sudo docker compose ps
+sudo docker compose logs --tail=100 api
+sudo docker compose logs --tail=100 cloudflared-quick</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<h3>Quick Tunnel URL Missing or Changed</h3>
+<p>If <code>installer/install.sh</code> timed out waiting for Quick Tunnel, wait 15–30 seconds and run:</p>
+<div class="code-wrap">
+  <pre><code>sudo docker compose -f /opt/synora/deployment/lite/docker-compose.yml logs cloudflared-quick | grep trycloudflare.com</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<p>Remember that Quick Tunnel URLs change if the container is recreated. For a permanent URL, configure a <a href="/docs/cloudflare-tunnel/">Permanent Cloudflare Tunnel</a>.</p>
+
+<h3>Port 80/443 Conflicts (Caddy Profile)</h3>
+<p>Caddy requires ports <code>80</code> and <code>443</code> to be free on the VPS. Check listeners with <code>sudo ss -ltnp | grep -E ':(80|443)'</code> and stop conflicting web servers before starting the <code>caddy</code> profile.</p>
+
+<h2>3. Recovering Your Setup Key</h2>
+<p>To inspect your <code>SYNORA_API_KEY</code> on the server:</p>
+<div class="code-wrap">
+  <pre><code>sudo grep SYNORA_API_KEY /opt/synora/deployment/lite/.env
+# or for Standard Mode:
+sudo grep SYNORA_API_KEY /opt/synora/deployment/standard/.env</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+
+<h2>4. QR Pairing &amp; E2EE Passphrase Errors</h2>
+<ul>
+  <li><strong>Expired or used code:</strong> Pairing codes expire after 5 minutes (<code>300s</code>) and are single-use. Generate a fresh QR code in Obsidian or with <code>sudo bash /opt/synora/installer/pair.sh</code>.</li>
+  <li><strong>"Too many failed setup attempts" (HTTP 429):</strong> Rate limiting blocks after 15 failed attempts in 60 seconds; wait 60 seconds and try again.</li>
+  <li><strong>"Incorrect vault encryption passphrase":</strong> The passphrase failed local verification against <code>keyCheck</code>. Double-check keyboard layout/caps lock; passphrases are case-sensitive and cannot be reset server-side.</li>
+</ul>
+
+<h2>5. Sync Status, Diagnostics &amp; Conflicts</h2>
+<ul>
+  <li><strong>Inspect sanitized diagnostics:</strong> Open <strong>Settings → Synora → Sync diagnostics</strong> in Obsidian to view recent sync phases, queue depth, and errors (tokens and note contents are never logged).</li>
+  <li><strong>Device shows "Revoked":</strong> Another device revoked this device's token (WS close code <code>4001</code>). Disconnect and pair again as a new device.</li>
+  <li><strong>Resolving <code>.conflict-</code> files:</strong> When two devices modify the same file concurrently, Synora saves the local version as <code>&lt;name&gt;.conflict-&lt;timestamp&gt;-&lt;device&gt;.&lt;ext&gt;</code>. Run <strong>Synora: Review sync conflicts</strong> from the command palette to compare, keep, or discard conflict copies.</li>
+</ul>
+
+        <nav class="docs-pager" aria-label="Pagination">
+<a class="pager-link" href="/docs/upgrade/"><span class="pager-label">Previous</span><span class="pager-title">← Lite to Standard Upgrade</span></a>
+<a class="pager-link" href="/docs/faq/" style="text-align: right;"><span class="pager-label">Next</span><span class="pager-title">FAQ →</span></a>
+</nav>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+        <span>Synora Documentation · <a href="/">synora.codesec.me</a></span>
+        <span><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="/install.sh">install.sh</a></span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>
