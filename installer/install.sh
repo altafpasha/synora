@@ -53,11 +53,12 @@ fetch_and_upgrade_latest() {
 }
 
 ensure_docker_ready() {
+  ensure_low_ram_swap
   if [[ "$DOCKER_STATUS" != "ready" ]]; then
     echo
     echo "Installing Docker Engine and Compose plugin..."
-    apt-get update
-    apt-get install -y ca-certificates curl
+    DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get update
+    DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y ca-certificates curl
     install -m 0755 -d /etc/apt/keyrings
     curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
     chmod a+r /etc/apt/keyrings/docker.asc
@@ -71,7 +72,7 @@ ensure_docker_ready() {
     DOCKER_ARCH="$(dpkg --print-architecture)"
     echo "deb [arch=${DOCKER_ARCH} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${DOCKER_CODENAME} stable" \
       > /etc/apt/sources.list.d/docker.list
-    if ! apt-get update || ! apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin; then
+    if ! DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get update || ! DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin; then
       echo "Error: Failed to install Docker packages for codename '${DOCKER_CODENAME}' (${DOCKER_ARCH})." >&2
       echo "Check Docker repository availability at https://download.docker.com/linux/ubuntu/dists/${DOCKER_CODENAME}/ or install Docker manually before re-running installer/install.sh." >&2
       exit 1
@@ -109,8 +110,12 @@ run_in_place_upgrade() {
   chown 1000:1000 "$deploy_dir/data/api"
   chmod 600 "$env_file"
 
-  echo "Building updated Docker image for ${mode} mode..."
+  echo "Building updated Docker image for ${mode} mode (this may take 1-2 minutes on a 1 GB RAM VPS)..."
   cd "$deploy_dir"
+  if (( TOTAL_RAM_MB < 1800 )); then
+    export COMPOSE_PARALLEL_LIMIT=1
+    export BUILDX_NO_DEFAULT_ATTESTATIONS=1
+  fi
   local build_flags=("--pull")
   if [[ "$SYNORA_NO_CACHE_BUILD" == "1" ]]; then
     build_flags+=("--no-cache")
@@ -198,7 +203,7 @@ echo
 echo "System detected:"
 echo
 echo "CPU: ${CPU_CORES} vCPU"
-echo "RAM: ${TOTAL_RAM_DISPLAY} (Available: ${AVAIL_RAM_DISPLAY})"
+echo "RAM: ${TOTAL_RAM_DISPLAY} (Available: ${AVAIL_RAM_DISPLAY}, Swap: ${SWAP_DISPLAY})"
 echo "Disk: ${DISK_GB} GB available"
 echo "Architecture: ${ARCH}"
 echo "OS: ${OS_PRETTY}"
@@ -449,6 +454,11 @@ fi
 chmod 600 "$ENV_FILE"
 
 cd "$DEPLOY_DIR"
+if (( TOTAL_RAM_MB < 1800 )); then
+  export COMPOSE_PARALLEL_LIMIT=1
+  export BUILDX_NO_DEFAULT_ATTESTATIONS=1
+  echo "Building Synora Docker image (low-RAM mode; this may take 1-2 minutes on 1 GB RAM VPS)..."
+fi
 docker compose up -d --build
 
 SERVER_URL="https://${DOMAIN}"

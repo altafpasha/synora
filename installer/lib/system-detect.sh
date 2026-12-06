@@ -31,6 +31,17 @@ detect_available_ram_kb() {
   detect_total_ram_kb
 }
 
+detect_swap_kb() {
+  local meminfo="${SYNORA_MEMINFO_FILE:-/proc/meminfo}"
+  if [[ -r "$meminfo" ]]; then
+    local swap
+    swap="$(awk '/^SwapTotal:/ { print $2; exit }' "$meminfo")"
+    echo "${swap:-0}"
+    return 0
+  fi
+  echo 0
+}
+
 detect_cpu_cores() {
   if [[ -n "${SYNORA_CPU_CORES:-}" ]]; then
     echo "$SYNORA_CPU_CORES"
@@ -214,10 +225,13 @@ collect_system_report() {
   local root_dir="${1:-${SYNORA_ROOT_DIR:-.}}"
   TOTAL_RAM_KB="$(detect_total_ram_kb)"
   AVAIL_RAM_KB="$(detect_available_ram_kb)"
+  SWAP_KB="$(detect_swap_kb)"
   TOTAL_RAM_MB=$(( TOTAL_RAM_KB / 1024 ))
   AVAIL_RAM_MB=$(( AVAIL_RAM_KB / 1024 ))
+  SWAP_MB=$(( SWAP_KB / 1024 ))
   TOTAL_RAM_DISPLAY="$(format_ram_display "$TOTAL_RAM_MB")"
   AVAIL_RAM_DISPLAY="$(format_ram_display "$AVAIL_RAM_MB")"
+  SWAP_DISPLAY="$(format_ram_display "$SWAP_MB")"
   CPU_CORES="$(detect_cpu_cores)"
   ARCH="$(detect_arch)"
   DISK_GB="$(detect_disk_gb)"
@@ -228,6 +242,81 @@ collect_system_report() {
   PORT_443_STATUS="$(check_port_status 443)"
   PORT_3000_STATUS="$(check_port_status 3000)"
   recommend_mode "$TOTAL_RAM_MB" "$CPU_CORES"
+}
+
+ensure_low_ram_swap() {
+  if [[ "${SYNORA_SKIP_SWAP:-0}" == "1" ]] || [[ "${SYNORA_DRY_RUN:-0}" == "1" ]] || [[ "${EUID:-1}" -ne 0 ]]; then
+    return 0
+  fi
+
+  local meminfo="${SYNORA_MEMINFO_FILE:-/proc/meminfo}"
+  if [[ ! -r "$meminfo" ]]; then
+    return 0
+  fi
+
+  local ram_mb="${TOTAL_RAM_MB:-0}"
+  local swap_mb="${SWAP_MB:-0}"
+  local disk_gb="${DISK_GB:-0}"
+  if (( ram_mb <= 0 )); then
+    ram_mb=$(( $(detect_total_ram_kb) / 1024 ))
+  fi
+  swap_mb=$(( $(detect_swap_kb) / 1024 ))
+  if (( disk_gb <= 0 )); then
+    disk_gb="$(detect_disk_gb)"
+  fi
+
+  if (( ram_mb >= 1800 || swap_mb >= 512 )); then
+    return 0
+  fi
+
+  if (( disk_gb < 3 )); then
+    echo "Warning: Low RAM (${ram_mb} MB, swap ${swap_mb} MB) and low free disk (${disk_gb} GB); skipping swapfile setup." >&2
+    return 0
+  fi
+
+  local swap_file="${SYNORA_SWAP_FILE:-/swapfile}"
+  if [[ -e "$swap_file" ]]; then
+    if command -v swapon >/dev/null 2>&1 && ! grep -qF "$swap_file" /proc/swaps 2>/dev/null; then
+      swapon "$swap_file" 2>/dev/null || true
+    fi
+    SWAP_KB="$(detect_swap_kb)"
+    SWAP_MB=$(( SWAP_KB / 1024 ))
+    SWAP_DISPLAY="$(format_ram_display "$SWAP_MB")"
+    return 0
+  fi
+
+  echo "Low-RAM host detected (${ram_mb} MB RAM, ${swap_mb} MB swap). Creating 1 GB swapfile at ${swap_file} to prevent OOM freezes..." >&2
+  local created=0
+  if command -v fallocate >/dev/null 2>&1 && fallocate -l 1G "$swap_file" 2>/dev/null; then
+    created=1
+  elif dd if=/dev/zero of="$swap_file" bs=1M count=1024 status=none 2>/dev/null; then
+    created=1
+  fi
+
+  if [[ "$created" -ne 1 ]]; then
+    rm -f -- "$swap_file" 2>/dev/null || true
+    echo "Warning: Could not allocate ${swap_file}; continuing without swap." >&2
+    return 0
+  fi
+
+  chmod 600 "$swap_file"
+  if ! mkswap "$swap_file" >/dev/null 2>&1 || ! swapon "$swap_file" 2>/dev/null; then
+    rm -f -- "$swap_file" 2>/dev/null || true
+    echo "Warning: Swap is not permitted in this container/kernel environment; continuing without swap." >&2
+    return 0
+  fi
+
+  if [[ -w /etc/fstab ]] && ! grep -qE "^[[:space:]]*${swap_file}[[:space:]]" /etc/fstab 2>/dev/null; then
+    printf '%s none swap sw 0 0\n' "$swap_file" >> /etc/fstab || true
+  fi
+  if command -v sysctl >/dev/null 2>&1; then
+    sysctl -w vm.swappiness=10 >/dev/null 2>&1 || true
+  fi
+
+  SWAP_KB="$(detect_swap_kb)"
+  SWAP_MB=$(( SWAP_KB / 1024 ))
+  SWAP_DISPLAY="$(format_ram_display "$SWAP_MB")"
+  echo "Swap enabled (${SWAP_DISPLAY}) at ${swap_file}." >&2
 }
 
 run_bootstrap_upgrade() {
@@ -268,6 +357,7 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
 {
   "totalRamMb": ${TOTAL_RAM_MB},
   "availableRamMb": ${AVAIL_RAM_MB},
+  "swapMb": ${SWAP_MB},
   "cpuCores": ${CPU_CORES},
   "arch": "${ARCH}",
   "diskGb": ${DISK_GB},

@@ -20,7 +20,7 @@ async function runDetect({ memTotalKb, memAvailKb, cpuCores, arch, rootDir, osRe
 
   await fs.writeFile(
     meminfoPath,
-    `MemTotal:       ${memTotalKb} kB\nMemAvailable:   ${memAvailKb ?? memTotalKb} kB\n`,
+    `MemTotal:       ${memTotalKb} kB\nMemAvailable:   ${memAvailKb ?? memTotalKb} kB\nSwapTotal:      0 kB\n`,
     "utf8",
   );
   await fs.writeFile(
@@ -64,6 +64,7 @@ describe("Synora installer system detection and mode recommendations", () => {
       arch: "x86_64",
     });
     assert.equal(report.totalRamMb, 1024);
+    assert.equal(report.swapMb, 0);
     assert.equal(report.cpuCores, 1);
     assert.equal(report.recommendedMode, "lite");
     assert.equal(report.lowRamWarning, false);
@@ -383,5 +384,39 @@ describe("Synora installer system detection and mode recommendations", () => {
     assert.match(helperExec.stdout, /Resolved latest Synora release tag: 0\.4\.3/);
     assert.match(helperExec.stdout, /Upgrading existing Synora installation .*-> 0\.4\.3/);
     assert.match(helperExec.stdout, /Dry run complete/);
+  });
+
+  it("handles Existing Synora directory without .env on 1 GB RAM VPS cleanly", async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-dir-only-"));
+    tempDirs.push(tmpDir);
+    const osFile = path.join(tmpDir, "os-release");
+    const targetDir = path.join(tmpDir, "opt-synora");
+    await fs.writeFile(
+      osFile,
+      'ID=ubuntu\nVERSION_ID="24.04"\nPRETTY_NAME="Ubuntu 24.04 LTS"\nVERSION_CODENAME=noble\n',
+      "utf8",
+    );
+    await fs.mkdir(path.join(targetDir, "installer"), { recursive: true });
+    await fs.writeFile(path.join(targetDir, "installer/install.sh"), "#!/usr/bin/env bash\n");
+    await fs.writeFile(path.join(targetDir, "manifest.json"), JSON.stringify({ version: "0.4.1" }));
+
+    const confirmRun = await execFileAsync(
+      "bash",
+      [BOOTSTRAP_SCRIPT, "--dry-run", "--confirm-existing"],
+      {
+        env: {
+          ...process.env,
+          SYNORA_OS_RELEASE_FILE: osFile,
+          SYNORA_ARCH: "x86_64",
+          SYNORA_INSTALL_DIR: targetDir,
+          SYNORA_ALLOW_NON_ROOT: "1",
+          SYNORA_NO_APT: "1",
+          SYNORA_CHECK_UPDATES: "0",
+          SYNORA_SKIP_SWAP: "1",
+        },
+      },
+    );
+    assert.match(confirmRun.stdout, /Existing Synora directory, installed=0\.4\.1/);
+    assert.match(confirmRun.stdout, /Dry run complete/);
   });
 });

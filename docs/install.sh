@@ -5,12 +5,12 @@ set -Eeuo pipefail
 # Official endpoint: https://synora.codesec.me/install.sh
 # Usage:
 #   curl -fsSL https://synora.codesec.me/install.sh | sudo bash
-#   curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --version 0.4.4
+#   curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --version 0.4.5
 
 readonly SYNORA_REPO_OWNER="altafpasha"
 readonly SYNORA_REPO_NAME="synora"
 readonly SYNORA_REPO_URL="https://github.com/${SYNORA_REPO_OWNER}/${SYNORA_REPO_NAME}"
-readonly DEFAULT_SYNORA_VERSION="0.4.4"
+readonly DEFAULT_SYNORA_VERSION="0.4.5"
 readonly DEFAULT_INSTALL_DIR="/opt/synora"
 
 SYNORA_VERSION="${SYNORA_VERSION:-$DEFAULT_SYNORA_VERSION}"
@@ -291,12 +291,77 @@ check_dependencies() {
   fi
 
   log_info "Installing missing prerequisite packages: ${apt_pkgs[*]} ca-certificates"
-  apt-get update
-  apt-get install -y --no-install-recommends "${apt_pkgs[@]}" ca-certificates
+  DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get update
+  DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a apt-get install -y --no-install-recommends "${apt_pkgs[@]}" ca-certificates
 }
 
-prompt_choice() {
-  local question="$1"
+ensure_low_ram_swap_bootstrap() {
+  if [[ "$DRY_RUN" == "1" ]] || [[ "${SYNORA_SKIP_SWAP:-0}" == "1" ]] || [[ "${EUID:-1}" -ne 0 ]]; then
+    return 0
+  fi
+
+  local meminfo="${SYNORA_MEMINFO_FILE:-/proc/meminfo}"
+  if [[ ! -r "$meminfo" ]]; then
+    return 0
+  fi
+
+  local ram_kb swap_kb ram_mb swap_mb avail_kb disk_gb
+  ram_kb="$(awk '/^MemTotal:/ { print $2; exit }' "$meminfo")"
+  swap_kb="$(awk '/^SwapTotal:/ { print $2; exit }' "$meminfo")"
+  ram_mb=$(( ${ram_kb:-0} / 1024 ))
+  swap_mb=$(( ${swap_kb:-0} / 1024 ))
+  if (( ram_mb <= 0 || ram_mb >= 1800 || swap_mb >= 512 )); then
+    return 0
+  fi
+
+  avail_kb="$(df -Pk / 2>/dev/null | awk 'NR==2 { print $4 }')"
+  disk_gb=$(( ${avail_kb:-0} / 1048576 ))
+  if (( disk_gb < 3 )); then
+    log_warn "Low RAM (${ram_mb} MB, swap ${swap_mb} MB) and limited disk (${disk_gb} GB); skipping swapfile creation."
+    return 0
+  fi
+
+  local swap_file="${SYNORA_SWAP_FILE:-/swapfile}"
+  if [[ -e "$swap_file" ]]; then
+    if command -v swapon >/dev/null 2>&1 && ! grep -qF "$swap_file" /proc/swaps 2>/dev/null; then
+      swapon "$swap_file" 2>/dev/null || true
+    fi
+    return 0
+  fi
+
+  log_info "Low-RAM host detected (${ram_mb} MB RAM, ${swap_mb} MB swap). Creating 1 GB swapfile at ${swap_file} to avoid OOM freezes..."
+  local created=0
+  if command -v fallocate >/dev/null 2>&1 && fallocate -l 1G "$swap_file" 2>/dev/null; then
+    created=1
+  elif dd if=/dev/zero of="$swap_file" bs=1M count=1024 status=none 2>/dev/null; then
+    created=1
+  fi
+
+  if [[ "$created" -ne 1 ]]; then
+    rm -f -- "$swap_file" 2>/dev/null || true
+    log_warn "Unable to allocate ${swap_file}; continuing without swap."
+    return 0
+  fi
+
+  chmod 600 "$swap_file"
+  if ! mkswap "$swap_file" >/dev/null 2>&1 || ! swapon "$swap_file" 2>/dev/null; then
+    rm -f -- "$swap_file" 2>/dev/null || true
+    log_warn "Swap is not permitted in this environment; continuing without swap."
+    return 0
+  fi
+
+  if [[ -w /etc/fstab ]] && ! grep -qE "^[[:space:]]*${swap_file}[[:space:]]" /etc/fstab 2>/dev/null; then
+    printf '%s none swap sw 0 0\n' "$swap_file" >> /etc/fstab || true
+  fi
+  if command -v sysctl >/dev/null 2>&1; then
+    sysctl -w vm.swappiness=10 >/dev/null 2>&1 || true
+  fi
+  log_info "Enabled 1 GB swapfile at ${swap_file}."
+}
+
+read_tty_choice() {
+  local __target_var="$1"
+  local question="$2"
   local reply=""
 
   if [[ "${SYNORA_NON_INTERACTIVE:-0}" == "1" ]]; then
@@ -311,7 +376,10 @@ prompt_choice() {
     return 1
   fi
 
-  printf '%s' "$reply"
+  reply="${reply%$'\r'}"
+  reply="${reply#"${reply%%[![:space:]]*}"}"
+  reply="${reply%"${reply##*[![:space:]]}"}"
+  printf -v "$__target_var" '%s' "$reply"
 }
 
 detect_installed_version() {
@@ -383,13 +451,18 @@ inspect_existing_installation() {
   fi
 
   printf '\nExisting Synora installation detected (%s, installed: %s, available: %s).\n' "$EXISTING_STATE" "$INSTALLED_VERSION" "$SYNORA_VERSION" >&2
-  printf '  [1] Upgrade to %s, build Docker & deploy in place (Recommended)\n' "$SYNORA_VERSION" >&2
-  printf '      (Preserves vaults, .env secrets, device tokens, E2EE keys & blobs)\n' >&2
+  if [[ "$EXISTING_STATE" == "Lite Mode deployment" || "$EXISTING_STATE" == "Standard Mode deployment" || "$EXISTING_STATE" == "Legacy deployment" ]]; then
+    printf '  [1] Upgrade to %s, build Docker & deploy in place (Recommended)\n' "$SYNORA_VERSION" >&2
+    printf '      (Preserves vaults, .env secrets, device tokens, E2EE keys & blobs)\n' >&2
+  else
+    printf '  [1] Update files to %s & run setup wizard (Recommended)\n' "$SYNORA_VERSION" >&2
+    printf '      (No active .env deployment found yet; completes installation cleanly)\n' >&2
+  fi
   printf '  [2] Update files & run full setup wizard\n' >&2
   printf '  [3] Exit without modifying existing installation\n\n' >&2
 
   local choice=""
-  if ! choice="$(prompt_choice "Select option [1/2/3] (default 1): ")"; then
+  if ! read_tty_choice choice "Select option [1/2/3] (default 1): "; then
     log_error "Aborted (non-interactive shell; pass --upgrade to upgrade in place)."
     exit 1
   fi
@@ -397,8 +470,14 @@ inspect_existing_installation() {
 
   case "$choice" in
     1)
-      UPGRADE_MODE="1"
-      log_info "Proceeding with in-place upgrade to ${SYNORA_VERSION}..."
+      CONFIRM_EXISTING="1"
+      if [[ "$EXISTING_STATE" == "Lite Mode deployment" || "$EXISTING_STATE" == "Standard Mode deployment" || "$EXISTING_STATE" == "Legacy deployment" ]]; then
+        UPGRADE_MODE="1"
+        log_info "Proceeding with in-place upgrade to ${SYNORA_VERSION}..."
+      else
+        UPGRADE_MODE="0"
+        log_info "Proceeding to update files to ${SYNORA_VERSION} and launch setup wizard..."
+      fi
       ;;
     2)
       UPGRADE_MODE="0"
@@ -514,11 +593,12 @@ download_and_stage() {
   local tag_tar_url="${SYNORA_ARCHIVE_URL:-${SYNORA_REPO_URL}/archive/refs/tags/${SYNORA_VERSION}.tar.gz}"
   local archive_path=""
 
-  if curl -fsSL --proto '=https' --tlsv1.2 "$checksums_url" -o "$checksums_file" 2>/dev/null; then
+  log_info "Checking release metadata for Synora ${SYNORA_VERSION}..."
+  if curl -fsSL --connect-timeout 8 --max-time 15 --proto '=https' --tlsv1.2 "$checksums_url" -o "$checksums_file" 2>/dev/null; then
     if grep -qE "[[:space:]][*./]*${release_tar_name}\$" "$checksums_file"; then
       archive_path="$TMP_DIR/${release_tar_name}"
       log_info "Downloading release archive ${release_tar_name}..."
-      if ! curl -fsSL --proto '=https' --tlsv1.2 "$release_tar_url" -o "$archive_path"; then
+      if ! curl -fsSL --connect-timeout 15 --max-time 180 --retry 2 --retry-delay 2 --proto '=https' --tlsv1.2 "$release_tar_url" -o "$archive_path"; then
         log_error "Failed to download release archive from ${release_tar_url}."
         exit 1
       fi
@@ -530,7 +610,7 @@ download_and_stage() {
   if [[ -z "$archive_path" ]]; then
     archive_path="$TMP_DIR/${SYNORA_VERSION}.tar.gz"
     log_info "Downloading Synora release tag ${SYNORA_VERSION}..."
-    if ! curl -fsSL --proto '=https' --tlsv1.2 "$tag_tar_url" -o "$archive_path"; then
+    if ! curl -fsSL --connect-timeout 15 --max-time 180 --retry 2 --retry-delay 2 --proto '=https' --tlsv1.2 "$tag_tar_url" -o "$archive_path"; then
       log_error "Failed to download Synora release '${SYNORA_VERSION}' from ${tag_tar_url}."
       log_error "Check that tag '${SYNORA_VERSION}' exists at ${SYNORA_REPO_URL}/releases."
       exit 1
@@ -619,6 +699,7 @@ main() {
     exit 0
   fi
 
+  ensure_low_ram_swap_bootstrap
   download_and_stage
   sync_staged_to_install_dir
   run_installer
