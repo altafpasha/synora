@@ -169,15 +169,16 @@ Then in Obsidian: **Settings → Community plugins → Turn on community plugins
 
 ## Operations: Upgrade, Backup & Restore
 
-- **Upgrade existing server installation in place** (rebuilds the API container while preserving `deployment/<mode>/.env`, vaults, device tokens, E2EE key envelopes, and blobs — required when upgrading pre-`0.4.0` servers to expose Quantum-Safe `/api/devices/keys` routes):
+- **Upgrade existing server installation to newest release & rebuild Docker** (preserves `deployment/<mode>/.env`, vaults, device tokens, E2EE key envelopes, and blobs — required when upgrading pre-`0.4.0` servers to expose Quantum-Safe `/api/devices/keys` routes):
   ```bash
-  curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --upgrade
+  curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --upgrade --latest
   ```
-  (Interactive installs on an existing `/opt/synora` deployment also offer **[1] Upgrade existing installation in place** automatically.) Or manually if cloned via Git:
+  Or directly from your VPS installation directory:
   ```bash
-  cd /opt/synora && git fetch --tags && git checkout <tag>
-  sudo bash installer/install.sh --upgrade
+  sudo bash /opt/synora/installer/upgrade.sh          # pulls latest release, backs up, builds Docker & deploys
+  sudo bash /opt/synora/installer/upgrade.sh --local  # rebuilds Docker from local files only
   ```
+  (Interactive runs of `install.sh` or `installer/install.sh` on an existing `/opt/synora` server also offer downloading the new update, rebuilding Docker, and deploying automatically.)
 - **Upgrade Lite Mode → Standard Mode** (preserves all vaults, devices, tokens, files, blobs, and audit logs):
   ```bash
   sudo bash installer/upgrade-to-standard.sh

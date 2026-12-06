@@ -330,9 +330,38 @@ describe("Synora installer system detection and mode recommendations", () => {
         SYNORA_INSTALL_DIR: targetDir,
         SYNORA_ALLOW_NON_ROOT: "1",
         SYNORA_NO_APT: "1",
+        SYNORA_CHECK_UPDATES: "0",
       },
     });
     assert.match(upgRun.stdout, /Upgrading existing Synora installation .*installed=0\.3\.1/);
     assert.match(upgRun.stdout, /Dry run complete/);
+
+    // Passing --version latest --upgrade --no-cache resolves target tag cleanly
+    const latestRun = await execFileAsync(
+      "bash",
+      [BOOTSTRAP_SCRIPT, "--dry-run", "--upgrade", "--version", "latest", "--no-cache"],
+      {
+        env: {
+          ...process.env,
+          SYNORA_OS_RELEASE_FILE: osFile,
+          SYNORA_ARCH: "x86_64",
+          SYNORA_INSTALL_DIR: targetDir,
+          SYNORA_ALLOW_NON_ROOT: "1",
+          SYNORA_NO_APT: "1",
+          SYNORA_LATEST_TAG: "0.4.2",
+        },
+      },
+    );
+    assert.match(latestRun.stdout, /Resolved latest Synora release tag: 0\.4\.2/);
+    assert.match(latestRun.stdout, /-> 0\.4\.2/);
+    assert.match(latestRun.stdout, /version=0\.4\.2/);
+
+    // Dedicated installer/upgrade.sh dry-run accepts --version latest --no-cache cleanly
+    const upgHelperScript = path.join(REPO_ROOT, "installer/upgrade.sh");
+    const helperDry = await execFileAsync(
+      "bash",
+      [upgHelperScript, "--dry-run", "--version", "latest", "--no-cache"],
+    );
+    assert.match(helperDry.stdout, /would fetch Synora 'latest'.*--upgrade --no-cache/);
   });
 });

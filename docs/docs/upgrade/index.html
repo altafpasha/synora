@@ -137,13 +137,18 @@
               <span>Release: v0.4.1</span>
             </div>
 
-            <h2 id="in-place-server-upgrade">In-Place Server Release Upgrade</h2>
-<p>To upgrade an existing Lite or Standard server container to a newer Synora release (for example adding <code>/api/devices/keys</code> and Quantum-Safe E2EE support from pre-<code>0.4.0</code> servers) without losing vaults, device tokens, E2EE key envelopes, or files:</p>
+            <h2 id="in-place-server-upgrade">In-Place Server Release Upgrade &amp; Docker Rebuild</h2>
+<p>When a new Synora release is published, upgrade an existing Lite or Standard server container, build the updated Docker image, and deploy live while preserving vaults, <code>.env</code> secrets, device tokens, E2EE key envelopes, and files:</p>
 <div class="code-wrap">
-  <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --upgrade</code></pre>
+  <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --upgrade --latest</code></pre>
   <button class="copy-btn" type="button">Copy</button>
 </div>
-<p>When run interactively without flags on a machine where <code>/opt/synora</code> is already installed, both <code>install.sh</code> and <code>installer/install.sh</code> now offer <strong>[1] Upgrade existing installation in place</strong> directly, take a safety backup, preserve <code>deployment/&lt;mode&gt;/.env</code> and <code>data/</code>, and rebuild the container cleanly (existing SQLite databases automatically gain new nullable E2EE columns on startup).</p>
+<p>Or from your VPS directory using the dedicated upgrade script (add <code>--no-cache</code> for a clean image build or <code>--local</code> if you already updated Git locally):</p>
+<div class="code-wrap">
+  <pre><code>sudo bash /opt/synora/installer/upgrade.sh</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<p>Both scripts automatically check the latest release version, create a safety backup in <code>deployment/backups/</code>, preserve <code>deployment/&lt;mode&gt;/.env</code> and <code>data/</code>, run <code>docker compose build --pull api</code> followed by <code>docker compose up -d --force-recreate --remove-orphans</code>, prune dangling old layers, and verify <code>/health</code> and <code>/api/devices/keys</code>.</p>
 
 <h2 id="overview">Lite to Standard Migration Overview</h2>
 <p>When your VPS is upgraded to 2+ GB RAM and 2+ vCPU—or you want CouchDB 3.4 and optional Caddy HTTPS—you can migrate from Lite Mode to Standard Mode using:</p>

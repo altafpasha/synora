@@ -14,12 +14,14 @@ readonly DEFAULT_SYNORA_VERSION="0.4.1"
 readonly DEFAULT_INSTALL_DIR="/opt/synora"
 
 SYNORA_VERSION="${SYNORA_VERSION:-$DEFAULT_SYNORA_VERSION}"
+VERSION_EXPLICIT="${SYNORA_VERSION_EXPLICIT:-0}"
 INSTALL_DIR="${SYNORA_INSTALL_DIR:-$DEFAULT_INSTALL_DIR}"
 EXPECTED_SHA256="${SYNORA_SHA256:-}"
 DOWNLOAD_METHOD="${SYNORA_DOWNLOAD_METHOD:-auto}"
 ALLOW_UNSUPPORTED_OS="${SYNORA_ALLOW_UNSUPPORTED_OS:-0}"
 CONFIRM_EXISTING="${SYNORA_CONFIRM_EXISTING:-0}"
 UPGRADE_MODE="${SYNORA_UPGRADE_MODE:-0}"
+NO_CACHE_BUILD="${SYNORA_NO_CACHE_BUILD:-0}"
 DRY_RUN="${SYNORA_DRY_RUN:-0}"
 SKIP_EXEC="${SYNORA_SKIP_EXEC:-0}"
 
@@ -58,21 +60,24 @@ Usage:
   curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- [options]
 
 Options:
-  -v, --version <tag>       Release tag to install (default: ${DEFAULT_SYNORA_VERSION})
+  -v, --version <tag>       Release tag or 'latest' to install (default: ${DEFAULT_SYNORA_VERSION})
+      --latest              Shortcut for --version latest
   -d, --dir <path>          Installation directory (default: ${DEFAULT_INSTALL_DIR})
       --sha256 <hex>        Verify downloaded archive against an expected SHA-256 checksum
       --git                 Clone repository via Git instead of downloading release tarball
-      --upgrade           Upgrade an existing Synora server in place (preserves .env and data/)
-      --confirm-existing  Update repository files in an existing install without prompting
+      --upgrade             Upgrade an existing Synora server, rebuild Docker & deploy
+      --no-cache            Force clean Docker image rebuild without cache during upgrade/install
+      --confirm-existing    Update repository files in an existing install without prompting
       --allow-unsupported-os
                             Bypass Ubuntu 22.04/24.04/26.04 OS version enforcement
       --dry-run             Run preflight checks without downloading or modifying files
   -h, --help                Show this help message
 
 Environment variables:
-  SYNORA_VERSION            Same as --version
+  SYNORA_VERSION            Same as --version (supports 'latest')
   SYNORA_INSTALL_DIR        Same as --dir
   SYNORA_SHA256             Same as --sha256
+  SYNORA_NO_CACHE_BUILD     Set 1 to rebuild Docker image without cache
 EOF
 }
 
@@ -85,7 +90,13 @@ parse_args() {
           exit 1
         fi
         SYNORA_VERSION="$2"
+        VERSION_EXPLICIT="1"
         shift 2
+        ;;
+      --latest)
+        SYNORA_VERSION="latest"
+        VERSION_EXPLICIT="1"
+        shift
         ;;
       -d|--dir)
         if [[ -z "${2:-}" ]]; then
@@ -110,6 +121,10 @@ parse_args() {
       --upgrade)
         UPGRADE_MODE="1"
         CONFIRM_EXISTING="1"
+        shift
+        ;;
+      --no-cache)
+        NO_CACHE_BUILD="1"
         shift
         ;;
       --confirm-existing)
@@ -137,7 +152,35 @@ parse_args() {
   done
 }
 
+fetch_latest_release_tag() {
+  if [[ -n "${SYNORA_LATEST_TAG:-}" ]]; then
+    printf '%s' "$SYNORA_LATEST_TAG"
+    return 0
+  fi
+
+  local api_url="https://api.github.com/repos/${SYNORA_REPO_OWNER}/${SYNORA_REPO_NAME}/releases/latest"
+  local tag=""
+  tag="$(curl -fsSL --max-time 4 --proto '=https' --tlsv1.2 -H 'Accept: application/vnd.github+json' "$api_url" 2>/dev/null \
+    | awk -F'"' '/"tag_name"[[:space:]]*:/ { print $4; exit }' || true)"
+  printf '%s' "$tag"
+}
+
 validate_inputs() {
+  if [[ "$SYNORA_VERSION" == "latest" ]]; then
+    local resolved=""
+    resolved="$(fetch_latest_release_tag)"
+    if [[ -n "$resolved" ]]; then
+      log_info "Resolved latest Synora release tag: ${resolved}"
+      SYNORA_VERSION="$resolved"
+    elif [[ "$DRY_RUN" == "1" ]]; then
+      SYNORA_VERSION="$DEFAULT_SYNORA_VERSION"
+      log_warn "Offline dry-run: falling back to default release tag '${SYNORA_VERSION}'."
+    else
+      log_error "Unable to resolve latest release tag from GitHub. Pass --version <tag> explicitly."
+      exit 1
+    fi
+  fi
+
   if [[ ! "$SYNORA_VERSION" =~ ^[A-Za-z0-9._-]+$ ]]; then
     log_error "Invalid version identifier '${SYNORA_VERSION}'."
     exit 1
@@ -299,6 +342,14 @@ inspect_existing_installation() {
   fi
 
   INSTALLED_VERSION="$(detect_installed_version "$INSTALL_DIR")"
+  local latest_tag=""
+  if [[ "$VERSION_EXPLICIT" != "1" && "${SYNORA_CHECK_UPDATES:-1}" == "1" ]]; then
+    latest_tag="$(fetch_latest_release_tag)"
+    if [[ -n "$latest_tag" && "$latest_tag" != "$SYNORA_VERSION" ]]; then
+      log_info "Newer release detected on GitHub: ${latest_tag} (script default: ${SYNORA_VERSION})."
+      SYNORA_VERSION="$latest_tag"
+    fi
+  fi
 
   if [[ -f "$INSTALL_DIR/deployment/standard/.env" ]] || [[ -d "$INSTALL_DIR/deployment/standard/data/couchdb" && -n "$(ls -A "$INSTALL_DIR/deployment/standard/data/couchdb" 2>/dev/null)" ]]; then
     EXISTING_STATE="Standard Mode deployment"
@@ -331,8 +382,8 @@ inspect_existing_installation() {
     exit 1
   fi
 
-  printf '\nExisting Synora installation detected (%s, version: %s).\n' "$EXISTING_STATE" "$INSTALLED_VERSION" >&2
-  printf '  [1] Upgrade existing installation in place to %s (Recommended)\n' "$SYNORA_VERSION" >&2
+  printf '\nExisting Synora installation detected (%s, installed: %s, available: %s).\n' "$EXISTING_STATE" "$INSTALLED_VERSION" "$SYNORA_VERSION" >&2
+  printf '  [1] Upgrade to %s, build Docker & deploy in place (Recommended)\n' "$SYNORA_VERSION" >&2
   printf '      (Preserves vaults, .env secrets, device tokens, E2EE keys & blobs)\n' >&2
   printf '  [2] Update files & run full setup wizard\n' >&2
   printf '  [3] Exit without modifying existing installation\n\n' >&2
@@ -523,6 +574,9 @@ sync_staged_to_install_dir() {
     "$INSTALL_DIR/installer/upgrade-to-standard.sh" \
     "$INSTALL_DIR/installer/backup-and-restore.sh" \
     "$INSTALL_DIR/installer/lib/system-detect.sh"
+  if [[ -f "$INSTALL_DIR/installer/upgrade.sh" ]]; then
+    chmod +x "$INSTALL_DIR/installer/upgrade.sh"
+  fi
 }
 
 run_installer() {
@@ -535,12 +589,17 @@ run_installer() {
   if [[ "$UPGRADE_MODE" == "1" ]]; then
     installer_args+=("--upgrade")
   fi
+  if [[ "$NO_CACHE_BUILD" == "1" ]]; then
+    installer_args+=("--no-cache")
+  fi
 
   log_info "Launching Synora installer (${INSTALL_DIR}/installer/install.sh)..."
   if [[ ! -t 0 ]] && [[ -e /dev/tty ]] && (: </dev/tty) 2>/dev/null; then
-    SYNORA_UPGRADE_MODE="$UPGRADE_MODE" bash "$INSTALL_DIR/installer/install.sh" "${installer_args[@]}" </dev/tty
+    SYNORA_UPGRADE_MODE="$UPGRADE_MODE" SYNORA_NO_CACHE_BUILD="$NO_CACHE_BUILD" \
+      bash "$INSTALL_DIR/installer/install.sh" "${installer_args[@]}" </dev/tty
   else
-    SYNORA_UPGRADE_MODE="$UPGRADE_MODE" bash "$INSTALL_DIR/installer/install.sh" "${installer_args[@]}"
+    SYNORA_UPGRADE_MODE="$UPGRADE_MODE" SYNORA_NO_CACHE_BUILD="$NO_CACHE_BUILD" \
+      bash "$INSTALL_DIR/installer/install.sh" "${installer_args[@]}"
   fi
 }
 

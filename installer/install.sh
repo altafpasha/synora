@@ -11,13 +11,50 @@ if [[ "${EUID}" -ne 0 ]]; then
 fi
 
 SYNORA_UPGRADE_MODE="${SYNORA_UPGRADE_MODE:-0}"
+SYNORA_NO_CACHE_BUILD="${SYNORA_NO_CACHE_BUILD:-0}"
 for arg in "$@"; do
   case "$arg" in
     --upgrade)
       SYNORA_UPGRADE_MODE="1"
       ;;
+    --no-cache)
+      SYNORA_NO_CACHE_BUILD="1"
+      ;;
   esac
 done
+
+get_installed_version() {
+  local version="unknown"
+  if [[ -f "$ROOT_DIR/manifest.json" ]]; then
+    version="$(awk -F'"' '/"version"[[:space:]]*:/ { print $4; exit }' "$ROOT_DIR/manifest.json" || true)"
+  elif [[ -f "$ROOT_DIR/server/package.json" ]]; then
+    version="$(awk -F'"' '/"version"[[:space:]]*:/ { print $4; exit }' "$ROOT_DIR/server/package.json" || true)"
+  fi
+  printf '%s' "${version:-unknown}"
+}
+
+check_latest_server_release() {
+  if [[ -n "${SYNORA_LATEST_TAG:-}" ]]; then
+    printf '%s' "$SYNORA_LATEST_TAG"
+    return 0
+  fi
+  curl -fsSL --max-time 3 -H 'Accept: application/vnd.github+json' \
+    "https://api.github.com/repos/altafpasha/synora/releases/latest" 2>/dev/null \
+    | awk -F'"' '/"tag_name"[[:space:]]*:/ { print $4; exit }' || true
+}
+
+fetch_and_upgrade_latest() {
+  local target_tag="${1:-latest}"
+  local bootstrap_url="${SYNORA_BOOTSTRAP_URL:-https://synora.codesec.me/install.sh}"
+  local extra_flags=()
+  if [[ "$SYNORA_NO_CACHE_BUILD" == "1" ]]; then
+    extra_flags+=("--no-cache")
+  fi
+  echo
+  echo "Downloading Synora (${target_tag}), rebuilding Docker image, and deploying..."
+  exec bash -c 'curl -fsSL --proto "=https" --tlsv1.2 "$1" | bash -s -- "$@"' _ \
+    "$bootstrap_url" --upgrade --version "$target_tag" --dir "$ROOT_DIR" "${extra_flags[@]}"
+}
 
 ensure_docker_ready() {
   if [[ "$DOCKER_STATUS" != "ready" ]]; then
@@ -76,9 +113,18 @@ run_in_place_upgrade() {
   chown 1000:1000 "$deploy_dir/data/api"
   chmod 600 "$env_file"
 
-  echo "Rebuilding and starting updated ${mode} containers..."
+  echo "Building updated Docker image for ${mode} mode..."
   cd "$deploy_dir"
-  docker compose up -d --build
+  local build_flags=("--pull")
+  if [[ "$SYNORA_NO_CACHE_BUILD" == "1" ]]; then
+    build_flags+=("--no-cache")
+  fi
+  docker compose build "${build_flags[@]}" api
+
+  echo "Deploying updated ${mode} containers..."
+  docker compose pull cloudflared-quick cloudflared-named caddy couchdb >/dev/null 2>&1 || true
+  docker compose up -d --force-recreate --remove-orphans
+  docker image prune -f >/dev/null 2>&1 || true
 
   echo "Waiting for API container healthcheck..."
   local healthy=0
@@ -96,6 +142,11 @@ run_in_place_upgrade() {
     sleep 2
   done
 
+  local keys_route_ok=0
+  if docker compose exec -T api node -e "fetch('http://127.0.0.1:3000/api/devices/keys').then(r => process.exit(r.status === 401 ? 0 : 1)).catch(() => process.exit(1))" >/dev/null 2>&1; then
+    keys_route_ok=1
+  fi
+
   local server_url=""
   if [[ "${COMPOSE_PROFILES:-quick}" == "quick" ]]; then
     server_url="$(docker compose logs --no-color cloudflared-quick 2>/dev/null | grep -oE 'https://[A-Za-z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
@@ -104,8 +155,8 @@ run_in_place_upgrade() {
   fi
 
   echo
-  echo "Synora upgrade completed!"
-  echo "Mode: $([[ "$mode" == "lite" ]] && echo "Lite" || echo "Standard")"
+  echo "Synora Docker build & deploy completed!"
+  echo "Mode: $([[ "$mode" == "lite" ]] && echo "Lite" || echo "Standard") (version: $(get_installed_version))"
   if [[ -n "$server_url" ]]; then
     echo "Server URL: ${server_url}"
   fi
@@ -113,6 +164,11 @@ run_in_place_upgrade() {
     echo "API Health: healthy"
   else
     echo "API Health: starting (check 'cd ${deploy_dir} && docker compose logs api')"
+  fi
+  if [[ "$keys_route_ok" -eq 1 ]]; then
+    echo "Quantum-Safe E2EE Routes (/api/devices/keys): active"
+  else
+    echo "Quantum-Safe E2EE Routes (/api/devices/keys): still starting or failed check"
   fi
   echo "Preserved: .env credentials, vaults, device tokens, E2EE keys, and files."
   exit 0
@@ -171,17 +227,51 @@ if [[ "$EXISTING_INSTALL" == "lite" || "$EXISTING_INSTALL" == "standard" ]]; the
     run_in_place_upgrade "$EXISTING_INSTALL" "$EXISTING_PATH" || true
   fi
 
-  echo "Existing installation detected (${EXISTING_INSTALL} mode at ${EXISTING_PATH})."
+  LOCAL_VERSION="$(get_installed_version)"
+  LATEST_RELEASE="$(check_latest_server_release)"
+  echo "Existing installation detected (${EXISTING_INSTALL} mode at ${EXISTING_PATH}, installed=${LOCAL_VERSION})."
+  if [[ -n "$LATEST_RELEASE" && "$LATEST_RELEASE" != "$LOCAL_VERSION" ]]; then
+    echo "NEW SERVER UPDATE AVAILABLE: ${LOCAL_VERSION} -> ${LATEST_RELEASE}"
+  elif [[ -n "$LATEST_RELEASE" ]]; then
+    echo "Latest GitHub release: ${LATEST_RELEASE} (matches installed version)."
+  fi
   echo
   if [[ "$EXISTING_INSTALL" == "lite" ]]; then
     echo "Choose what you want to do:"
     echo
-    echo "[1] Upgrade existing Lite deployment in place (Recommended)"
-    echo "    - Keeps .env secrets, tunnels, vaults, device tokens, E2EE keys & blobs"
-    echo "    - Backs up data, rebuilds updated server container, and preserves pairing"
+    echo "[1] Download update (${LATEST_RELEASE:-latest}), build Docker & deploy (Recommended)"
+    echo "    - Pulls new Synora release, preserves .env, vaults, tokens & E2EE keys"
+    echo "    - Backs up data, rebuilds API Docker container, and deploys live"
     echo
-    echo "[2] Migrate Lite Mode -> Standard Mode (CouchDB 3.4)"
+    echo "[2] Build Docker & deploy using current local files"
+    echo "    - Rebuilds API Docker image from '${ROOT_DIR}' without downloading"
+    echo
+    echo "[3] Migrate Lite Mode -> Standard Mode (CouchDB 3.4)"
     echo "    - Back up SQLite and upgrade to CouchDB (${RECOMMENDATION_REASON})"
+    echo
+    echo "[4] Reconfigure / Re-run full setup wizard"
+    echo
+    echo "[5] Exit"
+    echo
+    read -r -p "Select action [1/2/3/4/5] (default 1): " EXIST_ACTION
+    EXIST_ACTION="${EXIST_ACTION:-1}"
+    case "$EXIST_ACTION" in
+      1) fetch_and_upgrade_latest "${LATEST_RELEASE:-latest}" ;;
+      2) run_in_place_upgrade "lite" "$EXISTING_PATH" || true ;;
+      3) exec bash "$ROOT_DIR/installer/upgrade-to-standard.sh" ;;
+      4) ;;
+      5) echo "Exiting installer."; exit 0 ;;
+      *) echo "Invalid selection."; exit 1 ;;
+    esac
+  else
+    echo "Choose what you want to do:"
+    echo
+    echo "[1] Download update (${LATEST_RELEASE:-latest}), build Docker & deploy (Recommended)"
+    echo "    - Pulls new Synora release, preserves .env, CouchDB vaults, tokens & E2EE keys"
+    echo "    - Backs up data, rebuilds API Docker container, and deploys live"
+    echo
+    echo "[2] Build Docker & deploy using current local files"
+    echo "    - Rebuilds API Docker image from '${ROOT_DIR}' without downloading"
     echo
     echo "[3] Reconfigure / Re-run full setup wizard"
     echo
@@ -190,29 +280,10 @@ if [[ "$EXISTING_INSTALL" == "lite" || "$EXISTING_INSTALL" == "standard" ]]; the
     read -r -p "Select action [1/2/3/4] (default 1): " EXIST_ACTION
     EXIST_ACTION="${EXIST_ACTION:-1}"
     case "$EXIST_ACTION" in
-      1) run_in_place_upgrade "lite" "$EXISTING_PATH" || true ;;
-      2) exec bash "$ROOT_DIR/installer/upgrade-to-standard.sh" ;;
+      1) fetch_and_upgrade_latest "${LATEST_RELEASE:-latest}" ;;
+      2) run_in_place_upgrade "standard" "$EXISTING_PATH" || true ;;
       3) ;;
       4) echo "Exiting installer."; exit 0 ;;
-      *) echo "Invalid selection."; exit 1 ;;
-    esac
-  else
-    echo "Choose what you want to do:"
-    echo
-    echo "[1] Upgrade existing Standard deployment in place (Recommended)"
-    echo "    - Keeps .env secrets, tunnels/Caddy, CouchDB vaults, tokens, E2EE keys & blobs"
-    echo "    - Backs up data, rebuilds updated server container, and preserves pairing"
-    echo
-    echo "[2] Reconfigure / Re-run full setup wizard"
-    echo
-    echo "[3] Exit"
-    echo
-    read -r -p "Select action [1/2/3] (default 1): " EXIST_ACTION
-    EXIST_ACTION="${EXIST_ACTION:-1}"
-    case "$EXIST_ACTION" in
-      1) run_in_place_upgrade "standard" "$EXISTING_PATH" || true ;;
-      2) ;;
-      3) echo "Exiting installer."; exit 0 ;;
       *) echo "Invalid selection."; exit 1 ;;
     esac
   fi
