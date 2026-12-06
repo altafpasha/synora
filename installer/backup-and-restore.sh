@@ -36,7 +36,11 @@ if [[ "$ACTION" == "backup" ]]; then
 
   echo "Stopping $MODE services cleanly for consistent backup..."
   docker compose -f "$DEPLOY_DIR/docker-compose.yml" stop
-  tar -czf "$ARCHIVE" -C "$DEPLOY_DIR" data .env
+  BACKUP_ITEMS=(data)
+  if [[ -f "$DEPLOY_DIR/.env" ]]; then
+    BACKUP_ITEMS+=(.env)
+  fi
+  tar -czf "$ARCHIVE" -C "$DEPLOY_DIR" "${BACKUP_ITEMS[@]}"
   chmod 600 "$ARCHIVE"
   docker compose -f "$DEPLOY_DIR/docker-compose.yml" start
   echo "Backup created: $ARCHIVE"

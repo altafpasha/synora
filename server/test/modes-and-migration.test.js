@@ -462,5 +462,59 @@ describe("Synora deployment modes, WebSocket, and Lite -> Standard migration", (
     });
     assert.equal(freshPair.statusCode, 201);
     assert.equal(freshPair.json().vault.id, laptop.vault.id);
+
+    // Verify /api/devices/keys (POST + GET) and key replacement guard work on CouchDB Standard Mode too
+    const stdMlKem = "std_mlkem_".padEnd(1580, "C");
+    const stdX25519 = "std_x25519_".padEnd(44, "D");
+    const crypto = await import("node:crypto");
+    const stdFp = crypto
+      .createHash("sha256")
+      .update(`synora-device-fp-v2|${stdMlKem}|${stdX25519}`)
+      .digest("hex");
+    const stdKeys = {
+      suite: "ml-kem-768+x25519",
+      mlKem768Pub: stdMlKem,
+      x25519Pub: stdX25519,
+      fingerprint: stdFp,
+    };
+
+    const stdPostKeys = await stdApp.inject({
+      method: "POST",
+      url: "/api/devices/keys",
+      headers: { authorization: `Bearer ${laptop.deviceToken}` },
+      payload: { publicKeys: stdKeys },
+    });
+    assert.equal(stdPostKeys.statusCode, 200);
+    assert.equal(stdPostKeys.json().device.publicKeys.fingerprint, stdFp);
+
+    const stdGetKeys = await stdApp.inject({
+      method: "GET",
+      url: "/api/devices/keys",
+      headers: { authorization: `Bearer ${laptop.deviceToken}` },
+    });
+    assert.equal(stdGetKeys.statusCode, 200);
+    assert.equal(stdGetKeys.json().publicKeys.fingerprint, stdFp);
+
+    const otherMlKem = "other_mlkem_".padEnd(1580, "E");
+    const otherX25519 = "other_x25519_".padEnd(44, "F");
+    const otherFp = crypto
+      .createHash("sha256")
+      .update(`synora-device-fp-v2|${otherMlKem}|${otherX25519}`)
+      .digest("hex");
+    const stdSwapAttempt = await stdApp.inject({
+      method: "POST",
+      url: "/api/devices/keys",
+      headers: { authorization: `Bearer ${laptop.deviceToken}` },
+      payload: {
+        publicKeys: {
+          suite: "ml-kem-768+x25519",
+          mlKem768Pub: otherMlKem,
+          x25519Pub: otherX25519,
+          fingerprint: otherFp,
+        },
+      },
+    });
+    assert.equal(stdSwapAttempt.statusCode, 409);
+    assert.equal(stdSwapAttempt.json().error, "device_keys_already_registered");
   });
 });

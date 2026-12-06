@@ -134,13 +134,13 @@
             <div class="article-meta-bar">
               <span>Author: <a href="https://github.com/altafpasha" target="_blank" rel="noopener noreferrer">Altaf Pasha</a> (CodeSec)</span>
               <span>Updated: <time datetime="2026-12-07">2026-12-07</time></span>
-              <span>Release: v0.4.0</span>
+              <span>Release: v0.4.1</span>
             </div>
 
             <h2 id="bootstrap-installer-errors">Bootstrap Installer Errors</h2>
 <ul>
   <li><strong>"Root privileges are required":</strong> Pipe into <code>sudo bash</code>, not plain <code>bash</code>: <code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code>.</li>
-  <li><strong>"Unsupported operating system":</strong> Synora targets Ubuntu 22.04 LTS and 24.04 LTS. If testing on another Ubuntu/Debian derivative at your own risk, pass <code>--allow-unsupported-os</code>.</li>
+  <li><strong>"Unsupported operating system":</strong> Synora targets Ubuntu 22.04 LTS, 24.04 LTS, and 26.04 LTS. If testing on another Ubuntu/Debian derivative at your own risk, pass <code>--allow-unsupported-os</code>.</li>
   <li><strong>"Existing installation detected":</strong> By default <code>install.sh</code> refuses to overwrite <code>/opt/synora</code> without confirmation. Confirm interactively or pass <code>--confirm-existing</code> to update repository code while preserving <code>.env</code> and <code>data/</code>.</li>
 </ul>
 
@@ -183,6 +183,7 @@ sudo grep SYNORA_API_KEY /opt/synora/deployment/standard/.env</code></pre>
 
 <h2 id="sync-status-diagnostics-conflicts">Sync Status, Diagnostics &amp; Conflicts</h2>
 <ul>
+  <li><strong><code>Route POST:/api/devices/keys not found</code> when enabling E2EE:</strong> Your Obsidian plugin is calling the Quantum-Safe E2EE routes introduced in <code>v0.4.0</code> against an older running server container. Update and rebuild your server cleanly with <code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --upgrade</code> (or choose Upgrade in place interactively); existing vaults, tokens, and files are preserved.</li>
   <li><strong>Inspect sanitized diagnostics:</strong> Open <strong>Settings → Synora → Sync diagnostics</strong> in Obsidian to view recent sync phases, queue depth, and errors (tokens and note contents are never logged).</li>
   <li><strong>Device shows "Revoked":</strong> Another device revoked this device's token (WS close code <code>4001</code>). Disconnect and pair again as a new device.</li>
   <li><strong>Resolving <code>.conflict-</code> files:</strong> When two devices modify the same file concurrently, Synora saves the local version as <code>&lt;name&gt;.conflict-&lt;timestamp&gt;-&lt;device&gt;.&lt;ext&gt;</code>. Run <strong>Synora: Review sync conflicts</strong> from the command palette to compare, keep, or discard conflict copies.</li>

@@ -134,7 +134,7 @@
             <div class="article-meta-bar">
               <span>Author: <a href="https://github.com/altafpasha" target="_blank" rel="noopener noreferrer">Altaf Pasha</a> (CodeSec)</span>
               <span>Updated: <time datetime="2026-12-07">2026-12-07</time></span>
-              <span>Release: v0.4.0</span>
+              <span>Release: v0.4.1</span>
             </div>
 
             <h2 id="general-requirements">General &amp; Requirements</h2>
@@ -151,7 +151,7 @@
 <p>No. Selecting <strong>Cloudflare Quick Tunnel</strong> during installation gives you a working HTTPS URL (<code>https://...trycloudflare.com</code>) with zero domain or port-forwarding setup. For long-term daily use, a Permanent Cloudflare Tunnel or Caddy HTTPS with your own domain is recommended.</p>
 
 <h3>How much server RAM does Synora need?</h3>
-<p><strong>Lite Mode</strong> (SQLite WAL + Cloudflare Tunnel) runs on Ubuntu <code>22.04</code> or <code>24.04</code> servers starting at <code>1 GB RAM / 1 vCPU</code> (AMD64 or ARM64). <strong>Standard Mode</strong> (CouchDB 3.4 + Tunnel or Caddy) targets <code>2+ GB RAM / 2+ vCPU</code>.</p>
+<p><strong>Lite Mode</strong> (SQLite WAL + Cloudflare Tunnel) runs on Ubuntu <code>22.04</code>, <code>24.04</code>, or <code>26.04</code> LTS servers starting at <code>1 GB RAM / 1 vCPU</code> (AMD64 or ARM64). <strong>Standard Mode</strong> (CouchDB 3.4 + Tunnel or Caddy) targets <code>2+ GB RAM / 2+ vCPU</code>.</p>
 
 <h3>What is the maximum file size?</h3>
 <p>The Synora server defaults to a <strong>25 MB</strong> maximum request/payload limit (<code>DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024</code>) for uploads and blobs.</p>

@@ -5,12 +5,12 @@ set -Eeuo pipefail
 # Official endpoint: https://synora.codesec.me/install.sh
 # Usage:
 #   curl -fsSL https://synora.codesec.me/install.sh | sudo bash
-#   curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --version 0.4.0
+#   curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --version 0.4.1
 
 readonly SYNORA_REPO_OWNER="altafpasha"
 readonly SYNORA_REPO_NAME="synora"
 readonly SYNORA_REPO_URL="https://github.com/${SYNORA_REPO_OWNER}/${SYNORA_REPO_NAME}"
-readonly DEFAULT_SYNORA_VERSION="0.4.0"
+readonly DEFAULT_SYNORA_VERSION="0.4.1"
 readonly DEFAULT_INSTALL_DIR="/opt/synora"
 
 SYNORA_VERSION="${SYNORA_VERSION:-$DEFAULT_SYNORA_VERSION}"
@@ -19,6 +19,7 @@ EXPECTED_SHA256="${SYNORA_SHA256:-}"
 DOWNLOAD_METHOD="${SYNORA_DOWNLOAD_METHOD:-auto}"
 ALLOW_UNSUPPORTED_OS="${SYNORA_ALLOW_UNSUPPORTED_OS:-0}"
 CONFIRM_EXISTING="${SYNORA_CONFIRM_EXISTING:-0}"
+UPGRADE_MODE="${SYNORA_UPGRADE_MODE:-0}"
 DRY_RUN="${SYNORA_DRY_RUN:-0}"
 SKIP_EXEC="${SYNORA_SKIP_EXEC:-0}"
 
@@ -61,9 +62,10 @@ Options:
   -d, --dir <path>          Installation directory (default: ${DEFAULT_INSTALL_DIR})
       --sha256 <hex>        Verify downloaded archive against an expected SHA-256 checksum
       --git                 Clone repository via Git instead of downloading release tarball
-      --confirm-existing    Update an existing installation in place without prompting
+      --upgrade           Upgrade an existing Synora server in place (preserves .env and data/)
+      --confirm-existing  Update repository files in an existing install without prompting
       --allow-unsupported-os
-                            Bypass Ubuntu 22.04/24.04 OS version enforcement
+                            Bypass Ubuntu 22.04/24.04/26.04 OS version enforcement
       --dry-run             Run preflight checks without downloading or modifying files
   -h, --help                Show this help message
 
@@ -103,6 +105,11 @@ parse_args() {
         ;;
       --git)
         DOWNLOAD_METHOD="git"
+        shift
+        ;;
+      --upgrade)
+        UPGRADE_MODE="1"
+        CONFIRM_EXISTING="1"
         shift
         ;;
       --confirm-existing)
@@ -174,12 +181,12 @@ detect_os() {
     OS_PRETTY="$(awk -F= '/^PRETTY_NAME=/{gsub(/"/,"",$2); print $2; exit}' "$os_file")"
   fi
 
-  if [[ "$OS_ID" != "ubuntu" ]] || [[ "$OS_VERSION" != "22.04" && "$OS_VERSION" != "24.04" ]]; then
+  if [[ "$OS_ID" != "ubuntu" ]] || [[ "$OS_VERSION" != "22.04" && "$OS_VERSION" != "24.04" && "$OS_VERSION" != "26.04" ]]; then
     if [[ "$ALLOW_UNSUPPORTED_OS" == "1" ]]; then
       log_warn "Bypassing OS check for '${OS_PRETTY}' (ID=${OS_ID}, VERSION_ID=${OS_VERSION})."
     else
       log_error "Unsupported operating system: '${OS_PRETTY}' (ID=${OS_ID}, VERSION_ID=${OS_VERSION})."
-      log_error "Synora officially supports Ubuntu 22.04 LTS and Ubuntu 24.04 LTS."
+      log_error "Synora officially supports Ubuntu 22.04 LTS, Ubuntu 24.04 LTS, and Ubuntu 26.04 LTS."
       log_error "To override at your own risk, set SYNORA_ALLOW_UNSUPPORTED_OS=1 or pass --allow-unsupported-os."
       exit 1
     fi
@@ -245,7 +252,7 @@ check_dependencies() {
   apt-get install -y --no-install-recommends "${apt_pkgs[@]}" ca-certificates
 }
 
-prompt_yes_no() {
+prompt_choice() {
   local question="$1"
   local reply=""
 
@@ -261,11 +268,23 @@ prompt_yes_no() {
     return 1
   fi
 
-  [[ "$reply" =~ ^[Yy]$ ]]
+  printf '%s' "$reply"
+}
+
+detect_installed_version() {
+  local dir="$1"
+  local version="unknown"
+  if [[ -f "$dir/manifest.json" ]]; then
+    version="$(awk -F'"' '/"version"[[:space:]]*:/ { print $4; exit }' "$dir/manifest.json" || true)"
+  elif [[ -f "$dir/server/package.json" ]]; then
+    version="$(awk -F'"' '/"version"[[:space:]]*:/ { print $4; exit }' "$dir/server/package.json" || true)"
+  fi
+  printf '%s' "${version:-unknown}"
 }
 
 inspect_existing_installation() {
   EXISTING_STATE="none"
+  INSTALLED_VERSION="none"
   if [[ ! -e "$INSTALL_DIR" ]]; then
     return 0
   fi
@@ -279,6 +298,8 @@ inspect_existing_installation() {
     return 0
   fi
 
+  INSTALLED_VERSION="$(detect_installed_version "$INSTALL_DIR")"
+
   if [[ -f "$INSTALL_DIR/deployment/standard/.env" ]] || [[ -d "$INSTALL_DIR/deployment/standard/data/couchdb" && -n "$(ls -A "$INSTALL_DIR/deployment/standard/data/couchdb" 2>/dev/null)" ]]; then
     EXISTING_STATE="Standard Mode deployment"
   elif [[ -f "$INSTALL_DIR/deployment/lite/.env" ]] || [[ -f "$INSTALL_DIR/deployment/lite/data/api/synora.db" ]]; then
@@ -291,21 +312,56 @@ inspect_existing_installation() {
     EXISTING_STATE="Non-empty directory"
   fi
 
-  if [[ "$CONFIRM_EXISTING" == "1" ]]; then
-    log_info "Confirmed in-place update for existing installation at '${INSTALL_DIR}' (${EXISTING_STATE})."
+  if [[ "$UPGRADE_MODE" == "1" ]]; then
+    log_info "Upgrading existing Synora installation at '${INSTALL_DIR}' (${EXISTING_STATE}, installed=${INSTALLED_VERSION}) -> ${SYNORA_VERSION}."
     return 0
   fi
 
-  log_warn "Existing installation detected at '${INSTALL_DIR}' (${EXISTING_STATE})."
+  if [[ "$CONFIRM_EXISTING" == "1" ]]; then
+    if [[ "$EXISTING_STATE" == "Lite Mode deployment" || "$EXISTING_STATE" == "Standard Mode deployment" ]]; then
+      UPGRADE_MODE="1"
+    fi
+    log_info "Confirmed in-place update for existing installation at '${INSTALL_DIR}' (${EXISTING_STATE}, installed=${INSTALLED_VERSION})."
+    return 0
+  fi
+
+  log_warn "Existing installation detected at '${INSTALL_DIR}' (${EXISTING_STATE}, installed=${INSTALLED_VERSION})."
   if [[ "$DRY_RUN" == "1" ]]; then
-    log_error "Refusing to overwrite existing installation in dry-run without --confirm-existing."
+    log_error "Refusing to modify existing installation in dry-run without --upgrade or --confirm-existing."
     exit 1
   fi
 
-  if ! prompt_yes_no "Update repository files in '${INSTALL_DIR}' (preserving data/ and .env) and continue? [y/N]: "; then
-    log_error "Aborted without modifying existing installation at '${INSTALL_DIR}'."
+  printf '\nExisting Synora installation detected (%s, version: %s).\n' "$EXISTING_STATE" "$INSTALLED_VERSION" >&2
+  printf '  [1] Upgrade existing installation in place to %s (Recommended)\n' "$SYNORA_VERSION" >&2
+  printf '      (Preserves vaults, .env secrets, device tokens, E2EE keys & blobs)\n' >&2
+  printf '  [2] Update files & run full setup wizard\n' >&2
+  printf '  [3] Exit without modifying existing installation\n\n' >&2
+
+  local choice=""
+  if ! choice="$(prompt_choice "Select option [1/2/3] (default 1): ")"; then
+    log_error "Aborted (non-interactive shell; pass --upgrade to upgrade in place)."
     exit 1
   fi
+  choice="${choice:-1}"
+
+  case "$choice" in
+    1)
+      UPGRADE_MODE="1"
+      log_info "Proceeding with in-place upgrade to ${SYNORA_VERSION}..."
+      ;;
+    2)
+      UPGRADE_MODE="0"
+      log_info "Updating repository files and launching setup wizard..."
+      ;;
+    3)
+      log_info "Exiting without modifying existing installation at '${INSTALL_DIR}'."
+      exit 0
+      ;;
+    *)
+      log_error "Invalid selection '${choice}'. Aborted."
+      exit 1
+      ;;
+  esac
 }
 
 verify_checksum_if_available() {
@@ -475,11 +531,16 @@ run_installer() {
     return 0
   fi
 
+  local installer_args=()
+  if [[ "$UPGRADE_MODE" == "1" ]]; then
+    installer_args+=("--upgrade")
+  fi
+
   log_info "Launching Synora installer (${INSTALL_DIR}/installer/install.sh)..."
   if [[ ! -t 0 ]] && [[ -e /dev/tty ]] && (: </dev/tty) 2>/dev/null; then
-    bash "$INSTALL_DIR/installer/install.sh" </dev/tty
+    SYNORA_UPGRADE_MODE="$UPGRADE_MODE" bash "$INSTALL_DIR/installer/install.sh" "${installer_args[@]}" </dev/tty
   else
-    bash "$INSTALL_DIR/installer/install.sh"
+    SYNORA_UPGRADE_MODE="$UPGRADE_MODE" bash "$INSTALL_DIR/installer/install.sh" "${installer_args[@]}"
   fi
 }
 

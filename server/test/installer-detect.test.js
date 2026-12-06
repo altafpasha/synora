@@ -11,8 +11,9 @@ const execFileAsync = promisify(execFile);
 const THIS_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(THIS_DIR, "../..");
 const DETECT_SCRIPT = path.join(REPO_ROOT, "installer/lib/system-detect.sh");
+const BOOTSTRAP_SCRIPT = path.join(REPO_ROOT, "docs/install.sh");
 
-async function runDetect({ memTotalKb, memAvailKb, cpuCores, arch, rootDir }) {
+async function runDetect({ memTotalKb, memAvailKb, cpuCores, arch, rootDir, osRelease }) {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-detect-"));
   const meminfoPath = path.join(tmpDir, "meminfo");
   const osReleasePath = path.join(tmpDir, "os-release");
@@ -24,7 +25,7 @@ async function runDetect({ memTotalKb, memAvailKb, cpuCores, arch, rootDir }) {
   );
   await fs.writeFile(
     osReleasePath,
-    'ID=ubuntu\nVERSION_ID="24.04"\nPRETTY_NAME="Ubuntu 24.04 LTS"\n',
+    osRelease ?? 'ID=ubuntu\nVERSION_ID="24.04"\nPRETTY_NAME="Ubuntu 24.04 LTS"\nVERSION_CODENAME=noble\n',
     "utf8",
   );
 
@@ -171,5 +172,167 @@ describe("Synora installer system detection and mode recommendations", () => {
       rootDir: fakeRoot,
     });
     assert.equal(legacyReport.existingInstall, "legacy");
+  });
+
+  it("recognizes Ubuntu 22.04, 24.04, 26.04, and 26.04.1 LTS in system-detect and bootstrapper", async () => {
+    const supportedCases = [
+      {
+        version: "22.04",
+        codename: "jammy",
+        pretty: "Ubuntu 22.04.4 LTS",
+        arch: "x86_64",
+      },
+      {
+        version: "24.04",
+        codename: "noble",
+        pretty: "Ubuntu 24.04 LTS",
+        arch: "x86_64",
+      },
+      {
+        version: "26.04",
+        codename: "resolute",
+        pretty: "Ubuntu 26.04 LTS",
+        arch: "x86_64",
+      },
+      {
+        version: "26.04",
+        codename: "resolute",
+        pretty: "Ubuntu 26.04.1 LTS",
+        arch: "aarch64",
+      },
+    ];
+
+    for (const entry of supportedCases) {
+      const osRelease = `ID=ubuntu\nVERSION_ID="${entry.version}"\nPRETTY_NAME="${entry.pretty}"\nVERSION_CODENAME=${entry.codename}\nUBUNTU_CODENAME=${entry.codename}\n`;
+      const report = await runDetect({
+        memTotalKb: 2048 * 1024,
+        cpuCores: 2,
+        arch: entry.arch,
+        osRelease,
+      });
+      assert.equal(report.osId, "ubuntu");
+      assert.equal(report.osVersion, entry.version);
+      assert.equal(report.osCodename, entry.codename);
+      assert.equal(report.osSupported, true);
+
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-boot-"));
+      tempDirs.push(tmpDir);
+      const osFile = path.join(tmpDir, "os-release");
+      const targetDir = path.join(tmpDir, "opt-synora");
+      await fs.writeFile(osFile, osRelease, "utf8");
+
+      const { stdout } = await execFileAsync("bash", [BOOTSTRAP_SCRIPT, "--dry-run"], {
+        env: {
+          ...process.env,
+          SYNORA_OS_RELEASE_FILE: osFile,
+          SYNORA_ARCH: entry.arch,
+          SYNORA_INSTALL_DIR: targetDir,
+          SYNORA_ALLOW_NON_ROOT: "1",
+          SYNORA_NO_APT: "1",
+        },
+      });
+      assert.match(stdout, new RegExp(entry.pretty.replace(".", "\\.")));
+    }
+  });
+
+  it("rejects unsupported OS by default and permits --allow-unsupported-os override", async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-unsup-"));
+    tempDirs.push(tmpDir);
+    const osFile = path.join(tmpDir, "os-release");
+    const targetDir = path.join(tmpDir, "opt-synora");
+    const unsupportedOs = 'ID=ubuntu\nVERSION_ID="25.10"\nPRETTY_NAME="Ubuntu 25.10"\nVERSION_CODENAME=questing\n';
+    await fs.writeFile(osFile, unsupportedOs, "utf8");
+
+    const detectReport = await runDetect({
+      memTotalKb: 2048 * 1024,
+      cpuCores: 2,
+      arch: "x86_64",
+      osRelease: unsupportedOs,
+    });
+    assert.equal(detectReport.osSupported, false);
+
+    await assert.rejects(
+      execFileAsync("bash", [BOOTSTRAP_SCRIPT, "--dry-run"], {
+        env: {
+          ...process.env,
+          SYNORA_OS_RELEASE_FILE: osFile,
+          SYNORA_ARCH: "x86_64",
+          SYNORA_INSTALL_DIR: targetDir,
+          SYNORA_ALLOW_NON_ROOT: "1",
+          SYNORA_NO_APT: "1",
+        },
+      }),
+      (err) => {
+        assert.equal(err.code, 1);
+        assert.match(err.stderr, /Unsupported operating system: 'Ubuntu 25\.10'/);
+        assert.match(err.stderr, /Ubuntu 26\.04 LTS/);
+        return true;
+      },
+    );
+
+    const overrideRun = await execFileAsync(
+      "bash",
+      [BOOTSTRAP_SCRIPT, "--dry-run", "--allow-unsupported-os"],
+      {
+        env: {
+          ...process.env,
+          SYNORA_OS_RELEASE_FILE: osFile,
+          SYNORA_ARCH: "x86_64",
+          SYNORA_INSTALL_DIR: targetDir,
+          SYNORA_ALLOW_NON_ROOT: "1",
+          SYNORA_NO_APT: "1",
+        },
+      },
+    );
+    assert.match(overrideRun.stderr, /Bypassing OS check/);
+    assert.match(overrideRun.stdout, /Dry run complete/);
+  });
+
+  it("detects existing installation in bootstrapper and supports --upgrade flag", async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-upg-flag-"));
+    tempDirs.push(tmpDir);
+    const osFile = path.join(tmpDir, "os-release");
+    const targetDir = path.join(tmpDir, "opt-synora");
+    await fs.writeFile(
+      osFile,
+      'ID=ubuntu\nVERSION_ID="26.04"\nPRETTY_NAME="Ubuntu 26.04.1 LTS"\nVERSION_CODENAME=resolute\n',
+      "utf8",
+    );
+    await fs.mkdir(path.join(targetDir, "deployment/lite"), { recursive: true });
+    await fs.writeFile(path.join(targetDir, "deployment/lite/.env"), "SYNORA_MODE=lite\n");
+    await fs.writeFile(path.join(targetDir, "manifest.json"), JSON.stringify({ version: "0.3.1" }));
+
+    // Dry-run refuses without --upgrade / --confirm-existing
+    await assert.rejects(
+      execFileAsync("bash", [BOOTSTRAP_SCRIPT, "--dry-run"], {
+        env: {
+          ...process.env,
+          SYNORA_OS_RELEASE_FILE: osFile,
+          SYNORA_ARCH: "x86_64",
+          SYNORA_INSTALL_DIR: targetDir,
+          SYNORA_ALLOW_NON_ROOT: "1",
+          SYNORA_NO_APT: "1",
+        },
+      }),
+      (err) => {
+        assert.equal(err.code, 1);
+        assert.match(err.stderr, /Lite Mode deployment, installed=0\.3\.1/);
+        return true;
+      },
+    );
+
+    // Passing --upgrade cleanly confirms in-place upgrade
+    const upgRun = await execFileAsync("bash", [BOOTSTRAP_SCRIPT, "--dry-run", "--upgrade"], {
+      env: {
+        ...process.env,
+        SYNORA_OS_RELEASE_FILE: osFile,
+        SYNORA_ARCH: "x86_64",
+        SYNORA_INSTALL_DIR: targetDir,
+        SYNORA_ALLOW_NON_ROOT: "1",
+        SYNORA_NO_APT: "1",
+      },
+    });
+    assert.match(upgRun.stdout, /Upgrading existing Synora installation .*installed=0\.3\.1/);
+    assert.match(upgRun.stdout, /Dry run complete/);
   });
 });

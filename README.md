@@ -18,13 +18,13 @@ Synora lets you run your own private Obsidian sync server on an Ubuntu VPS in on
 curl -fsSL https://synora.codesec.me/install.sh | sudo bash
 ```
 
-Pinned by default to verified release tag `0.4.0` (override with `-s -- --version <tag>` or `SYNORA_VERSION=<tag>`). See the [Server Installation Guide](https://synora.codesec.me/docs/server-installation/) for options and manual verification.
+Pinned by default to verified release tag `0.4.1` (override with `-s -- --version <tag>` or `SYNORA_VERSION=<tag>`). See the [Server Installation Guide](https://synora.codesec.me/docs/server-installation/) for options and manual verification.
 
 ---
 
 ## Supported Platforms & Requirements
 
-- **Server OS & Architecture:** Ubuntu `22.04 LTS` and `24.04 LTS` on `AMD64` (`x86_64`) and `ARM64` (`aarch64`).
+- **Server OS & Architecture:** Ubuntu `22.04 LTS`, `24.04 LTS`, and `26.04 LTS` on `AMD64` (`x86_64`) and `ARM64` (`aarch64`).
 - **Server Resources:**
   - **Lite Mode:** Minimum `1 GB RAM` / `1 vCPU` (SQLite WAL + Cloudflare Tunnel).
   - **Standard Mode:** Recommended `2+ GB RAM` / `2+ vCPU` (CouchDB 3.4 + Cloudflare Tunnel or Caddy HTTPS).
@@ -97,10 +97,10 @@ Synora API (Node.js 22 + Fastify + WebSocket)
 
 ## How to Use
 
-### Step 1: Deploy the Synora Server (Ubuntu 22.04 / 24.04 VPS)
+### Step 1: Deploy the Synora Server (Ubuntu 22.04 / 24.04 / 26.04 LTS VPS)
 
 Requirements:
-- An Ubuntu 22.04 or 24.04 VPS (AMD64 or ARM64, minimum 1 GB RAM recommended).
+- An Ubuntu 22.04, 24.04, or 26.04 LTS VPS (AMD64 or ARM64, minimum 1 GB RAM recommended).
 - No domain name or open ports needed if using **Cloudflare Quick Tunnel** (default). Use a Cloudflare Tunnel token or open ports `80`/`443` for a permanent custom hostname.
 
 SSH into your VPS and run the one-line bootstrap installer:
@@ -113,7 +113,7 @@ Or install manually from Git:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
-git clone --branch 0.4.0 https://github.com/altafpasha/synora.git
+git clone --branch 0.4.1 https://github.com/altafpasha/synora.git
 cd synora
 sudo bash installer/install.sh
 ```
@@ -126,7 +126,7 @@ The installer detects your CPU, RAM, disk, architecture, OS, Docker, ports, and 
   Open Obsidian → **Settings → Community plugins → Turn on community plugins → Browse**, search for **"Synora"** (or open [`obsidian://show-plugin?id=synora`](obsidian://show-plugin?id=synora) / [community.obsidian.md/plugins/synora](https://community.obsidian.md/plugins/synora)), then click **Install** and **Enable**.
 
 - **Option B — Manual GitHub Release:**
-  Download `main.js`, `manifest.json`, and `styles.css` from the tagged [GitHub Release (`0.4.0`)](https://github.com/altafpasha/synora/releases) into `<YourVault>/.obsidian/plugins/synora/`.
+  Download `main.js`, `manifest.json`, and `styles.css` from the tagged [GitHub Release (`0.4.1`)](https://github.com/altafpasha/synora/releases) into `<YourVault>/.obsidian/plugins/synora/`.
 
 - **Option C — Build locally from source (requires Node.js 22+ and npm):**
 
@@ -169,6 +169,15 @@ Then in Obsidian: **Settings → Community plugins → Turn on community plugins
 
 ## Operations: Upgrade, Backup & Restore
 
+- **Upgrade existing server installation in place** (rebuilds the API container while preserving `deployment/<mode>/.env`, vaults, device tokens, E2EE key envelopes, and blobs — required when upgrading pre-`0.4.0` servers to expose Quantum-Safe `/api/devices/keys` routes):
+  ```bash
+  curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --upgrade
+  ```
+  (Interactive installs on an existing `/opt/synora` deployment also offer **[1] Upgrade existing installation in place** automatically.) Or manually if cloned via Git:
+  ```bash
+  cd /opt/synora && git fetch --tags && git checkout <tag>
+  sudo bash installer/install.sh --upgrade
+  ```
 - **Upgrade Lite Mode → Standard Mode** (preserves all vaults, devices, tokens, files, blobs, and audit logs):
   ```bash
   sudo bash installer/upgrade-to-standard.sh
