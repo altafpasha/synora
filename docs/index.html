@@ -3,393 +3,555 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Synora — Private, self-hosted sync for your Obsidian vault</title>
-  <meta name="description" content="Private, self-hosted Obsidian synchronization across Desktop, Android, and iOS with one-command Ubuntu deployment, QR device pairing, conflict preservation, and optional client-side end-to-end encryption.">
-  <meta property="og:title" content="Synora — Private sync for your Obsidian vault">
-  <meta property="og:description" content="Self-hosted Obsidian sync with Lite and Standard server modes, Cloudflare Tunnel HTTPS, QR pairing, and optional Web Crypto E2EE.">
+  <title>Synora — Your vault. Every device. Always in sync.</title>
+  <meta name="description" content="Self-hosted Obsidian vault synchronization across Desktop, Android, and iOS. Deploy on Ubuntu in one command with Cloudflare Tunnel HTTPS, QR pairing, offline queue, conflict preservation, and optional E2EE.">
+  <meta property="og:title" content="Synora — Your vault. Every device. Always in sync.">
+  <meta property="og:description" content="Your notes belong to you. Synchronize Obsidian across desktop and mobile using your own infrastructure.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://synora.codesec.me/">
   <link rel="canonical" href="https://synora.codesec.me/">
-  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="icon" href="./assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./assets/styles.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to content</a>
 
-  <header class="site-header">
-    <div class="container header-inner">
-      <a class="brand" href="/">
-        <img src="/assets/logo.svg" alt="" width="30" height="30">
-        <span>Synora</span>
-        <span class="brand-badge">v0.3.1</span>
-      </a>
-      <nav class="nav-links" aria-label="Primary navigation">
-        <a href="/" aria-current="page">Home</a>
-        <a href="/docs/">Docs</a>
-        <a href="/docs/getting-started/">Getting Started</a>
-        <a href="/docs/server-installation/">Server Install</a>
-        <a href="/docs/mobile-setup/">Mobile Setup</a>
-        <a href="/docs/troubleshooting/">Troubleshooting</a>
-        <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
-      </nav>
-      <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
-        Menu
-      </button>
-    </div>
-    <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
-      <a href="/">Home</a>
-      <a href="/docs/">Documentation Hub</a>
-      <a href="/docs/getting-started/">Getting Started</a>
-      <a href="/docs/server-installation/">Server Installation</a>
-      <a href="/docs/mobile-setup/">Mobile Setup</a>
-      <a href="/docs/qr-pairing/">QR Device Pairing</a>
-      <a href="/docs/encryption/">End-to-End Encryption</a>
-      <a href="/docs/troubleshooting/">Troubleshooting</a>
-      <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
-    </nav>
-  </header>
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="./">
+            <img src="./assets/logo.svg" alt="" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">v0.3.1</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="./" aria-current="page">Overview</a>
+            <a href="./docs/">Docs</a>
+            <a href="./docs/getting-started/">Getting Started</a>
+            <a href="./docs/server-installation/">Server Install</a>
+            <a href="./docs/mobile-setup/">Mobile Setup</a>
+            <a href="./docs/troubleshooting/">Troubleshooting</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
+          </nav>
+          <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+            Menu
+          </button>
+        </div>
+        <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+          <a href="./">Overview</a>
+          <a href="./docs/">Documentation Hub</a>
+          <a href="./docs/getting-started/">Getting Started</a>
+          <a href="./docs/server-installation/">Server Installation</a>
+          <a href="./docs/mobile-setup/">Mobile Setup</a>
+          <a href="./docs/qr-pairing/">QR Device Pairing</a>
+          <a href="./docs/encryption/">End-to-End Encryption</a>
+          <a href="./docs/troubleshooting/">Troubleshooting</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        </nav>
+      </header>
 
-  <main id="main-content">
-    <!-- 1. Hero -->
-    <section class="hero">
-      <div class="container">
-        <div class="eyebrow">Self-hosted Obsidian synchronization · Desktop, Android &amp; iOS</div>
-        <h1>Private sync for your Obsidian vault.</h1>
-        <p class="hero-lead">
-          Run your own Obsidian sync server on an Ubuntu VPS in one guided command, pair phones and computers with short-lived QR codes, preserve every offline edit safely, and optionally encrypt notes end-to-end before they leave your device.
-        </p>
-        <div class="btn-row">
-          <a class="btn btn-primary" href="/docs/getting-started/">Get Started</a>
-          <a class="btn btn-secondary" href="/docs/">Read Documentation</a>
-          <a class="btn btn-secondary" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">View on GitHub</a>
-        </div>
-        <div class="hero-meta" aria-label="Compatibility summary">
-          <span>Ubuntu 22.04 &amp; 24.04 LTS</span>
-          <span>·</span>
-          <span>AMD64 &amp; ARM64</span>
-          <span>·</span>
-          <span>Obsidian 1.5.0+ (Desktop, Android, iOS)</span>
-          <span>·</span>
-          <span>Lite (1 GB RAM) &amp; Standard (2+ GB RAM)</span>
-        </div>
-      </div>
-    </section>
+      <main id="main-content">
+        <!-- HERO: Orbital Synchronization -->
+        <section class="hero-orbit">
+          <div class="container">
+            <div class="hero-grid">
+              <div class="hero-copy">
+                <div class="pill-group" aria-label="Product category">
+                  <span class="editorial-pill">Self-Hosted</span>
+                  <span class="editorial-pill editorial-pill--lime">Obsidian Sync</span>
+                </div>
 
-    <!-- 2. One-command installation -->
-    <section class="section" id="install">
-      <div class="container">
-        <div class="section-header">
-          <div class="section-kicker">One-Command Installation</div>
-          <h2>Deploy on Ubuntu in minutes</h2>
-          <p>
-            The bootstrap script verifies Ubuntu 22.04/24.04 and AMD64/ARM64, downloads the pinned <code>0.3.1</code> release of Synora, protects existing deployments, and launches the interactive server installer.
-          </p>
-        </div>
+                <h1 class="hero-headline">
+                  <span class="line">Your vault.</span>
+                  <span class="line">Every device.</span>
+                  <span class="line"><span class="lime-highlight">Always in sync.</span></span>
+                </h1>
 
-        <div class="install-box">
-          <div class="install-box-top">
-            <div class="install-tags">
-              <span class="pill">Pinned release: v0.3.1</span>
-              <span class="pill">Ubuntu 22.04 / 24.04</span>
-              <span class="pill">AMD64 / ARM64</span>
-            </div>
-            <a href="/install.sh" target="_blank" rel="noopener noreferrer">Inspect install.sh</a>
-          </div>
-          <div class="code-bar">
-            <pre><code id="hero-install-cmd">curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
-            <button class="copy-btn" type="button" data-copy-target="#hero-install-cmd" aria-label="Copy install command">Copy</button>
-          </div>
-          <p style="margin: 12px 0 0; font-size: 0.9rem; color: var(--text-muted);">
-            Requires root/<code>sudo</code> on a VPS. Need a specific version or install path? Pass <code>-s -- --version 0.3.1 --dir /opt/synora</code>. See <a href="/docs/server-installation/">Server Installation</a>.
-          </p>
-        </div>
-      </div>
-    </section>
+                <p class="hero-sub">
+                  Your notes belong to you. Synchronize Obsidian across desktop and mobile using your own infrastructure.
+                </p>
 
-    <!-- 3. Feature overview -->
-    <section class="section" id="features">
-      <div class="container">
-        <div class="section-header">
-          <div class="section-kicker">Feature Overview</div>
-          <h2>Everything needed for private multi-device vault sync</h2>
-          <p>Designed around real-world VPS constraints, mobile OS lifecycle limits, and verifiable cryptographic primitives.</p>
-        </div>
-        <div class="grid grid-3">
-          <article class="card">
-            <h3>Adaptive Lite &amp; Standard Modes</h3>
-            <p>Hardware detection automatically recommends SQLite (WAL) for 1 GB RAM / 1 vCPU servers or CouchDB 3.4 for 2+ GB RAM / 2+ vCPU servers, with non-destructive upgrades anytime.</p>
-          </article>
-          <article class="card">
-            <h3>Zero-Config HTTPS</h3>
-            <p>Expose your server immediately via Cloudflare Quick Tunnel (no domain or open ports required), connect a Permanent Cloudflare Tunnel, or use direct Caddy Let's Encrypt HTTPS in Standard Mode.</p>
-          </article>
-          <article class="card">
-            <h3>Incremental Blob Sync</h3>
-            <p>Content-addressed SHA-256 blobs upload once, commits use optimistic revisions, and clients pull changes monotonically over HTTPS and authenticated WebSocket notifications.</p>
-          </article>
-          <article class="card">
-            <h3>QR Device Pairing</h3>
-            <p>Enroll phones and secondary computers in seconds using single-use, 5-minute <code>obsidian://synora-pair</code> codes generated in Obsidian or right in your SSH terminal.</p>
-          </article>
-          <article class="card">
-            <h3>Optional Web Crypto E2EE</h3>
-            <p>Encrypt notes, attachments, file sizes, timestamps, and paths client-side using <code>PBKDF2-SHA256</code>, <code>HKDF-SHA256</code>, <code>AES-256-GCM</code>, and <code>HMAC-SHA256</code> blinded paths.</p>
-          </article>
-          <article class="card">
-            <h3>Per-Device Revocation &amp; Audit</h3>
-            <p>Every device receives its own revocable bearer token (stored server-side as a SHA-256 hash). Revoke a lost device instantly and inspect vault events in the built-in audit viewer.</p>
-          </article>
-        </div>
-      </div>
-    </section>
+                <div class="btn-row">
+                  <a class="btn btn-lime" href="#install">Deploy Server</a>
+                  <a class="btn btn-outline" href="./docs/">Read Docs</a>
+                  <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
+                </div>
 
-    <!-- 4. How Synora works -->
-    <section class="section" id="how-it-works">
-      <div class="container">
-        <div class="section-header">
-          <div class="section-kicker">How Synora Works</div>
-          <h2>From fresh VPS to synced devices in four steps</h2>
-        </div>
-        <div class="grid grid-4">
-          <div class="card">
-            <div class="step-num">1</div>
-            <h3>Deploy the Server</h3>
-            <p>Run the bootstrap command on Ubuntu. Choose Lite or Standard Mode and select Quick Tunnel, Permanent Tunnel, or Caddy HTTPS.</p>
-          </div>
-          <div class="card">
-            <div class="step-num">2</div>
-            <h3>Create Your Vault</h3>
-            <p>Enter your Server URL and one-time <code>SYNORA_API_KEY</code> on your first Obsidian device, optionally setting an 8+ character E2EE passphrase.</p>
-          </div>
-          <div class="card">
-            <div class="step-num">3</div>
-            <h3>Pair via QR Code</h3>
-            <p>Generate a 5-minute single-use QR code in Obsidian or with <code>installer/pair.sh</code>, scan on another device, and confirm.</p>
-          </div>
-          <div class="card">
-            <div class="step-num">4</div>
-            <h3>Sync &amp; Recover</h3>
-            <p>Edits upload incrementally, queue safely when offline, and preserve concurrent changes in non-destructive <code>.conflict-</code> files.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 5. Desktop and mobile compatibility -->
-    <section class="section" id="compatibility">
-      <div class="container">
-        <div class="section-header">
-          <div class="section-kicker">Desktop &amp; Mobile Compatibility</div>
-          <h2>Built purely on Obsidian and browser WebView APIs</h2>
-          <p>With <code>isDesktopOnly: false</code> and zero Node.js or Electron imports inside the plugin bundle, the same plugin runs on Windows, macOS, Linux, Android, and iOS.</p>
-        </div>
-        <div class="grid grid-2">
-          <div class="card">
-            <h3>Desktop (Windows, macOS, Linux)</h3>
-            <p>Real-time WebSocket <code>sync_available</code> triggers, 15-second active polling fallback, ribbon sync action, and command palette tools for manual sync, QR pairing, scanning, and conflict recovery.</p>
-          </div>
-          <div class="card">
-            <h3>Mobile (Android &amp; iOS)</h3>
-            <p>Android Doze and iOS background suspension stop background WebViews, so Synora focuses on fast foreground sync, persisted offline queuing, and automatic flush on <code>visibilitychange</code>, <code>pageshow</code>, and <code>online</code> resume events.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 6. Optional end-to-end encryption -->
-    <section class="section" id="encryption">
-      <div class="container">
-        <div class="section-header">
-          <div class="section-kicker">Optional End-to-End Encryption</div>
-          <h2>Zero-knowledge storage when you enable a vault passphrase</h2>
-          <p>Passphrases never leave your device. Only salted key-derivation parameters and a non-secret verification envelope (<code>keyCheck</code>) are stored on the server.</p>
-        </div>
-        <div class="grid grid-3">
-          <div class="card">
-            <h3>Key Derivation</h3>
-            <p><code>PBKDF2-SHA256</code> with 210,000 iterations and a 16-byte random salt derives a 256-bit master key, split via <code>HKDF-SHA256</code> into separate content and path MAC keys.</p>
-          </div>
-          <div class="card">
-            <h3>SYN1 Encrypted Envelope</h3>
-            <p>Both file payloads and metadata (<code>path</code>, <code>size</code>, <code>mtimeMs</code>, <code>plaintextHash</code>) are encrypted with <code>AES-256-GCM</code> and a fresh 12-byte random IV per write.</p>
-          </div>
-          <div class="card">
-            <h3>Blinded Server Paths</h3>
-            <p>Vault file paths are converted locally to <code>e2ee/&lt;HMAC-SHA256&gt;</code> digests, so the server cannot read note titles, folder hierarchy, or attachment filenames.</p>
-          </div>
-        </div>
-        <p style="margin-top: 16px;">
-          <a href="/docs/encryption/">Read the End-to-End Encryption specification →</a>
-        </p>
-      </div>
-    </section>
-
-    <!-- 7. QR pairing & 8. Offline sync & conflicts -->
-    <section class="section" id="pairing-and-offline">
-      <div class="container">
-        <div class="grid grid-2">
-          <div class="card">
-            <div class="section-kicker">QR Pairing</div>
-            <h3>Fast enrollment without leaking secrets</h3>
-            <p style="margin-bottom: 12px;">
-              Scanning a Synora QR code opens Obsidian via <code>obsidian://synora-pair?url=...&amp;code=...&amp;exp=...&amp;vault=...</code>. Codes expire in 5 minutes, are single-use, and are rate-limited against guessing (15 failed attempts per 60 seconds).
-            </p>
-            <p style="margin-bottom: 14px;">
-              Permanent <code>SYNORA_API_KEY</code> setup keys, per-device tokens, and E2EE passphrases are never placed inside QR payloads.
-            </p>
-            <a href="/docs/qr-pairing/">Learn how QR pairing works →</a>
-          </div>
-          <div class="card">
-            <div class="section-kicker">Offline Sync &amp; Conflict Safety</div>
-            <h3>Persisted queue and non-destructive conflict copies</h3>
-            <p style="margin-bottom: 12px;">
-              Edits made offline stay in Synora's persisted <code>pendingQueue</code> with unique operation IDs, so mid-upload edits are rebased rather than dropped. Scans verify SHA-256 content hashes rather than timestamps alone.
-            </p>
-            <p style="margin-bottom: 14px;">
-              Concurrent edits or edit-vs-delete collisions create a recoverable <code>&lt;name&gt;.conflict-&lt;timestamp&gt;-&lt;device&gt;.&lt;ext&gt;</code> file surfaced in <strong>Synora: Review sync conflicts</strong>.
-            </p>
-            <a href="/docs/troubleshooting/">Explore sync diagnostics &amp; conflicts →</a>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 9. Architecture overview -->
-    <section class="section" id="architecture">
-      <div class="container">
-        <div class="section-header">
-          <div class="section-kicker">Architecture Overview</div>
-          <h2>One API surface, two adaptive storage backends</h2>
-          <p>The Obsidian plugin communicates over the exact same HTTPS + WSS API whether your server runs Lite Mode or Standard Mode.</p>
-        </div>
-
-        <div class="arch-diagram">
-          <div class="arch-flow">
-            <div class="arch-node">
-              <strong>Obsidian Clients (Desktop, Android, iOS)</strong>
-              <span>HTTPS + WSS (Bearer <code>syn_dev_...</code>) · Optional client-side Web Crypto E2EE · Offline <code>pendingQueue</code></span>
-            </div>
-            <div class="arch-arrow">▼ TLS termination (Zero Trust or Let's Encrypt)</div>
-            <div class="arch-node">
-              <strong>Cloudflare Tunnel (Quick / Named) or Caddy 2 (Standard Mode)</strong>
-              <span><code>X-Content-Type-Options: nosniff</code> · <code>Referrer-Policy: no-referrer</code> · <code>Cache-Control: no-store</code> on <code>/api/*</code></span>
-            </div>
-            <div class="arch-arrow">▼ Internal Docker bridge network → http://api:3000</div>
-            <div class="arch-node">
-              <strong>Synora API (Node.js 22 + Fastify 5 + @fastify/websocket)</strong>
-              <span>Content-addressed SHA-256 blobs (25 MB default max payload) · Optimistic revisions · Audit log</span>
-            </div>
-            <div class="arch-arrow">▼ Storage adapter (SYNORA_DB_DRIVER)</div>
-            <div class="arch-split">
-              <div class="arch-node">
-                <strong>Lite Mode (1 GB RAM / 1 vCPU)</strong>
-                <span>Built-in SQLite (<code>node:sqlite</code>, WAL mode) + local content-addressed blobs under <code>deployment/lite/data/api</code></span>
+                <div class="hero-notes">
+                  <div class="hero-note-item">
+                    <span class="editorial-pill">Ownership</span>
+                    <p>One guided Ubuntu deployment gives you private storage on SQLite or CouchDB with per-device revocable tokens.</p>
+                  </div>
+                  <div class="hero-note-item">
+                    <span class="editorial-pill">Protocol</span>
+                    <p>HTTPS &amp; WebSocket push, content-addressed SHA-256 blobs, QR enrollment, and optional client-side E2EE.</p>
+                  </div>
+                </div>
               </div>
-              <div class="arch-node">
-                <strong>Standard Mode (2+ GB RAM / 2+ vCPU)</strong>
-                <span>CouchDB 3.4 on private Docker network (port <code>5984</code> never exposed) + blob storage under <code>deployment/standard/data</code></span>
+
+              <!-- Interactive Orbital Centerpiece -->
+              <div class="orbit-stage-wrap">
+                <div class="orbit-stage" aria-label="Interactive orbital synchronization diagram">
+                  <svg class="orbit-svg" viewBox="0 0 500 500" fill="none" aria-hidden="true">
+                    <defs>
+                      <filter id="lime-glow" x="-40%" y="-40%" width="180%" height="180%">
+                        <feGaussianBlur stdDeviation="3.5" result="blur"/>
+                        <feMerge>
+                          <feMergeNode in="blur"/>
+                          <feMergeNode in="SourceGraphic"/>
+                        </feMerge>
+                      </filter>
+                    </defs>
+
+                    <!-- Concentric thin orbital paths & dotted outer ring -->
+                    <circle cx="250" cy="250" r="222" stroke="rgba(255,255,255,0.22)" stroke-width="1" stroke-dasharray="2.5 5.5"/>
+                    <circle cx="250" cy="250" r="168" stroke="rgba(255,255,255,0.14)" stroke-width="1"/>
+                    <circle cx="250" cy="250" r="108" stroke="rgba(255,255,255,0.09)" stroke-width="1"/>
+
+                    <!-- Sync connection lines from nodes to core -->
+                    <line x1="250" y1="62" x2="250" y2="206" stroke="rgba(181,255,0,0.38)" stroke-width="1" stroke-dasharray="3 4"/>
+                    <line x1="438" y1="250" x2="294" y2="250" stroke="rgba(181,255,0,0.38)" stroke-width="1" stroke-dasharray="3 4"/>
+                    <line x1="250" y1="438" x2="250" y2="294" stroke="rgba(181,255,0,0.38)" stroke-width="1" stroke-dasharray="3 4"/>
+                    <line x1="62" y1="250" x2="206" y2="250" stroke="rgba(181,255,0,0.55)" stroke-width="1.2"/>
+
+                    <!-- Animated outer orbital satellites -->
+                    <g class="orbit-ring-spin-slow">
+                      <circle cx="348" cy="51" r="11" stroke="rgba(181,255,0,0.45)" stroke-width="1"/>
+                      <circle cx="348" cy="51" r="4" fill="#B5FF00" filter="url(#lime-glow)"/>
+
+                      <circle cx="472" cy="250" r="3" fill="#B5FF00" filter="url(#lime-glow)"/>
+
+                      <circle cx="152" cy="449" r="3" fill="#B5FF00" filter="url(#lime-glow)"/>
+
+                      <circle cx="40" cy="182" r="3" fill="#B5FF00" filter="url(#lime-glow)"/>
+                    </g>
+
+                    <!-- Animated inner orbital nodes -->
+                    <g class="orbit-ring-spin-reverse">
+                      <circle cx="368" cy="132" r="10" stroke="rgba(181,255,0,0.5)" stroke-width="1"/>
+                      <circle cx="368" cy="132" r="3.8" fill="#B5FF00" filter="url(#lime-glow)"/>
+
+                      <circle cx="116" cy="348" r="10" stroke="rgba(181,255,0,0.5)" stroke-width="1"/>
+                      <circle cx="116" cy="348" r="3.8" fill="#B5FF00" filter="url(#lime-glow)"/>
+                    </g>
+                  </svg>
+
+                  <!-- Center Glowing Lime Core -->
+                  <div class="orbit-core">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path d="M5 10.5C6.2 7.3 9 5.5 12.2 5.5C15.1 5.5 17.5 6.9 18.7 9.2" stroke="#111111" stroke-width="2" stroke-linecap="round"/>
+                      <polyline points="16.2,9.3 19,9.6 19.3,6.8" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                      <path d="M19 13.5C17.8 16.7 15 18.5 11.8 18.5C8.9 18.5 6.5 17.1 5.3 14.8" stroke="#111111" stroke-width="2" stroke-linecap="round"/>
+                      <polyline points="7.8,14.7 5,14.4 4.7,17.2" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span class="orbit-core-label">Synora</span>
+                  </div>
+
+                  <!-- Device & Server Nodes -->
+                  <button
+                    class="orbit-node orbit-node--desktop is-active"
+                    type="button"
+                    data-orbit-node
+                    data-orbit-info="Desktop (Windows, macOS, Linux): Real-time /ws updates + 15s polling fallback."
+                  >
+                    <span class="dot-lime"></span>
+                    <span>Desktop</span>
+                  </button>
+
+                  <button
+                    class="orbit-node orbit-node--android"
+                    type="button"
+                    data-orbit-node
+                    data-orbit-info="Android: Foreground sync, offline pendingQueue, auto-flush on resume."
+                  >
+                    <span class="dot-lime"></span>
+                    <span>Android</span>
+                  </button>
+
+                  <button
+                    class="orbit-node orbit-node--ios"
+                    type="button"
+                    data-orbit-node
+                    data-orbit-info="iOS: Zero Node/Electron dependencies, camera QR pairing &amp; Web Crypto E2EE."
+                  >
+                    <span class="dot-lime"></span>
+                    <span>iOS</span>
+                  </button>
+
+                  <button
+                    class="orbit-node orbit-node--server"
+                    type="button"
+                    data-orbit-node
+                    data-orbit-info="Synora Server: Fastify + WebSocket over HTTPS (Lite SQLite or Standard CouchDB)."
+                  >
+                    <span class="dot-lime"></span>
+                    <span>Synora Server</span>
+                  </button>
+                </div>
+
+                <div class="orbit-readout" data-orbit-readout aria-live="polite">
+                  Desktop (Windows, macOS, Linux): Real-time /ws updates + 15s polling fallback.
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </div>
-    </section>
 
-    <!-- 10. Documentation links -->
-    <section class="section" id="documentation">
-      <div class="container">
-        <div class="section-header">
-          <div class="section-kicker">Documentation</div>
-          <h2>Guides for setup, encryption, and operations</h2>
-          <p>Browse the complete documentation or jump directly to the workflow you need.</p>
-        </div>
-        <div class="grid grid-3">
-          <a class="card card-link" href="/docs/getting-started/">
-            <h3>Getting Started</h3>
-            <p>End-to-end walkthrough from VPS deployment to syncing your first Obsidian vault.</p>
-          </a>
-          <a class="card card-link" href="/docs/server-installation/">
-            <h3>Server Installation</h3>
-            <p>One-line bootstrapper, hardware detection, version pinning, and manual install steps.</p>
-          </a>
-          <a class="card card-link" href="/docs/architecture/">
-            <h3>Lite vs Standard Architecture</h3>
-            <p>SQLite vs CouchDB resource profiles, memory limits, and choosing the right mode.</p>
-          </a>
-          <a class="card card-link" href="/docs/cloudflare-tunnel/">
-            <h3>Cloudflare Tunnel Configuration</h3>
-            <p>Quick Tunnels for instant trials and Permanent Tunnels for stable custom hostnames.</p>
-          </a>
-          <a class="card card-link" href="/docs/mobile-setup/">
-            <h3>Android &amp; iOS Setup</h3>
-            <p>Installing the plugin on mobile, scanning QR codes, and OS foreground resume behavior.</p>
-          </a>
-          <a class="card card-link" href="/docs/encryption/">
-            <h3>End-to-End Encryption</h3>
-            <p>Web Crypto key derivation, SYN1 envelope layout, path blinding, and passphrase rules.</p>
-          </a>
-        </div>
-        <p style="margin-top: 20px;">
-          <a class="btn btn-secondary" href="/docs/">Browse all 14 documentation guides →</a>
-        </p>
-      </div>
-    </section>
+          <!-- FLOATING OVERLAPPING CARDS -->
+          <div class="floating-deck-wrap">
+            <div class="floating-deck" role="list" aria-label="Core Synora principles">
+              <article class="float-card float-card--black" role="listitem">
+                <span class="editorial-pill">Self-Hosted</span>
+                <p>Your infrastructure. Your storage. Your control.</p>
+              </article>
 
-    <!-- 11. GitHub repository and contribution links -->
-    <section class="section" id="community">
-      <div class="container">
-        <div class="card">
-          <div class="section-kicker">Open Source &amp; Contributions</div>
-          <h2 style="margin: 0 0 10px;">Built in the open on GitHub</h2>
-          <p style="margin: 0 0 18px; color: var(--text-secondary); max-width: 66ch;">
-            Synora is open-source software licensed under the MIT License. Inspect the server, plugin, Docker Compose stacks, and automated test suites before deploying to your own infrastructure.
-          </p>
-          <div class="btn-row">
-            <a class="btn btn-primary" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">github.com/altafpasha/synora</a>
-            <a class="btn btn-secondary" href="https://github.com/altafpasha/synora/releases" target="_blank" rel="noopener noreferrer">Releases &amp; Checksums</a>
-            <a class="btn btn-secondary" href="https://github.com/altafpasha/synora/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a>
+              <article class="float-card float-card--white" role="listitem">
+                <span class="editorial-pill editorial-pill--dark">QR Pairing</span>
+                <p>Connect new devices with a short-lived pairing code.</p>
+              </article>
+
+              <article class="float-card float-card--lime" role="listitem">
+                <span class="editorial-pill editorial-pill--dark">End-to-End Encryption</span>
+                <p>Encrypt your vault locally before it leaves your device.</p>
+              </article>
+
+              <article class="float-card float-card--black" role="listitem">
+                <span class="editorial-pill">Offline Queue</span>
+                <p>Keep editing offline. Synchronize when you reconnect.</p>
+              </article>
+
+              <article class="float-card float-card--white" role="listitem">
+                <span class="editorial-pill editorial-pill--dark">Conflict Protection</span>
+                <p>Preserve concurrent edits instead of silently overwriting them.</p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- ARCHITECTURE SECTION -->
+        <section class="editorial-section reveal" id="architecture">
+          <div class="container">
+            <div class="section-top section-top--split">
+              <div>
+                <div class="pill-group">
+                  <span class="editorial-pill">Architecture</span>
+                  <span class="editorial-pill editorial-pill--lime">Topology</span>
+                </div>
+                <h2 class="section-title">One vault.<br>All your devices.</h2>
+              </div>
+              <p class="section-lead">
+                Every Obsidian client talks to the same Fastify + WebSocket API over TLS. Choose lightweight SQLite for 1 GB servers or CouchDB 3.4 for larger multi-device setups—and upgrade between them without re-pairing.
+              </p>
+            </div>
+
+            <div class="arch-canvas">
+              <svg class="arch-diagram-svg" viewBox="0 0 960 270" fill="none" role="img" aria-label="Architecture diagram connecting Desktop, Android, and iOS through HTTPS, WebSocket, and Cloudflare Tunnel to Synora Server and SQLite or CouchDB storage">
+                <!-- Left Device Nodes -->
+                <rect x="20" y="20" width="170" height="56" rx="12" fill="#171717" stroke="rgba(255,255,255,0.2)"/>
+                <circle cx="42" cy="48" r="4" fill="#B5FF00"/>
+                <text x="58" y="45" fill="#F7F7F5" font-family="Inter, sans-serif" font-size="14" font-weight="600">Desktop</text>
+                <text x="58" y="63" fill="#9B9B94" font-family="monospace" font-size="11">Win · macOS · Linux</text>
+
+                <rect x="20" y="106" width="170" height="56" rx="12" fill="#171717" stroke="rgba(255,255,255,0.2)"/>
+                <circle cx="42" cy="134" r="4" fill="#B5FF00"/>
+                <text x="58" y="131" fill="#F7F7F5" font-family="Inter, sans-serif" font-size="14" font-weight="600">Android</text>
+                <text x="58" y="149" fill="#9B9B94" font-family="monospace" font-size="11">Obsidian Mobile</text>
+
+                <rect x="20" y="192" width="170" height="56" rx="12" fill="#171717" stroke="rgba(255,255,255,0.2)"/>
+                <circle cx="42" cy="220" r="4" fill="#B5FF00"/>
+                <text x="58" y="217" fill="#F7F7F5" font-family="Inter, sans-serif" font-size="14" font-weight="600">iOS</text>
+                <text x="58" y="235" fill="#9B9B94" font-family="monospace" font-size="11">iPhone &amp; iPad</text>
+
+                <!-- Merging Connectors: Desktop, Android, iOS -> Edge Transport -->
+                <path d="M190 48 H248 V134 H308" stroke="rgba(255,255,255,0.34)" stroke-width="1.4"/>
+                <path d="M190 134 H308" stroke="#B5FF00" stroke-width="1.6"/>
+                <path d="M190 220 H248 V134" stroke="rgba(255,255,255,0.34)" stroke-width="1.4"/>
+
+                <text x="205" y="122" fill="#B5FF00" font-family="monospace" font-size="10">HTTPS + WSS</text>
+
+                <!-- Cloudflare Tunnel / Caddy Edge -->
+                <rect x="308" y="84" width="174" height="100" rx="14" fill="#171717" stroke="rgba(181,255,0,0.45)" stroke-dasharray="3 4"/>
+                <text x="326" y="114" fill="#B5FF00" font-family="monospace" font-size="10" font-weight="700">TLS EDGE</text>
+                <text x="326" y="136" fill="#F7F7F5" font-family="Inter, sans-serif" font-size="14" font-weight="600">Cloudflare Tunnel</text>
+                <text x="326" y="156" fill="#9B9B94" font-family="monospace" font-size="11">Quick / Named Tunnel</text>
+                <text x="326" y="172" fill="#9B9B94" font-family="monospace" font-size="11">or Caddy 2 (Standard)</text>
+
+                <line x1="482" y1="134" x2="528" y2="134" stroke="#B5FF00" stroke-width="1.6"/>
+
+                <!-- Synora Server -->
+                <rect x="528" y="76" width="186" height="116" rx="16" fill="#B5FF00"/>
+                <text x="546" y="106" fill="#121212" font-family="monospace" font-size="10" font-weight="700">NODE.JS 22 · PORT 3000</text>
+                <text x="546" y="132" fill="#121212" font-family="Inter, sans-serif" font-size="18" font-weight="700">Synora Server</text>
+                <text x="546" y="154" fill="#222222" font-family="monospace" font-size="11">Fastify 5 + WebSocket</text>
+                <text x="546" y="172" fill="#222222" font-family="monospace" font-size="11">SHA-256 blobs + Audit</text>
+
+                <!-- Synora Server -> Storage -->
+                <path d="M714 134 H746 V72 H772" stroke="rgba(255,255,255,0.45)" stroke-width="1.4"/>
+                <path d="M746 134 V196 H772" stroke="rgba(255,255,255,0.45)" stroke-width="1.4"/>
+
+                <!-- Lite Storage -->
+                <rect x="772" y="34" width="168" height="78" rx="12" fill="#171717" stroke="rgba(255,255,255,0.22)"/>
+                <text x="790" y="60" fill="#B5FF00" font-family="monospace" font-size="10" font-weight="700">LITE MODE</text>
+                <text x="790" y="81" fill="#F7F7F5" font-family="Inter, sans-serif" font-size="14" font-weight="600">SQLite (WAL)</text>
+                <text x="790" y="99" fill="#9B9B94" font-family="monospace" font-size="11">1 GB RAM / 1 vCPU</text>
+
+                <!-- Standard Storage -->
+                <rect x="772" y="156" width="168" height="78" rx="12" fill="#171717" stroke="rgba(255,255,255,0.22)"/>
+                <text x="790" y="182" fill="#B5FF00" font-family="monospace" font-size="10" font-weight="700">STANDARD MODE</text>
+                <text x="790" y="203" fill="#F7F7F5" font-family="Inter, sans-serif" font-size="14" font-weight="600">CouchDB 3.4</text>
+                <text x="790" y="221" fill="#9B9B94" font-family="monospace" font-size="11">2+ GB RAM / 2+ vCPU</text>
+              </svg>
+
+              <div class="arch-specs">
+                <div class="spec-cell">
+                  <strong><span class="dot-lime"></span>HTTPS Connections</strong>
+                  <p>Remote server URLs require <code>https://</code>; HTTP is limited to local loopback testing.</p>
+                </div>
+                <div class="spec-cell">
+                  <strong><span class="dot-lime"></span>WebSocket Updates</strong>
+                  <p>Authenticated <code>/ws</code> emits <code>sync_available</code> with 15s polling fallback.</p>
+                </div>
+                <div class="spec-cell">
+                  <strong><span class="dot-lime"></span>Cloudflare Tunnel</strong>
+                  <p>Instant Quick Tunnel or Permanent Named Tunnel with zero open firewall ports.</p>
+                </div>
+                <div class="spec-cell">
+                  <strong><span class="dot-lime"></span>SQLite Lite Mode</strong>
+                  <p>Built-in <code>node:sqlite</code> WAL + content blobs tuned for 384 MB container RAM.</p>
+                </div>
+                <div class="spec-cell">
+                  <strong><span class="dot-lime"></span>CouchDB Standard</strong>
+                  <p>Isolated CouchDB 3.4 on a private Docker bridge (port 5984 never exposed).</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PRODUCT FEATURES SECTION -->
+        <section class="editorial-section reveal" id="features">
+          <div class="container">
+            <div class="section-top section-top--split">
+              <div>
+                <div class="pill-group">
+                  <span class="editorial-pill">Capabilities</span>
+                  <span class="editorial-pill editorial-pill--lime">Production Ready</span>
+                </div>
+                <h2 class="section-title">Engineered for real<br>multi-device vaults.</h2>
+              </div>
+              <p class="section-lead">
+                Pure browser/Obsidian APIs with no Node.js or Electron dependencies inside the plugin, paired with deterministic server-side revision tracking.
+              </p>
+            </div>
+
+            <div class="feature-grid">
+              <article class="feature-card">
+                <div class="feature-head">
+                  <span class="editorial-pill editorial-pill--lime"><span class="dot-lime"></span>Sync</span>
+                  <span class="feature-index">01</span>
+                </div>
+                <h3>Self-Hosted Synchronization</h3>
+                <p>Incremental cursor feed (<code>/api/sync/changes</code>), SHA-256 verified binary blobs (25 MB default limit), and optimistic revision commits.</p>
+              </article>
+
+              <article class="feature-card">
+                <div class="feature-head">
+                  <span class="editorial-pill editorial-pill--lime"><span class="dot-lime"></span>Enrollment</span>
+                  <span class="feature-index">02</span>
+                </div>
+                <h3>QR Device Pairing</h3>
+                <p>Generate 5-minute single-use <code>obsidian://synora-pair</code> QR codes in Obsidian or SSH via <code>installer/pair.sh</code> without putting secrets in QR payloads.</p>
+              </article>
+
+              <article class="feature-card">
+                <div class="feature-head">
+                  <span class="editorial-pill editorial-pill--lime"><span class="dot-lime"></span>Resilience</span>
+                  <span class="feature-index">03</span>
+                </div>
+                <h3>Offline Recovery</h3>
+                <p>Edits persist in <code>pendingQueue</code> with unique operation IDs and flush automatically on startup, reconnect (<code>online</code>), or mobile foreground resume.</p>
+              </article>
+
+              <article class="feature-card">
+                <div class="feature-head">
+                  <span class="editorial-pill editorial-pill--lime"><span class="dot-lime"></span>Safety</span>
+                  <span class="feature-index">04</span>
+                </div>
+                <h3>Non-Destructive Conflict Handling</h3>
+                <p>Concurrent edits or edit-vs-delete collisions create recoverable <code>.conflict-&lt;timestamp&gt;-&lt;device&gt;</code> copies surfaced in the conflict modal.</p>
+              </article>
+
+              <article class="feature-card">
+                <div class="feature-head">
+                  <span class="editorial-pill editorial-pill--lime"><span class="dot-lime"></span>Zero-Knowledge</span>
+                  <span class="feature-index">05</span>
+                </div>
+                <h3>Optional End-to-End Encryption</h3>
+                <p>Enable a vault passphrase to encrypt payloads and metadata client-side via Web Crypto and obscure filenames with HMAC-SHA256 blinded paths.</p>
+              </article>
+
+              <article class="feature-card">
+                <div class="feature-head">
+                  <span class="editorial-pill editorial-pill--lime"><span class="dot-lime"></span>Adaptive</span>
+                  <span class="feature-index">06</span>
+                </div>
+                <h3>Lite &amp; Standard Server Modes</h3>
+                <p>Auto-selects Lite or Standard based on CPU and RAM, with verified one-command migration via <code>installer/upgrade-to-standard.sh</code>.</p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- INSTALLATION SECTION -->
+        <section class="editorial-section reveal" id="install">
+          <div class="container">
+            <div class="section-top section-top--split">
+              <div>
+                <div class="pill-group">
+                  <span class="editorial-pill">Ubuntu 22.04 / 24.04</span>
+                  <span class="editorial-pill editorial-pill--lime">AMD64 &amp; ARM64</span>
+                </div>
+                <h2 class="section-title">Your server.<br>One command.</h2>
+              </div>
+              <p class="section-lead">
+                The bootstrapper validates OS and CPU architecture, downloads the pinned <code>0.3.1</code> release tag, protects existing deployments from silent overwrites, and runs <code>installer/install.sh</code>.
+              </p>
+            </div>
+
+            <div class="terminal-card">
+              <div class="terminal-top">
+                <div class="terminal-dots" aria-hidden="true">
+                  <span></span><span></span><span></span>
+                </div>
+                <div class="pill-group">
+                  <span class="editorial-pill">Pinned: v0.3.1</span>
+                  <span class="editorial-pill editorial-pill--lime">Root / sudo</span>
+                </div>
+              </div>
+
+              <div class="terminal-bar">
+                <span class="terminal-prompt" aria-hidden="true">$</span>
+                <pre><code id="main-install-cmd" data-no-highlight>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
+                <button class="copy-btn" type="button" data-copy-target="#main-install-cmd" aria-label="Copy installation command">Copy</button>
+              </div>
+
+              <div class="btn-row" style="margin-top: 20px;">
+                <a class="btn btn-lime" href="./docs/server-installation/">Server Installation Docs</a>
+                <a class="btn btn-outline" href="./docs/getting-started/">Getting Started Guide</a>
+                <a class="btn btn-outline" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+                <a class="btn btn-outline" href="./install.sh" target="_blank" rel="noopener noreferrer">Inspect install.sh</a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECURITY SECTION -->
+        <section class="editorial-section reveal" id="security">
+          <div class="container">
+            <div class="section-top section-top--split">
+              <div>
+                <div class="pill-group">
+                  <span class="editorial-pill">Security</span>
+                  <span class="editorial-pill editorial-pill--lime">Optional E2EE</span>
+                </div>
+                <h2 class="section-title">Private by design.</h2>
+              </div>
+              <p class="section-lead">
+                End-to-end encryption is optional per vault. Standard vaults use TLS transport and revocable per-device tokens; when you supply a vault passphrase, all note content, metadata, and paths are encrypted locally before upload.
+              </p>
+            </div>
+
+            <div class="e2ee-flow" aria-label="Optional client-side encryption pipeline">
+              <div class="flow-step">
+                <span class="editorial-pill">01 · Client</span>
+                <strong>Your Device</strong>
+                <span>Markdown notes, attachments, and local paths in Obsidian.</span>
+              </div>
+              <div class="flow-arrow" aria-hidden="true">→</div>
+              <div class="flow-step flow-step--accent">
+                <span class="editorial-pill editorial-pill--lime">02 · Web Crypto</span>
+                <strong>Local Encryption</strong>
+                <span>Keys derived in browser/WebView; passphrase never sent to server.</span>
+              </div>
+              <div class="flow-arrow" aria-hidden="true">→</div>
+              <div class="flow-step">
+                <span class="editorial-pill">03 · SYN1 + HMAC</span>
+                <strong>Encrypted Data</strong>
+                <span><code>AES-256-GCM</code> payload &amp; metadata; <code>e2ee/&lt;hmac&gt;</code> path.</span>
+              </div>
+              <div class="flow-arrow" aria-hidden="true">→</div>
+              <div class="flow-step">
+                <span class="editorial-pill">04 · Storage</span>
+                <strong>Synora Server</strong>
+                <span>Stores opaque ciphertext blobs, salted KDF metadata, and <code>keyCheck</code>.</span>
+              </div>
+            </div>
+
+            <div class="crypto-grid">
+              <div class="spec-cell">
+                <strong><span class="dot-lime"></span>PBKDF2-SHA256</strong>
+                <p>210,000 iterations with a random 16-byte salt derive a 256-bit master secret from your 8+ char passphrase.</p>
+              </div>
+              <div class="spec-cell">
+                <strong><span class="dot-lime"></span>HKDF-SHA256</strong>
+                <p>Domain-separated subkeys (<code>synora-content-v1</code> &amp; <code>synora-path-v1</code>) isolate encryption and path MACs.</p>
+              </div>
+              <div class="spec-cell">
+                <strong><span class="dot-lime"></span>AES-256-GCM</strong>
+                <p><code>SYN1</code> envelope with fresh 12-byte random IVs authenticates file bytes and metadata (<code>path</code>, <code>size</code>, <code>mtimeMs</code>).</p>
+              </div>
+              <div class="spec-cell">
+                <strong><span class="dot-lime"></span>HMAC-SHA256 Paths</strong>
+                <p>Server-side file keys are blinded to <code>e2ee/&lt;digest&gt;</code>; pairing and audit logs never record passphrases or tokens.</p>
+              </div>
+            </div>
+
+            <div class="btn-row" style="margin-top: 24px;">
+              <a class="btn btn-outline" href="./docs/encryption/">Read Encryption Spec</a>
+              <a class="btn btn-outline" href="./docs/security-model/">Read Security Model</a>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-grid">
+            <div>
+              <strong style="color: var(--text);">Synora</strong>
+              <p style="margin: 8px 0 0; max-width: 42ch;">
+                Self-hosted vault synchronization for Obsidian across Desktop, Android, and iOS. MIT Licensed.
+              </p>
+            </div>
+            <div>
+              <strong style="color: var(--text); display: block; margin-bottom: 8px;">Documentation</strong>
+              <ul class="footer-links">
+                <li><a href="./docs/">Documentation Hub</a></li>
+                <li><a href="./docs/getting-started/">Getting Started</a></li>
+                <li><a href="./docs/server-installation/">Server Installation</a></li>
+                <li><a href="./docs/mobile-setup/">Android &amp; iOS Setup</a></li>
+                <li><a href="./docs/troubleshooting/">Troubleshooting</a></li>
+              </ul>
+            </div>
+            <div>
+              <strong style="color: var(--text); display: block; margin-bottom: 8px;">Resources</strong>
+              <ul class="footer-links">
+                <li><a href="./install.sh">Bootstrap Installer</a></li>
+                <li><a href="./docs/encryption/">End-to-End Encryption</a></li>
+                <li><a href="./docs/security-model/">Security Model</a></li>
+                <li><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
+              </ul>
+            </div>
+          </div>
+          <div class="footer-bottom">
+            <span>synora.codesec.me · Self-hosted Obsidian Sync</span>
+            <span>Release tag v0.3.1</span>
           </div>
         </div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer-grid">
-        <div>
-          <strong style="color: var(--text);">Synora</strong>
-          <p style="margin: 8px 0 0; max-width: 40ch;">
-            Private, self-hosted vault synchronization for Obsidian across Desktop, Android, and iOS.
-          </p>
-        </div>
-        <div>
-          <strong style="color: var(--text); display: block; margin-bottom: 8px;">Documentation</strong>
-          <ul class="footer-links">
-            <li><a href="/docs/">All Guides</a></li>
-            <li><a href="/docs/getting-started/">Getting Started</a></li>
-            <li><a href="/docs/server-installation/">Server Installation</a></li>
-            <li><a href="/docs/mobile-setup/">Mobile Setup</a></li>
-            <li><a href="/docs/troubleshooting/">Troubleshooting</a></li>
-          </ul>
-        </div>
-        <div>
-          <strong style="color: var(--text); display: block; margin-bottom: 8px;">Project</strong>
-          <ul class="footer-links">
-            <li><a href="/install.sh">Bootstrap Installer (install.sh)</a></li>
-            <li><a href="/docs/security-model/">Security Model</a></li>
-            <li><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
-            <li><a href="https://github.com/altafpasha/synora/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a></li>
-          </ul>
-        </div>
-      </div>
-      <div class="footer-bottom">
-        <span>synora.codesec.me · Self-hosted Obsidian Sync</span>
-        <span>Latest release tag: v0.3.1</span>
-      </div>
+      </footer>
     </div>
-  </footer>
+  </div>
 
-  <script src="/assets/app.js" defer></script>
+  <script src="./assets/app.js" defer></script>
 </body>
 </html>

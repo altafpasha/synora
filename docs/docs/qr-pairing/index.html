@@ -6,107 +6,110 @@
   <title>QR Device Pairing — Synora Docs</title>
   <meta name="description" content="How Synora QR device pairing works across Obsidian UI and VPS CLI, including payload structure and security guarantees.">
   <link rel="canonical" href="https://synora.codesec.me/docs/qr-pairing/">
-  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to content</a>
 
-  <header class="site-header">
-    <div class="container header-inner">
-      <a class="brand" href="/">
-        <img src="/assets/logo.svg" alt="" width="30" height="30">
-        <span>Synora</span>
-        <span class="brand-badge">Docs</span>
-      </a>
-      <nav class="nav-links" aria-label="Primary navigation">
-        <a href="/">Home</a>
-        <a href="/docs/">Docs</a>
-        <a href="/docs/getting-started/">Getting Started</a>
-        <a href="/docs/server-installation/">Server Install</a>
-        <a href="/docs/mobile-setup/">Mobile Setup</a>
-        <a href="/docs/troubleshooting/">Troubleshooting</a>
-        <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
-      </nav>
-      <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
-        Menu
-      </button>
-    </div>
-    <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
-      <a href="/">Home</a>
-      <a href="/docs/">Documentation Hub</a>
-      <a href="/docs/getting-started/">Getting Started</a>
-      <a href="/docs/server-installation/">Server Installation</a>
-      <a href="/docs/mobile-setup/">Mobile Setup</a>
-      <a href="/docs/qr-pairing/">QR Device Pairing</a>
-      <a href="/docs/encryption/">End-to-End Encryption</a>
-      <a href="/docs/troubleshooting/">Troubleshooting</a>
-      <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
-    </nav>
-  </header>
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="../../">
+            <img src="../../assets/logo.svg" alt="" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">Docs</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="../../">Overview</a>
+            <a href="../../docs/">Docs</a>
+            <a href="../../docs/getting-started/">Getting Started</a>
+            <a href="../../docs/server-installation/">Server Install</a>
+            <a href="../../docs/mobile-setup/">Mobile Setup</a>
+            <a href="../../docs/troubleshooting/">Troubleshooting</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
+          </nav>
+          <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+            Menu
+          </button>
+        </div>
+        <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+          <a href="../../">Overview</a>
+          <a href="../../docs/">Documentation Hub</a>
+          <a href="../../docs/getting-started/">Getting Started</a>
+          <a href="../../docs/server-installation/">Server Installation</a>
+          <a href="../../docs/mobile-setup/">Mobile Setup</a>
+          <a href="../../docs/qr-pairing/">QR Device Pairing</a>
+          <a href="../../docs/encryption/">End-to-End Encryption</a>
+          <a href="../../docs/troubleshooting/">Troubleshooting</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        </nav>
+      </header>
 
-  <main id="main-content" class="container">
-    <div class="docs-shell">
-      <div>
-        <button class="docs-sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-controls="docs-sidebar">
-          Documentation Menu
-        </button>
-        <aside class="docs-sidebar" id="docs-sidebar" data-docs-sidebar aria-label="Documentation navigation">
+      <main id="main-content" class="container">
+        <div class="docs-shell">
+          <div>
+            <button class="docs-sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-controls="docs-sidebar">
+              Documentation Menu
+            </button>
+            <aside class="docs-sidebar" id="docs-sidebar" data-docs-sidebar aria-label="Documentation navigation">
+  <input class="sidebar-search" type="search" data-sidebar-search placeholder="Filter guides..." aria-label="Filter documentation sidebar">
   <div class="sidebar-group">
     <p class="sidebar-title">Overview</p>
     <ul class="sidebar-list">
-      <li><a href="/docs/">Documentation Home</a></li>
-      <li><a href="/docs/getting-started/">Getting Started</a></li>
+      <li><a href="../../docs/">Documentation Home</a></li>
+      <li><a href="../../docs/getting-started/">Getting Started</a></li>
     </ul>
   </div>
   <div class="sidebar-group">
     <p class="sidebar-title">Server &amp; Networking</p>
     <ul class="sidebar-list">
-      <li><a href="/docs/server-installation/">Server Installation</a></li>
-      <li><a href="/docs/architecture/">Lite vs Standard Architecture</a></li>
-      <li><a href="/docs/cloudflare-tunnel/">Cloudflare Tunnel Configuration</a></li>
-      <li><a href="/docs/https-custom-domains/">HTTPS and Custom Domains</a></li>
+      <li><a href="../../docs/server-installation/">Server Installation</a></li>
+      <li><a href="../../docs/architecture/">Lite vs Standard Architecture</a></li>
+      <li><a href="../../docs/cloudflare-tunnel/">Cloudflare Tunnel Configuration</a></li>
+      <li><a href="../../docs/https-custom-domains/">HTTPS and Custom Domains</a></li>
     </ul>
   </div>
   <div class="sidebar-group">
     <p class="sidebar-title">Clients &amp; Pairing</p>
     <ul class="sidebar-list">
-      <li><a href="/docs/desktop-installation/">Desktop Installation</a></li>
-      <li><a href="/docs/mobile-setup/">Android and iOS Setup</a></li>
-      <li><a href="/docs/qr-pairing/" aria-current="page">QR Device Pairing</a></li>
+      <li><a href="../../docs/desktop-installation/">Desktop Installation</a></li>
+      <li><a href="../../docs/mobile-setup/">Android and iOS Setup</a></li>
+      <li><a href="../../docs/qr-pairing/" aria-current="page">QR Device Pairing</a></li>
     </ul>
   </div>
   <div class="sidebar-group">
     <p class="sidebar-title">Security &amp; Operations</p>
     <ul class="sidebar-list">
-      <li><a href="/docs/encryption/">End-to-End Encryption</a></li>
-      <li><a href="/docs/security-model/">Security Model</a></li>
-      <li><a href="/docs/backup-restore/">Backup and Restore</a></li>
-      <li><a href="/docs/upgrade/">Lite to Standard Upgrade</a></li>
+      <li><a href="../../docs/encryption/">End-to-End Encryption</a></li>
+      <li><a href="../../docs/security-model/">Security Model</a></li>
+      <li><a href="../../docs/backup-restore/">Backup and Restore</a></li>
+      <li><a href="../../docs/upgrade/">Lite to Standard Upgrade</a></li>
     </ul>
   </div>
   <div class="sidebar-group">
     <p class="sidebar-title">Support</p>
     <ul class="sidebar-list">
-      <li><a href="/docs/troubleshooting/">Troubleshooting</a></li>
-      <li><a href="/docs/faq/">FAQ</a></li>
+      <li><a href="../../docs/troubleshooting/">Troubleshooting</a></li>
+      <li><a href="../../docs/faq/">FAQ</a></li>
     </ul>
   </div>
 </aside>
-      </div>
+          </div>
 
-      <article class="docs-article">
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
-          <a href="/">Home</a>
-          <span>/</span>
-          <a href="/docs/">Docs</a>
-          <span>/</span><span>QR Device Pairing</span>
-        </nav>
+          <article class="docs-article">
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="../../">Overview</a>
+              <span>/</span>
+              <a href="../../docs/">Docs</a>
+              <span>/</span><span>QR Device Pairing</span>
+            </nav>
 
-        <h1>QR Device Pairing</h1>
-        <p class="docs-lead">Add new laptops, phones, and tablets using single-use, 5-minute enrollment codes that never expose permanent credentials.</p>
+            <h1>QR Device Pairing</h1>
+            <p class="docs-lead">Add new laptops, phones, and tablets using single-use, 5-minute enrollment codes that never expose permanent credentials.</p>
 
-        <h2>Generating a Pairing Code</h2>
+            <h2 id="generating-a-pairing-code">Generating a Pairing Code</h2>
 <p>You can generate a pairing QR code from either an already-connected Obsidian client or directly on the VPS via SSH.</p>
 
 <h3>Method 1: Inside Obsidian</h3>
@@ -125,7 +128,7 @@
   <li><code>--url https://sync.example.com</code> — override the public server URL.</li>
 </ul>
 
-<h2>Payload Structure &amp; Security</h2>
+<h2 id="payload-structure-security">Payload Structure &amp; Security</h2>
 <p>Synora encodes enrollment metadata using the Obsidian custom protocol handler:</p>
 <div class="code-wrap">
   <pre><code>obsidian://synora-pair?url=https%3A%2F%2Fsync.example.com&amp;code=ABCD-EFGH-JKLM&amp;exp=2026-12-06T18%3A00%3A00.000Z&amp;vault=My+Vault</code></pre>
@@ -139,23 +142,33 @@
   <li><strong>Brute-force protection:</strong> <code>POST /api/pair/complete</code> is rate-limited to 15 failed attempts per 60-second sliding window per IP.</li>
 </ul>
 
-        <nav class="docs-pager" aria-label="Pagination">
-<a class="pager-link" href="/docs/mobile-setup/"><span class="pager-label">Previous</span><span class="pager-title">← Android and iOS Setup</span></a>
-<a class="pager-link" href="/docs/encryption/" style="text-align: right;"><span class="pager-label">Next</span><span class="pager-title">End-to-End Encryption →</span></a>
+            <nav class="docs-pager" aria-label="Pagination">
+<a class="pager-link" href="../../docs/mobile-setup/"><span class="pager-label">Previous</span><span class="pager-title">← Android and iOS Setup</span></a>
+<a class="pager-link" href="../../docs/encryption/" style="text-align: right;"><span class="pager-label">Next</span><span class="pager-title">End-to-End Encryption →</span></a>
 </nav>
-      </article>
-    </div>
-  </main>
+          </article>
 
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
-        <span>Synora Documentation · <a href="/">synora.codesec.me</a></span>
-        <span><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="/install.sh">install.sh</a></span>
-      </div>
-    </div>
-  </footer>
+          <aside class="docs-toc" aria-label="On this page">
+  <p class="toc-title">On this page</p>
+  <ul class="toc-list">
+    <li><a href="#generating-a-pairing-code">Generating a Pairing Code</a></li>
+    <li><a href="#payload-structure-security">Payload Structure &amp; Security</a></li>
+  </ul>
+</aside>
+        </div>
+      </main>
 
-  <script src="/assets/app.js" defer></script>
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+            <span>Synora Documentation · <a href="../../">synora.codesec.me</a></span>
+            <span><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="../../install.sh">install.sh</a></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script src="../../assets/app.js" defer></script>
 </body>
 </html>

@@ -6,107 +6,110 @@
   <title>Lite vs Standard Architecture — Synora Docs</title>
   <meta name="description" content="Technical comparison of Synora Lite Mode (SQLite WAL) and Standard Mode (CouchDB 3.4) including Docker Compose profiles, memory caps, and API parity.">
   <link rel="canonical" href="https://synora.codesec.me/docs/architecture/">
-  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to content</a>
 
-  <header class="site-header">
-    <div class="container header-inner">
-      <a class="brand" href="/">
-        <img src="/assets/logo.svg" alt="" width="30" height="30">
-        <span>Synora</span>
-        <span class="brand-badge">Docs</span>
-      </a>
-      <nav class="nav-links" aria-label="Primary navigation">
-        <a href="/">Home</a>
-        <a href="/docs/">Docs</a>
-        <a href="/docs/getting-started/">Getting Started</a>
-        <a href="/docs/server-installation/">Server Install</a>
-        <a href="/docs/mobile-setup/">Mobile Setup</a>
-        <a href="/docs/troubleshooting/">Troubleshooting</a>
-        <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
-      </nav>
-      <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
-        Menu
-      </button>
-    </div>
-    <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
-      <a href="/">Home</a>
-      <a href="/docs/">Documentation Hub</a>
-      <a href="/docs/getting-started/">Getting Started</a>
-      <a href="/docs/server-installation/">Server Installation</a>
-      <a href="/docs/mobile-setup/">Mobile Setup</a>
-      <a href="/docs/qr-pairing/">QR Device Pairing</a>
-      <a href="/docs/encryption/">End-to-End Encryption</a>
-      <a href="/docs/troubleshooting/">Troubleshooting</a>
-      <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
-    </nav>
-  </header>
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="../../">
+            <img src="../../assets/logo.svg" alt="" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">Docs</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="../../">Overview</a>
+            <a href="../../docs/">Docs</a>
+            <a href="../../docs/getting-started/">Getting Started</a>
+            <a href="../../docs/server-installation/">Server Install</a>
+            <a href="../../docs/mobile-setup/">Mobile Setup</a>
+            <a href="../../docs/troubleshooting/">Troubleshooting</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
+          </nav>
+          <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+            Menu
+          </button>
+        </div>
+        <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+          <a href="../../">Overview</a>
+          <a href="../../docs/">Documentation Hub</a>
+          <a href="../../docs/getting-started/">Getting Started</a>
+          <a href="../../docs/server-installation/">Server Installation</a>
+          <a href="../../docs/mobile-setup/">Mobile Setup</a>
+          <a href="../../docs/qr-pairing/">QR Device Pairing</a>
+          <a href="../../docs/encryption/">End-to-End Encryption</a>
+          <a href="../../docs/troubleshooting/">Troubleshooting</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        </nav>
+      </header>
 
-  <main id="main-content" class="container">
-    <div class="docs-shell">
-      <div>
-        <button class="docs-sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-controls="docs-sidebar">
-          Documentation Menu
-        </button>
-        <aside class="docs-sidebar" id="docs-sidebar" data-docs-sidebar aria-label="Documentation navigation">
+      <main id="main-content" class="container">
+        <div class="docs-shell">
+          <div>
+            <button class="docs-sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-controls="docs-sidebar">
+              Documentation Menu
+            </button>
+            <aside class="docs-sidebar" id="docs-sidebar" data-docs-sidebar aria-label="Documentation navigation">
+  <input class="sidebar-search" type="search" data-sidebar-search placeholder="Filter guides..." aria-label="Filter documentation sidebar">
   <div class="sidebar-group">
     <p class="sidebar-title">Overview</p>
     <ul class="sidebar-list">
-      <li><a href="/docs/">Documentation Home</a></li>
-      <li><a href="/docs/getting-started/">Getting Started</a></li>
+      <li><a href="../../docs/">Documentation Home</a></li>
+      <li><a href="../../docs/getting-started/">Getting Started</a></li>
     </ul>
   </div>
   <div class="sidebar-group">
     <p class="sidebar-title">Server &amp; Networking</p>
     <ul class="sidebar-list">
-      <li><a href="/docs/server-installation/">Server Installation</a></li>
-      <li><a href="/docs/architecture/" aria-current="page">Lite vs Standard Architecture</a></li>
-      <li><a href="/docs/cloudflare-tunnel/">Cloudflare Tunnel Configuration</a></li>
-      <li><a href="/docs/https-custom-domains/">HTTPS and Custom Domains</a></li>
+      <li><a href="../../docs/server-installation/">Server Installation</a></li>
+      <li><a href="../../docs/architecture/" aria-current="page">Lite vs Standard Architecture</a></li>
+      <li><a href="../../docs/cloudflare-tunnel/">Cloudflare Tunnel Configuration</a></li>
+      <li><a href="../../docs/https-custom-domains/">HTTPS and Custom Domains</a></li>
     </ul>
   </div>
   <div class="sidebar-group">
     <p class="sidebar-title">Clients &amp; Pairing</p>
     <ul class="sidebar-list">
-      <li><a href="/docs/desktop-installation/">Desktop Installation</a></li>
-      <li><a href="/docs/mobile-setup/">Android and iOS Setup</a></li>
-      <li><a href="/docs/qr-pairing/">QR Device Pairing</a></li>
+      <li><a href="../../docs/desktop-installation/">Desktop Installation</a></li>
+      <li><a href="../../docs/mobile-setup/">Android and iOS Setup</a></li>
+      <li><a href="../../docs/qr-pairing/">QR Device Pairing</a></li>
     </ul>
   </div>
   <div class="sidebar-group">
     <p class="sidebar-title">Security &amp; Operations</p>
     <ul class="sidebar-list">
-      <li><a href="/docs/encryption/">End-to-End Encryption</a></li>
-      <li><a href="/docs/security-model/">Security Model</a></li>
-      <li><a href="/docs/backup-restore/">Backup and Restore</a></li>
-      <li><a href="/docs/upgrade/">Lite to Standard Upgrade</a></li>
+      <li><a href="../../docs/encryption/">End-to-End Encryption</a></li>
+      <li><a href="../../docs/security-model/">Security Model</a></li>
+      <li><a href="../../docs/backup-restore/">Backup and Restore</a></li>
+      <li><a href="../../docs/upgrade/">Lite to Standard Upgrade</a></li>
     </ul>
   </div>
   <div class="sidebar-group">
     <p class="sidebar-title">Support</p>
     <ul class="sidebar-list">
-      <li><a href="/docs/troubleshooting/">Troubleshooting</a></li>
-      <li><a href="/docs/faq/">FAQ</a></li>
+      <li><a href="../../docs/troubleshooting/">Troubleshooting</a></li>
+      <li><a href="../../docs/faq/">FAQ</a></li>
     </ul>
   </div>
 </aside>
-      </div>
+          </div>
 
-      <article class="docs-article">
-        <nav class="breadcrumbs" aria-label="Breadcrumb">
-          <a href="/">Home</a>
-          <span>/</span>
-          <a href="/docs/">Docs</a>
-          <span>/</span><span>Lite vs Standard Architecture</span>
-        </nav>
+          <article class="docs-article">
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="../../">Overview</a>
+              <span>/</span>
+              <a href="../../docs/">Docs</a>
+              <span>/</span><span>Lite vs Standard Architecture</span>
+            </nav>
 
-        <h1>Lite vs Standard Architecture</h1>
-        <p class="docs-lead">How Synora adapts its storage engine and Docker resource caps to fit both 1 GB RAM VPS instances and multi-core servers.</p>
+            <h1>Lite vs Standard Architecture</h1>
+            <p class="docs-lead">How Synora adapts its storage engine and Docker resource caps to fit both 1 GB RAM VPS instances and multi-core servers.</p>
 
-        <h2>Shared API Layer</h2>
+            <h2 id="shared-api-layer">Shared API Layer</h2>
 <p>Both Lite Mode and Standard Mode build and run the exact same Fastify 5 + WebSocket server from <code>server/Dockerfile</code> (<code>node:22-alpine</code>, running as non-root user <code>node</code>, listening internally on port <code>3000</code>). The Obsidian plugin does not know or care which backend driver is active.</p>
 
 <div class="table-wrap">
@@ -158,7 +161,7 @@
   </table>
 </div>
 
-<h2>Environment Variables</h2>
+<h2 id="environment-variables">Environment Variables</h2>
 <p><code>installer/install.sh</code> writes environment variables with <code>umask 077</code> and file permissions <code>0600</code>.</p>
 <h3>Lite Mode (<code>deployment/lite/.env</code>)</h3>
 <div class="code-wrap">
@@ -183,30 +186,41 @@ ACME_EMAIL=</code></pre>
   <button class="copy-btn" type="button">Copy</button>
 </div>
 
-<h2>Choosing a Mode</h2>
+<h2 id="choosing-a-mode">Choosing a Mode</h2>
 <ul>
   <li><strong>Choose Lite Mode</strong> for single-user or small-team vaults on low-cost 1 GB RAM / 1 vCPU VPS instances, or when you want minimal disk and RAM overhead with SQLite.</li>
   <li><strong>Choose Standard Mode</strong> if your VPS has 2+ GB RAM and 2+ vCPU, you have larger vaults or more concurrent devices, or you want direct <strong>Caddy HTTPS</strong> without Cloudflare Tunnel.</li>
 </ul>
-<p>You can start on Lite Mode and migrate to Standard Mode anytime using <a href="/docs/upgrade/">Lite to Standard Upgrade</a>.</p>
+<p>You can start on Lite Mode and migrate to Standard Mode anytime using <a href="../upgrade/">Lite to Standard Upgrade</a>.</p>
 
-        <nav class="docs-pager" aria-label="Pagination">
-<a class="pager-link" href="/docs/server-installation/"><span class="pager-label">Previous</span><span class="pager-title">← Server Installation</span></a>
-<a class="pager-link" href="/docs/cloudflare-tunnel/" style="text-align: right;"><span class="pager-label">Next</span><span class="pager-title">Cloudflare Tunnel Configuration →</span></a>
+            <nav class="docs-pager" aria-label="Pagination">
+<a class="pager-link" href="../../docs/server-installation/"><span class="pager-label">Previous</span><span class="pager-title">← Server Installation</span></a>
+<a class="pager-link" href="../../docs/cloudflare-tunnel/" style="text-align: right;"><span class="pager-label">Next</span><span class="pager-title">Cloudflare Tunnel Configuration →</span></a>
 </nav>
-      </article>
-    </div>
-  </main>
+          </article>
 
-  <footer class="site-footer">
-    <div class="container">
-      <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
-        <span>Synora Documentation · <a href="/">synora.codesec.me</a></span>
-        <span><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="/install.sh">install.sh</a></span>
-      </div>
-    </div>
-  </footer>
+          <aside class="docs-toc" aria-label="On this page">
+  <p class="toc-title">On this page</p>
+  <ul class="toc-list">
+    <li><a href="#shared-api-layer">Shared API Layer</a></li>
+    <li><a href="#environment-variables">Environment Variables</a></li>
+    <li><a href="#choosing-a-mode">Choosing a Mode</a></li>
+  </ul>
+</aside>
+        </div>
+      </main>
 
-  <script src="/assets/app.js" defer></script>
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+            <span>Synora Documentation · <a href="../../">synora.codesec.me</a></span>
+            <span><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="../../install.sh">install.sh</a></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script src="../../assets/app.js" defer></script>
 </body>
 </html>
