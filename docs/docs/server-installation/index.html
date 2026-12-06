@@ -124,14 +124,14 @@
   <li><strong>Architecture check:</strong> Verifies <code>x86_64</code>/<code>amd64</code> (<code>AMD64</code>) or <code>aarch64</code>/<code>arm64</code> (<code>ARM64</code>).</li>
   <li><strong>Dependency check:</strong> Checks for <code>curl</code>, <code>git</code>, <code>tar</code>, <code>openssl</code>, and <code>sha256sum</code> (or <code>shasum</code>). On Ubuntu, missing base packages are installed via <code>apt-get</code>.</li>
   <li><strong>Existing installation protection:</strong> Inspects <code>/opt/synora</code> (or your chosen <code>--dir</code>) for existing <code>deployment/lite</code>, <code>deployment/standard</code>, or legacy state. It refuses to overwrite without explicit confirmation and always preserves <code>.env</code>, <code>data/</code>, and <code>backups/</code> when updating repository files.</li>
-  <li><strong>Pinned download &amp; verification:</strong> Downloads release tag <code>0.3.1</code> into a temporary directory cleaned up via shell <code>EXIT</code>/<code>INT</code>/<code>TERM</code> traps, verifies published <code>SHA256SUMS</code> (when available for the tag) or an explicit <code>--sha256</code> digest, and validates the extracted repository structure.</li>
+  <li><strong>Pinned download &amp; verification:</strong> Downloads release tag <code>0.4.0</code> into a temporary directory cleaned up via shell <code>EXIT</code>/<code>INT</code>/<code>TERM</code> traps, verifies published <code>SHA256SUMS</code> (when available for the tag) or an explicit <code>--sha256</code> digest, and validates the extracted repository structure.</li>
   <li><strong>Guided setup handoff:</strong> Reattaches <code>/dev/tty</code> when piped through <code>curl | sudo bash</code> and executes <code>installer/install.sh</code>, which handles hardware sizing, Docker Engine + Compose installation, <code>.env</code> creation (mode <code>0600</code>), and container startup.</li>
 </ol>
 
 <h2 id="version-selection-and-options">Version Selection and Options</h2>
-<p>Stable installs default to verified tag <code>0.3.1</code> rather than tracking mutable <code>main</code>. Pass arguments after <code>bash -s --</code> or via environment variables:</p>
+<p>Stable installs default to verified tag <code>0.4.0</code> rather than tracking mutable <code>main</code>. Pass arguments after <code>bash -s --</code> or via environment variables:</p>
 <div class="code-wrap">
-  <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s --   --version 0.3.1   --dir /opt/synora</code></pre>
+  <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s --   --version 0.4.0   --dir /opt/synora</code></pre>
   <button class="copy-btn" type="button">Copy</button>
 </div>
 
@@ -149,7 +149,7 @@
       <tr>
         <td><code>-v, --version &lt;tag&gt;</code></td>
         <td><code>SYNORA_VERSION</code></td>
-        <td><code>0.3.1</code></td>
+        <td><code>0.4.0</code></td>
         <td>Select release tag (or explicit branch ref)</td>
       </tr>
       <tr>
@@ -190,7 +190,7 @@
 <p>If you prefer inspecting the repository before running the installer:</p>
 <div class="code-wrap">
   <pre><code>sudo apt-get update &amp;&amp; sudo apt-get install -y git
-git clone --branch 0.3.1 https://github.com/altafpasha/synora.git /opt/synora
+git clone --branch 0.4.0 https://github.com/altafpasha/synora.git /opt/synora
 cd /opt/synora
 sudo bash installer/install.sh</code></pre>
   <button class="copy-btn" type="button">Copy</button>

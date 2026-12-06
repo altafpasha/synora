@@ -1,7 +1,7 @@
 {
   "id": "synora",
   "name": "Synora",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "minAppVersion": "1.5.0",
   "description": "Self-hosted vault synchronization across desktop and mobile with QR pairing, offline queue, conflict preservation, and optional end-to-end encryption.",
   "author": "Altaf Pasha",
