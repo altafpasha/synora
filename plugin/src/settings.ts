@@ -1,8 +1,10 @@
 import {
   App,
+  ButtonComponent,
   Notice,
   PluginSettingTab,
   Setting,
+  TextComponent,
   type SettingDefinitionItem,
   type SettingGroup,
 } from "obsidian";
@@ -18,6 +20,7 @@ import {
   RotateVaultKeysModal,
 } from "./modals";
 import { normalizeAndValidateServerUrl, parsePairingInput } from "./pairing";
+import { applyPairingInputUpdate, validatePairingSubmission } from "./pairing-form";
 import { renderPairingCard } from "./pairing-view";
 import {
   formatFingerprintCode,
@@ -441,117 +444,250 @@ export class SynoraSettingTab extends PluginSettingTab {
     if (includeHeading) {
       new Setting(containerEl).setName("Pair this device").setHeading();
     }
-    containerEl.createEl("p", {
-      text: "First device? Switch to 'Create new vault (First device)' above and enter your VPS Server URL and Connection key. To pair an additional device, scan the QR code from a connected device or run 'sudo bash installer/pair.sh' on your VPS.",
-      cls: "synora-setting-note",
+
+    const card = containerEl.createDiv({ cls: "synora-pair-card" });
+    card.createEl("p", {
+      text: "Scan the QR code from a connected device (or SSH via installer/pair.sh) or enter your pairing code below.",
+      cls: "synora-pair-intro",
     });
 
     let serverUrl = this.plugin.settings.serverUrl;
     let pairingInput = "";
     let deviceName = this.plugin.getDefaultDeviceName();
-    let pairingInputRef: HTMLInputElement | null = null;
-    let serverUrlInputRef: HTMLInputElement | null = null;
+    let isSubmitting = false;
 
-    const applyScannedPayload = (rawPayload: string) => {
-      pairingInput = rawPayload.trim();
-      if (pairingInputRef) {
-        pairingInputRef.value = pairingInput;
+    const codeId = "synora-pair-code-input";
+    const codeDescId = "synora-pair-code-desc";
+    const urlId = "synora-pair-url-input";
+    const urlDescId = "synora-pair-url-desc";
+    const deviceId = "synora-pair-device-input";
+    const deviceDescId = "synora-pair-device-desc";
+
+    // 1. Pairing code + Scan QR code row
+    const codeGroup = card.createDiv({ cls: "synora-field-group" });
+    const codeLabel = codeGroup.createEl("label", {
+      text: "Pairing code",
+      cls: "synora-field-label",
+    });
+    codeLabel.setAttr("for", codeId);
+    const codeDesc = codeGroup.createDiv({ cls: "synora-field-desc" });
+    codeDesc.id = codeDescId;
+    codeDesc.setText("Enter a 12-character code or paste an obsidian://synora-pair link.");
+
+    const codeRow = codeGroup.createDiv({ cls: "synora-code-row" });
+    const codeInputWrap = codeRow.createDiv({ cls: "synora-input-wrap synora-input-wrap--grow" });
+    const codeField = new TextComponent(codeInputWrap);
+    codeField.inputEl.id = codeId;
+    codeField.inputEl.addClass("synora-input", "synora-input--code");
+    codeField.inputEl.autocomplete = "off";
+    codeField.inputEl.spellcheck = false;
+    codeField.inputEl.setAttr("aria-describedby", codeDescId);
+    codeField.setPlaceholder("XXXX-XXXX-XXXX");
+
+    const scanBtnWrap = codeRow.createDiv({ cls: "synora-scan-btn-wrap" });
+    const scanButton = new ButtonComponent(scanBtnWrap)
+      .setButtonText("Scan QR code")
+      .setTooltip("Scan a QR code with your camera or choose a QR image");
+    scanButton.buttonEl.addClass("synora-pair-btn");
+
+    const codeHintEl = codeGroup.createDiv({ cls: "synora-field-hint" });
+    codeHintEl.setAttr("aria-live", "polite");
+    codeHintEl.hidden = true;
+
+    card.createDiv({ cls: "synora-pair-divider" }).setAttr("role", "separator");
+
+    // 2. Server URL
+    const urlGroup = card.createDiv({ cls: "synora-field-group" });
+    const urlLabel = urlGroup.createEl("label", {
+      text: "Server URL",
+      cls: "synora-field-label",
+    });
+    urlLabel.setAttr("for", urlId);
+    const urlDesc = urlGroup.createDiv({ cls: "synora-field-desc" });
+    urlDesc.id = urlDescId;
+    urlDesc.setText("HTTPS address of your Synora server (filled automatically from QR links).");
+
+    const urlInputWrap = urlGroup.createDiv({ cls: "synora-input-wrap" });
+    const urlField = new TextComponent(urlInputWrap);
+    urlField.inputEl.id = urlId;
+    urlField.inputEl.type = "url";
+    urlField.inputEl.inputMode = "url";
+    urlField.inputEl.setAttr("autocomplete", "url");
+    urlField.inputEl.spellcheck = false;
+    urlField.inputEl.addClass("synora-input");
+    urlField.inputEl.setAttr("aria-describedby", urlDescId);
+    urlField.setPlaceholder("https://sync.example.com").setValue(serverUrl);
+
+    // 3. Device name
+    const deviceGroup = card.createDiv({ cls: "synora-field-group" });
+    const deviceLabel = deviceGroup.createEl("label", {
+      text: "Device name",
+      cls: "synora-field-label",
+    });
+    deviceLabel.setAttr("for", deviceId);
+    const deviceDesc = deviceGroup.createDiv({ cls: "synora-field-desc" });
+    deviceDesc.id = deviceDescId;
+    deviceDesc.setText("Helps you recognize this device when approving keys or revoking access.");
+
+    const deviceInputWrap = deviceGroup.createDiv({ cls: "synora-input-wrap" });
+    const deviceField = new TextComponent(deviceInputWrap);
+    deviceField.inputEl.id = deviceId;
+    deviceField.inputEl.addClass("synora-input");
+    deviceField.inputEl.setAttr("aria-describedby", deviceDescId);
+    deviceField.setPlaceholder("My device").setValue(deviceName);
+
+    const errorBanner = card.createDiv({ cls: "synora-inline-error" });
+    errorBanner.setAttr("role", "alert");
+    errorBanner.hidden = true;
+
+    const clearInlineError = () => {
+      if (!errorBanner.hidden) {
+        errorBanner.hidden = true;
+        errorBanner.setText("");
       }
-      const parsed = parsePairingInput(pairingInput);
-      if (parsed?.serverUrl && serverUrlInputRef) {
-        serverUrl = parsed.serverUrl;
-        serverUrlInputRef.value = parsed.serverUrl;
-      }
-      new Notice("Pairing QR code scanned! Click 'Pair device' to connect.");
+      codeField.inputEl.removeClass("synora-input--invalid");
+      urlField.inputEl.removeClass("synora-input--invalid");
+      deviceField.inputEl.removeClass("synora-input--invalid");
     };
 
-    new Setting(containerEl)
-      .setName("Scan QR code")
-      .setDesc("Use your camera or choose a QR image/screenshot.")
-      .addButton((btn) =>
-        btn
-          .setButtonText("Scan QR code")
-          .setCta()
-          .onClick(() => {
-            new QrScanModal(this.app, applyScannedPayload).open();
-          }),
+    const handlePairingPayloadChange = (raw: string, fromQrScan = false) => {
+      clearInlineError();
+      const res = applyPairingInputUpdate(
+        { pairingInput, serverUrl, deviceName },
+        raw,
       );
+      pairingInput = res.nextState.pairingInput;
+      serverUrl = res.nextState.serverUrl;
 
-    new Setting(containerEl)
-      .setName("Pairing code or QR link")
-      .setDesc("Paste an obsidian://synora-pair link or a code like 7K9M-P2QR-VW4X.")
-      .addText((text) => {
-        pairingInputRef = text.inputEl;
-        text.setPlaceholder("XXXX-XXXX-XXXX or obsidian://synora-pair?...").onChange((value) => {
-          pairingInput = value.trim();
-          const parsed = parsePairingInput(pairingInput);
-          if (parsed?.serverUrl && serverUrlInputRef) {
-            serverUrl = parsed.serverUrl;
-            serverUrlInputRef.value = parsed.serverUrl;
-          }
+      if (fromQrScan) {
+        codeField.setValue(pairingInput);
+      }
+      if (res.autoFilledServerUrl) {
+        urlField.setValue(serverUrl);
+        const vaultMsg = res.detectedVaultName
+          ? `Detected server URL for vault "${res.detectedVaultName}".`
+          : "Detected server URL from pairing link.";
+        codeHintEl.setText(vaultMsg);
+        codeHintEl.hidden = false;
+      } else if (!pairingInput) {
+        codeHintEl.hidden = true;
+        codeHintEl.setText("");
+      }
+      if (fromQrScan) {
+        new Notice("Pairing QR code scanned. Click 'Pair device' to connect.");
+      }
+    };
+
+    codeField.onChange((value) => {
+      handlePairingPayloadChange(value, false);
+    });
+
+    codeField.inputEl.addEventListener("blur", () => {
+      const parsed = parsePairingInput(pairingInput);
+      if (parsed && !pairingInput.toLowerCase().startsWith("obsidian://") && !pairingInput.startsWith("{")) {
+        pairingInput = parsed.pairingCode;
+        codeField.setValue(parsed.pairingCode);
+      }
+    });
+
+    urlField.onChange((value) => {
+      clearInlineError();
+      serverUrl = value.trim();
+    });
+
+    deviceField.onChange((value) => {
+      clearInlineError();
+      deviceName = value.trim();
+    });
+
+    scanButton.onClick(() => {
+      if (isSubmitting) return;
+      new QrScanModal(this.app, (rawPayload) => {
+        handlePairingPayloadChange(rawPayload, true);
+      }).open();
+    });
+
+    card.createDiv({ cls: "synora-pair-divider" }).setAttr("role", "separator");
+
+    // 4. Primary Action Row
+    const actionsRow = card.createDiv({ cls: "synora-pair-actions" });
+    const footerNote = actionsRow.createSpan({ cls: "synora-pair-footer-note" });
+    footerNote.setText("First device? Switch to Create new vault above.");
+
+    const pairButton = new ButtonComponent(actionsRow)
+      .setButtonText("Pair device")
+      .setCta();
+    pairButton.buttonEl.addClass("synora-pair-btn", "synora-pair-btn--primary");
+
+    const submitPairing = async () => {
+      if (isSubmitting) return;
+      clearInlineError();
+
+      const result = validatePairingSubmission({
+        pairingInput,
+        serverUrl,
+        deviceName,
+      });
+
+      if (!result.ok) {
+        errorBanner.setText(result.error);
+        errorBanner.hidden = false;
+        new Notice(result.error);
+        if (result.field === "pairingInput") {
+          codeField.inputEl.addClass("synora-input--invalid");
+          codeField.inputEl.focus();
+        } else if (result.field === "serverUrl") {
+          urlField.inputEl.addClass("synora-input--invalid");
+          urlField.inputEl.focus();
+        } else {
+          deviceField.inputEl.addClass("synora-input--invalid");
+          deviceField.inputEl.focus();
+        }
+        return;
+      }
+
+      isSubmitting = true;
+      pairButton.setButtonText("Pairing...");
+      pairButton.setDisabled(true);
+      scanButton.setDisabled(true);
+      codeField.setDisabled(true);
+      urlField.setDisabled(true);
+      deviceField.setDisabled(true);
+      card.setAttr("aria-busy", "true");
+
+      try {
+        const ok = await this.plugin.completePairingFlow({
+          serverUrl: result.serverUrl,
+          pairingCode: result.pairingCode,
+          deviceName: result.deviceName,
         });
+        if (ok) {
+          this.rerender();
+        }
+      } finally {
+        isSubmitting = false;
+        card.removeAttribute("aria-busy");
+        pairButton.setButtonText("Pair device");
+        pairButton.setDisabled(false);
+        scanButton.setDisabled(false);
+        codeField.setDisabled(false);
+        urlField.setDisabled(false);
+        deviceField.setDisabled(false);
+      }
+    };
+
+    pairButton.onClick(() => {
+      void submitPairing();
+    });
+
+    for (const inputEl of [codeField.inputEl, urlField.inputEl, deviceField.inputEl]) {
+      inputEl.addEventListener("keydown", (event: KeyboardEvent) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          void submitPairing();
+        }
       });
-
-    new Setting(containerEl)
-      .setName("Server URL")
-      .setDesc("HTTPS address of your Synora server (filled automatically from QR links).")
-      .addText((text) => {
-        serverUrlInputRef = text.inputEl;
-        text
-          .setPlaceholder("https://sync.example.com")
-          .setValue(serverUrl)
-          .onChange((value) => {
-            serverUrl = value.trim();
-          });
-      });
-
-    new Setting(containerEl)
-      .setName("This device name")
-      .setDesc("Helps you recognize this device when managing or revoking access.")
-      .addText((text) =>
-        text.setValue(deviceName).onChange((value) => {
-          deviceName = value.trim();
-        }),
-      );
-
-    new Setting(containerEl).addButton((button) =>
-      button
-        .setButtonText("Pair device")
-        .setCta()
-        .onClick(async () => {
-          const parsed = parsePairingInput(pairingInput);
-          if (!parsed) {
-            new Notice("Enter a valid pairing code or QR link.");
-            return;
-          }
-          const urlToUse = parsed.serverUrl || serverUrl;
-          const urlCheck = normalizeAndValidateServerUrl(urlToUse);
-          if (!urlCheck.ok) {
-            new Notice(urlCheck.error);
-            return;
-          }
-          if (!deviceName) {
-            new Notice("Enter a device name.");
-            return;
-          }
-
-          button.setButtonText("Pairing...");
-          button.setDisabled(true);
-          try {
-            const ok = await this.plugin.completePairingFlow({
-              serverUrl: urlCheck.url,
-              pairingCode: parsed.pairingCode,
-              deviceName,
-            });
-            if (ok) {
-              this.rerender();
-            }
-          } finally {
-            button.setButtonText("Pair device");
-            button.setDisabled(false);
-          }
-        }),
-    );
+    }
   }
 
   private renderCreateVaultForm(containerEl: HTMLElement, includeHeading: boolean): void {

@@ -17,8 +17,21 @@
 .synora-mode-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: var(--size-4-2, 8px);
+  margin-bottom: var(--size-4-3, 12px);
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.synora-mode-tabs button {
+  flex: 1 1 180px;
+  min-width: 0;
+  min-height: var(--input-height, 36px);
+  white-space: normal;
+  text-align: center;
+  line-height: 1.3;
+  padding-inline: var(--size-4-3, 12px);
 }
 
 .synora-summary-card,
@@ -107,4 +120,232 @@
 
 .synora-setting-block .setting-item-info {
   display: none;
+}
+
+/* Redesigned native Pair Existing Vault card */
+.synora-pair-card {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-3, 14px);
+  padding: var(--size-4-4, 16px);
+  padding-bottom: max(var(--size-4-4, 16px), env(safe-area-inset-bottom));
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  background-color: var(--background-secondary);
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.synora-pair-intro {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small, 0.9em);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.synora-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  width: 100%;
+}
+
+.synora-field-label {
+  font-size: var(--font-ui-medium, 0.95em);
+  font-weight: var(--font-semibold, 600);
+  color: var(--text-normal);
+  line-height: 1.3;
+}
+
+.synora-field-desc {
+  font-size: var(--font-ui-smaller, 0.84em);
+  color: var(--text-muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.synora-code-row {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: var(--size-4-2, 8px);
+  margin-top: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
+.synora-input-wrap {
+  width: 100%;
+  min-width: 0;
+}
+
+.synora-input-wrap--grow {
+  flex: 1 1 auto;
+}
+
+.synora-scan-btn-wrap {
+  flex: 0 0 auto;
+  display: flex;
+}
+
+.synora-input,
+.synora-pair-card input[type="text"],
+.synora-pair-card input[type="url"] {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: var(--input-height, 36px);
+  text-overflow: clip;
+}
+
+.synora-input--code {
+  font-family: var(--font-monospace);
+  letter-spacing: 0.04em;
+}
+
+.synora-input:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.synora-input--invalid {
+  border-color: var(--text-error);
+}
+
+.synora-pair-btn {
+  min-height: var(--input-height, 36px);
+  padding-inline: var(--size-4-3, 14px);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.synora-field-hint {
+  font-size: var(--font-ui-smaller, 0.84em);
+  color: var(--text-accent);
+  line-height: 1.35;
+  margin-top: 2px;
+}
+
+.synora-inline-error {
+  padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
+  border-radius: var(--radius-s, 6px);
+  border: 1px solid var(--text-error);
+  color: var(--text-error);
+  background-color: var(--background-primary);
+  font-size: var(--font-ui-small, 0.88em);
+  line-height: 1.4;
+}
+
+.synora-pair-divider {
+  width: 100%;
+  height: 0;
+  border-top: 1px solid var(--background-modifier-border);
+  margin: 2px 0;
+}
+
+.synora-pair-actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-3, 12px);
+  flex-wrap: wrap;
+}
+
+.synora-pair-footer-note {
+  font-size: var(--font-ui-smaller, 0.84em);
+  color: var(--text-muted);
+}
+
+@container (max-width: 480px) {
+  .synora-code-row {
+    flex-direction: column;
+  }
+
+  .synora-scan-btn-wrap,
+  .synora-pair-btn {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .synora-pair-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .synora-pair-footer-note {
+    text-align: center;
+  }
+}
+
+@media (max-width: 600px) {
+  .synora-mode-tabs {
+    flex-direction: column;
+  }
+
+  .synora-mode-tabs button {
+    flex: none;
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .synora-pair-card {
+    padding: var(--size-4-3, 12px);
+    padding-bottom: max(var(--size-4-3, 12px), env(safe-area-inset-bottom));
+  }
+
+  .synora-code-row {
+    flex-direction: column;
+  }
+
+  .synora-scan-btn-wrap,
+  .synora-pair-btn {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  .synora-pair-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .synora-pair-footer-note {
+    text-align: center;
+  }
+}
+
+.is-mobile .synora-mode-tabs {
+  flex-direction: column;
+}
+
+.is-mobile .synora-mode-tabs button {
+  flex: none;
+  width: 100%;
+  min-height: 44px;
+}
+
+.is-mobile .synora-code-row {
+  flex-direction: column;
+}
+
+.is-mobile .synora-scan-btn-wrap,
+.is-mobile .synora-pair-btn {
+  width: 100%;
+  min-height: 44px;
+}
+
+.is-mobile .synora-pair-card input[type="text"],
+.is-mobile .synora-pair-card input[type="url"] {
+  min-height: 42px;
+}
+
+.is-mobile .synora-pair-actions {
+  flex-direction: column-reverse;
+  align-items: stretch;
 }
