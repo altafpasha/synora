@@ -111,7 +111,7 @@
             <p class="docs-lead">Understand what the one-line bootstrap installer checks, how version pinning works, and how to customize or manually deploy the server.</p>
 
             <h2 id="one-line-bootstrap-installer">One-Line Bootstrap Installer</h2>
-<p>Run on Ubuntu 22.04 LTS or Ubuntu 24.04 LTS (AMD64 or ARM64):</p>
+<p>Run on Ubuntu 22.04 LTS, Ubuntu 24.04 LTS, or Ubuntu 26.04 LTS (AMD64 or ARM64):</p>
 <div class="code-wrap">
   <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash</code></pre>
   <button class="copy-btn" type="button">Copy</button>
@@ -120,7 +120,7 @@
 <h3>What <code>docs/install.sh</code> Performs</h3>
 <ol>
   <li><strong>Root verification:</strong> Confirms execution as root (<code>EUID == 0</code>).</li>
-  <li><strong>OS check:</strong> Reads <code>/etc/os-release</code> and enforces Ubuntu <code>22.04</code> or <code>24.04</code> (override only with <code>--allow-unsupported-os</code>).</li>
+  <li><strong>OS check:</strong> Reads <code>/etc/os-release</code> and enforces Ubuntu <code>22.04</code>, <code>24.04</code>, or <code>26.04</code> (override only with <code>--allow-unsupported-os</code>).</li>
   <li><strong>Architecture check:</strong> Verifies <code>x86_64</code>/<code>amd64</code> (<code>AMD64</code>) or <code>aarch64</code>/<code>arm64</code> (<code>ARM64</code>).</li>
   <li><strong>Dependency check:</strong> Checks for <code>curl</code>, <code>git</code>, <code>tar</code>, <code>openssl</code>, and <code>sha256sum</code> (or <code>shasum</code>). On Ubuntu, missing base packages are installed via <code>apt-get</code>.</li>
   <li><strong>Existing installation protection:</strong> Inspects <code>/opt/synora</code> (or your chosen <code>--dir</code>) for existing <code>deployment/lite</code>, <code>deployment/standard</code>, or legacy state. It refuses to overwrite without explicit confirmation and always preserves <code>.env</code>, <code>data/</code>, and <code>backups/</code> when updating repository files.</li>

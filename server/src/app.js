@@ -53,6 +53,30 @@ const PQC_SUITES = new Set([
   "x25519+aes-256-gcm+hkdf-sha256",
 ]);
 
+const FORBIDDEN_PRIVATE_KEY_FIELDS = [
+  "mlKem768Priv",
+  "x25519Priv",
+  "privateKey",
+  "secretKey",
+  "privKey",
+  "seed",
+];
+
+function containsForbiddenPrivateKeyField(obj) {
+  if (!obj || typeof obj !== "object") return false;
+  return FORBIDDEN_PRIVATE_KEY_FIELDS.some((key) => key in obj && obj[key] !== undefined);
+}
+
+function sanitizePublicKeys(publicKeys) {
+  if (!publicKeys || typeof publicKeys !== "object") return null;
+  return {
+    suite: publicKeys.suite,
+    mlKem768Pub: publicKeys.mlKem768Pub,
+    x25519Pub: publicKeys.x25519Pub,
+    fingerprint: publicKeys.fingerprint,
+  };
+}
+
 function parseDevicePublicKeys(value) {
   if (value === undefined || value === null) {
     return { ok: true, value: null };
@@ -61,6 +85,9 @@ function parseDevicePublicKeys(value) {
     return { ok: false, message: "publicKeys must be an object." };
   }
   const obj = /** @type {Record<string, unknown>} */ (value);
+  if (containsForbiddenPrivateKeyField(obj)) {
+    return { ok: false, message: "Private encryption keys must never be sent to the server." };
+  }
   if (obj.suite !== "ml-kem-768+x25519") {
     return { ok: false, message: "publicKeys.suite must be ml-kem-768+x25519." };
   }
@@ -323,7 +350,7 @@ function toDeviceDto(device, currentDeviceId) {
     lastSeenAt: device.lastSeenAt,
     revokedAt: device.revokedAt,
     isCurrent: currentDeviceId !== null && device.id === currentDeviceId,
-    publicKeys: device.publicKeys ?? null,
+    publicKeys: sanitizePublicKeys(device.publicKeys),
     keyVerifiedAt: device.keyVerifiedAt ?? null,
   };
 }
@@ -635,6 +662,15 @@ export async function buildApp(options) {
       return reply.code(404).send({ error: "vault_not_found", message: "Vault not found." });
     }
 
+    let updatedDevice = auth.device;
+    if (e2eeRes.value.version === 2 && auth.device.publicKeys) {
+      const verifiedAt = new Date(now()).toISOString();
+      const verified = await store.markDeviceKeyVerified(auth.device.id, verifiedAt);
+      if (verified) {
+        updatedDevice = verified;
+      }
+    }
+
     const detailText =
       e2eeRes.value.version === 2
         ? `${e2eeRes.value.suite}:epoch=${e2eeRes.value.epoch}`
@@ -646,7 +682,10 @@ export async function buildApp(options) {
       detail: detailText,
     });
 
-    return { vault: toVaultDto(result.vault) };
+    return {
+      vault: toVaultDto(result.vault),
+      device: toDeviceDto(updatedDevice, auth.device.id),
+    };
   });
 
   app.post("/api/vault/e2ee/upgrade", async (request, reply) => {
@@ -960,13 +999,36 @@ export async function buildApp(options) {
     };
   });
 
-  app.post("/api/devices/keys", async (request, reply) => {
+  app.get("/api/devices/keys", async (request, reply) => {
+    const auth = await requireDeviceAuth(request, reply);
+    if (!auth) return;
+
+    const activeDevices = (await store.listDevicesForVault(auth.vault.id)).filter(
+      (device) => device.revokedAt === null,
+    );
+
+    return {
+      vaultId: auth.vault.id,
+      deviceId: auth.device.id,
+      publicKeys: sanitizePublicKeys(auth.device.publicKeys),
+      devices: activeDevices.map((device) => toDeviceDto(device, auth.device.id)),
+    };
+  });
+
+  async function handleRegisterDeviceKeys(request, reply) {
     const auth = await requireDeviceAuth(request, reply);
     if (!auth) return;
 
     const body = /** @type {Record<string, unknown>} */ (
       request.body && typeof request.body === "object" ? request.body : {}
     );
+    if (containsForbiddenPrivateKeyField(body)) {
+      return reply.code(400).send({
+        error: "invalid_request",
+        message: "Private encryption keys must never be sent to the server.",
+      });
+    }
+
     const pubKeysRes = parseDevicePublicKeys(body.publicKeys ?? body);
     if (!pubKeysRes.ok || !pubKeysRes.value) {
       return reply.code(400).send({
@@ -975,7 +1037,24 @@ export async function buildApp(options) {
       });
     }
 
+    if (auth.device.publicKeys) {
+      if (auth.device.publicKeys.fingerprint === pubKeysRes.value.fingerprint) {
+        return { device: toDeviceDto(auth.device, auth.device.id) };
+      }
+      return reply.code(409).send({
+        error: "device_keys_already_registered",
+        message:
+          "Device public keys are already registered; use recovery verification or pair a new device instead.",
+      });
+    }
+
     const updated = await store.updateDeviceKeys(auth.device.id, pubKeysRes.value);
+    if (!updated) {
+      return reply.code(404).send({
+        error: "device_not_found",
+        message: "Active device not found.",
+      });
+    }
     await recordAudit(auth.vault.id, "device_keys_registered", {
       actorDeviceId: auth.device.id,
       targetId: auth.device.id,
@@ -983,7 +1062,10 @@ export async function buildApp(options) {
     });
 
     return { device: toDeviceDto(updated, auth.device.id) };
-  });
+  }
+
+  app.post("/api/devices/keys", handleRegisterDeviceKeys);
+  app.put("/api/devices/keys", handleRegisterDeviceKeys);
 
   app.post("/api/devices/:deviceId/verify", async (request, reply) => {
     const auth = await requireDeviceAuth(request, reply);

@@ -110,7 +110,15 @@
             <h1>Lite to Standard Upgrade</h1>
             <p class="docs-lead">Migrate an existing Lite Mode (SQLite) deployment to Standard Mode (CouchDB 3.4) without losing data or re-pairing devices.</p>
 
-            <h2 id="overview">Overview</h2>
+            <h2 id="in-place-server-upgrade">In-Place Server Release Upgrade</h2>
+<p>To upgrade an existing Lite or Standard server container to a newer Synora release (for example adding <code>/api/devices/keys</code> and Quantum-Safe E2EE support from pre-<code>0.4.0</code> servers) without losing vaults, device tokens, E2EE key envelopes, or files:</p>
+<div class="code-wrap">
+  <pre><code>curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --confirm-existing</code></pre>
+  <button class="copy-btn" type="button">Copy</button>
+</div>
+<p>The bootstrapper preserves <code>deployment/lite/.env</code>, <code>deployment/standard/.env</code>, <code>data/</code>, and <code>backups/</code>, updates application source files, and runs <code>docker compose up -d --build</code> cleanly (existing SQLite databases automatically gain new nullable E2EE columns on startup).</p>
+
+<h2 id="overview">Lite to Standard Migration Overview</h2>
 <p>When your VPS is upgraded to 2+ GB RAM and 2+ vCPU—or you want CouchDB 3.4 and optional Caddy HTTPS—you can migrate from Lite Mode to Standard Mode using:</p>
 <div class="code-wrap">
   <pre><code>sudo bash /opt/synora/installer/upgrade-to-standard.sh</code></pre>
@@ -139,7 +147,8 @@
           <aside class="docs-toc" aria-label="On this page">
   <p class="toc-title">On this page</p>
   <ul class="toc-list">
-    <li><a href="#overview">Overview</a></li>
+    <li><a href="#in-place-server-upgrade">In-Place Server Release Upgrade</a></li>
+    <li><a href="#overview">Lite to Standard Migration Overview</a></li>
     <li><a href="#what-the-upgrade-script-does">What the Upgrade Script Does</a></li>
     <li><a href="#rollback-safety">Rollback Safety</a></li>
   </ul>

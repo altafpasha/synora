@@ -81,10 +81,25 @@ detect_os_info() {
   OS_ID="unknown"
   OS_VERSION="unknown"
   OS_PRETTY="Unknown Linux"
+  OS_CODENAME=""
+  OS_SUPPORTED=0
+  OS_SUPPORT_REASON="Unsupported operating system"
   if [[ -r "$os_file" ]]; then
     OS_ID="$(awk -F= '/^ID=/{gsub(/"/,"",$2); print $2; exit}' "$os_file")"
     OS_VERSION="$(awk -F= '/^VERSION_ID=/{gsub(/"/,"",$2); print $2; exit}' "$os_file")"
     OS_PRETTY="$(awk -F= '/^PRETTY_NAME=/{gsub(/"/,"",$2); print $2; exit}' "$os_file")"
+    OS_CODENAME="$(awk -F= '/^UBUNTU_CODENAME=/{gsub(/"/,"",$2); print $2; exit}' "$os_file")"
+    if [[ -z "$OS_CODENAME" ]]; then
+      OS_CODENAME="$(awk -F= '/^VERSION_CODENAME=/{gsub(/"/,"",$2); print $2; exit}' "$os_file")"
+    fi
+  fi
+
+  if [[ "$OS_ID" == "ubuntu" ]] && [[ "$OS_VERSION" == "22.04" || "$OS_VERSION" == "24.04" || "$OS_VERSION" == "26.04" ]]; then
+    OS_SUPPORTED=1
+    OS_SUPPORT_REASON="Supported Ubuntu LTS release (${OS_VERSION})"
+  else
+    OS_SUPPORTED=0
+    OS_SUPPORT_REASON="Synora officially targets Ubuntu 22.04, 24.04, and 26.04 LTS (detected ${OS_ID} ${OS_VERSION})"
   fi
 }
 
@@ -231,6 +246,8 @@ if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   "osId": "${OS_ID}",
   "osVersion": "${OS_VERSION}",
   "osPretty": "${OS_PRETTY}",
+  "osCodename": "${OS_CODENAME}",
+  "osSupported": $([[ "$OS_SUPPORTED" -eq 1 ]] && echo "true" || echo "false"),
   "dockerStatus": "${DOCKER_STATUS}",
   "existingInstall": "${EXISTING_INSTALL}",
   "existingPath": "${EXISTING_PATH}",

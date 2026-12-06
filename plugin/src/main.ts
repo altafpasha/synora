@@ -669,6 +669,13 @@ export default class SynoraPlugin extends Plugin {
       new Notice("Quantum-Safe end-to-end encryption enabled for this vault.");
       return created.recoveryKey;
     } catch (error) {
+      if (error instanceof SynoraApiError && error.status === 404) {
+        new Notice(
+          "Your Synora server is missing the Quantum-Safe E2EE routes (/api/devices/keys). Update and rebuild the server container, then try again.",
+          8000,
+        );
+        return null;
+      }
       new Notice(this.describeError(error, "Could not enable end-to-end encryption."));
       return null;
     }

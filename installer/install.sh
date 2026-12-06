@@ -12,11 +12,16 @@ fi
 
 collect_system_report "$ROOT_DIR"
 
-if [[ "$OS_ID" != "ubuntu" ]]; then
-  echo "Warning: Detected OS '${OS_PRETTY}'. This installer targets Ubuntu 22.04/24.04."
-  read -r -p "Continue anyway? [y/N]: " OS_CONFIRM
-  if [[ ! "${OS_CONFIRM:-N}" =~ ^[Yy]$ ]]; then
-    exit 1
+if [[ "${OS_SUPPORTED:-0}" -ne 1 ]]; then
+  if [[ "${SYNORA_ALLOW_UNSUPPORTED_OS:-0}" == "1" ]]; then
+    echo "Warning: Continuing on unsupported OS '${OS_PRETTY}' (SYNORA_ALLOW_UNSUPPORTED_OS=1)."
+  else
+    echo "Warning: Detected OS '${OS_PRETTY}' (ID=${OS_ID}, VERSION_ID=${OS_VERSION})."
+    echo "Synora officially targets Ubuntu 22.04 LTS, Ubuntu 24.04 LTS, and Ubuntu 26.04 LTS."
+    read -r -p "Continue anyway at your own risk? [y/N]: " OS_CONFIRM
+    if [[ ! "${OS_CONFIRM:-N}" =~ ^[Yy]$ ]]; then
+      exit 1
+    fi
   fi
 fi
 
@@ -104,11 +109,21 @@ if [[ "$DOCKER_STATUS" != "ready" ]]; then
   install -m 0755 -d /etc/apt/keyrings
   curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
   chmod a+r /etc/apt/keyrings/docker.asc
+  # shellcheck disable=SC1091
   . /etc/os-release
-  echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${VERSION_CODENAME} stable" \
+  DOCKER_CODENAME="${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}"
+  if [[ -z "$DOCKER_CODENAME" ]]; then
+    echo "Error: Could not determine Ubuntu codename from /etc/os-release for Docker repository setup." >&2
+    exit 1
+  fi
+  DOCKER_ARCH="$(dpkg --print-architecture)"
+  echo "deb [arch=${DOCKER_ARCH} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${DOCKER_CODENAME} stable" \
     > /etc/apt/sources.list.d/docker.list
-  apt-get update
-  apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  if ! apt-get update || ! apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin; then
+    echo "Error: Failed to install Docker packages for codename '${DOCKER_CODENAME}' (${DOCKER_ARCH})." >&2
+    echo "Check Docker repository availability at https://download.docker.com/linux/ubuntu/dists/${DOCKER_CODENAME}/ or install Docker manually before re-running installer/install.sh." >&2
+    exit 1
+  fi
 fi
 
 docker compose version >/dev/null

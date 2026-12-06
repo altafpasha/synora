@@ -63,7 +63,7 @@ Options:
       --git                 Clone repository via Git instead of downloading release tarball
       --confirm-existing    Update an existing installation in place without prompting
       --allow-unsupported-os
-                            Bypass Ubuntu 22.04/24.04 OS version enforcement
+                            Bypass Ubuntu 22.04/24.04/26.04 OS version enforcement
       --dry-run             Run preflight checks without downloading or modifying files
   -h, --help                Show this help message
 
@@ -174,12 +174,12 @@ detect_os() {
     OS_PRETTY="$(awk -F= '/^PRETTY_NAME=/{gsub(/"/,"",$2); print $2; exit}' "$os_file")"
   fi
 
-  if [[ "$OS_ID" != "ubuntu" ]] || [[ "$OS_VERSION" != "22.04" && "$OS_VERSION" != "24.04" ]]; then
+  if [[ "$OS_ID" != "ubuntu" ]] || [[ "$OS_VERSION" != "22.04" && "$OS_VERSION" != "24.04" && "$OS_VERSION" != "26.04" ]]; then
     if [[ "$ALLOW_UNSUPPORTED_OS" == "1" ]]; then
       log_warn "Bypassing OS check for '${OS_PRETTY}' (ID=${OS_ID}, VERSION_ID=${OS_VERSION})."
     else
       log_error "Unsupported operating system: '${OS_PRETTY}' (ID=${OS_ID}, VERSION_ID=${OS_VERSION})."
-      log_error "Synora officially supports Ubuntu 22.04 LTS and Ubuntu 24.04 LTS."
+      log_error "Synora officially supports Ubuntu 22.04 LTS, Ubuntu 24.04 LTS, and Ubuntu 26.04 LTS."
       log_error "To override at your own risk, set SYNORA_ALLOW_UNSUPPORTED_OS=1 or pass --allow-unsupported-os."
       exit 1
     fi

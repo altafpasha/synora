@@ -241,4 +241,133 @@ describe("Synora Quantum-Safe PQC server API, key envelopes, revocation & rotati
     await src.close();
     await dst.close();
   });
+
+  it("handles POST/PUT/GET /api/devices/keys, verifies vault E2EE enablement, blocks unauthorized key replacement, and persists across restarts", async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-devkeys-"));
+    let app = await buildApp({ apiKey: TEST_API_KEY, dataDir: tmpDir, logger: false });
+    cleanups.push(async () => {
+      if (app) await app.close();
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    });
+
+    // 1. Unauthenticated access MUST fail cleanly with JSON 401
+    const unauthPost = await app.inject({
+      method: "POST",
+      url: "/api/devices/keys",
+      payload: { publicKeys: makeFakeDevicePublicKeys("unauth") },
+    });
+    assert.equal(unauthPost.statusCode, 401);
+    assert.equal(unauthPost.json().error, "unauthorized");
+
+    const unauthGet = await app.inject({
+      method: "GET",
+      url: "/api/devices/keys",
+    });
+    assert.equal(unauthGet.statusCode, 401);
+
+    // 2. Create plain (non-E2EE) vault -> no publicKeys yet
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/api/vaults",
+      headers: { Authorization: `Bearer ${TEST_API_KEY}` },
+      payload: {
+        vaultName: "EnableLater Vault",
+        deviceName: "Linux Desktop",
+        platform: "desktop",
+      },
+    });
+    assert.equal(createRes.statusCode, 201);
+    const created = createRes.json();
+    assert.equal(created.device.publicKeys, null);
+
+    // 3. Reject payloads containing private encryption key fields
+    const pubA = makeFakeDevicePublicKeys("enableA");
+    const privAttempt = await app.inject({
+      method: "POST",
+      url: "/api/devices/keys",
+      headers: { Authorization: `Bearer ${created.deviceToken}` },
+      payload: {
+        publicKeys: { ...pubA, mlKem768Priv: "secret_should_fail" },
+      },
+    });
+    assert.equal(privAttempt.statusCode, 400);
+    assert.equal(privAttempt.json().error, "invalid_request");
+
+    // 4. Register device public keys via POST /api/devices/keys
+    const postKeysRes = await app.inject({
+      method: "POST",
+      url: "/api/devices/keys",
+      headers: { Authorization: `Bearer ${created.deviceToken}` },
+      payload: { publicKeys: pubA },
+    });
+    assert.equal(postKeysRes.statusCode, 200);
+    assert.equal(postKeysRes.json().device.publicKeys.fingerprint, pubA.fingerprint);
+    assert.equal(postKeysRes.json().device.publicKeys.mlKem768Priv, undefined);
+
+    // Idempotent PUT /api/devices/keys with identical fingerprint succeeds
+    const putSameRes = await app.inject({
+      method: "PUT",
+      url: "/api/devices/keys",
+      headers: { Authorization: `Bearer ${created.deviceToken}` },
+      payload: { publicKeys: pubA },
+    });
+    assert.equal(putSameRes.statusCode, 200);
+
+    // 5. Block unauthorized key replacement with a different key fingerprint (409 Conflict)
+    const roguePub = makeFakeDevicePublicKeys("rogueSwap");
+    const swapAttempt = await app.inject({
+      method: "POST",
+      url: "/api/devices/keys",
+      headers: { Authorization: `Bearer ${created.deviceToken}` },
+      payload: { publicKeys: roguePub },
+    });
+    assert.equal(swapAttempt.statusCode, 409);
+    assert.equal(swapAttempt.json().error, "device_keys_already_registered");
+
+    // 6. Enable Quantum-Safe v2 E2EE on the connected vault -> marks creator device verified
+    const enableRes = await app.inject({
+      method: "POST",
+      url: "/api/vault/e2ee",
+      headers: { Authorization: `Bearer ${created.deviceToken}` },
+      payload: makeFakeV2E2ee(1),
+    });
+    assert.equal(enableRes.statusCode, 200);
+    assert.equal(enableRes.json().vault.e2ee.version, 2);
+    assert.ok(enableRes.json().device.keyVerifiedAt);
+
+    // 7. Retrieve keys via GET /api/devices/keys
+    const getKeysRes = await app.inject({
+      method: "GET",
+      url: "/api/devices/keys",
+      headers: { Authorization: `Bearer ${created.deviceToken}` },
+    });
+    assert.equal(getKeysRes.statusCode, 200);
+    assert.equal(getKeysRes.json().vaultId, created.vault.id);
+    assert.equal(getKeysRes.json().deviceId, created.device.id);
+    assert.equal(getKeysRes.json().publicKeys.fingerprint, pubA.fingerprint);
+    assert.equal(getKeysRes.json().devices.length, 1);
+
+    // 8. Verify key persistence and verified status survive server restart
+    await app.close();
+    app = await buildApp({ apiKey: TEST_API_KEY, dataDir: tmpDir, logger: false });
+
+    const afterRestart = await app.inject({
+      method: "GET",
+      url: "/api/devices/keys",
+      headers: { Authorization: `Bearer ${created.deviceToken}` },
+    });
+    assert.equal(afterRestart.statusCode, 200);
+    assert.equal(afterRestart.json().publicKeys.fingerprint, pubA.fingerprint);
+    assert.ok(afterRestart.json().devices[0].keyVerifiedAt);
+
+    // Verified creator can rotate keys to epoch 2 after restart (was broken before fix)
+    const rotRes = await app.inject({
+      method: "POST",
+      url: "/api/vault/e2ee/rotate",
+      headers: { Authorization: `Bearer ${created.deviceToken}` },
+      payload: { e2ee: makeFakeV2E2ee(2), envelopes: [] },
+    });
+    assert.equal(rotRes.statusCode, 200);
+    assert.equal(rotRes.json().vault.e2ee.epoch, 2);
+  });
 });
