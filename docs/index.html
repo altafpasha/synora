@@ -303,6 +303,45 @@
                 <text x="790" y="221" fill="#9B9B94" font-family="monospace" font-size="11">2+ GB RAM / 2+ vCPU</text>
               </svg>
 
+              <!-- Mobile-friendly vertical architecture topology -->
+              <div class="arch-mobile-flow" aria-hidden="true">
+                <div class="arch-mobile-clients">
+                  <div class="arch-mobile-box">
+                    <strong>Desktop</strong>
+                    <span>Win · Mac · Linux</span>
+                  </div>
+                  <div class="arch-mobile-box">
+                    <strong>Android</strong>
+                    <span>Mobile</span>
+                  </div>
+                  <div class="arch-mobile-box">
+                    <strong>iOS</strong>
+                    <span>iPhone · iPad</span>
+                  </div>
+                </div>
+                <div class="arch-mobile-arrow">↓ HTTPS + WSS</div>
+                <div class="arch-mobile-box" style="border-style: dashed; border-color: rgba(181, 255, 0, 0.45);">
+                  <strong>Cloudflare Tunnel / Caddy 2</strong>
+                  <span>TLS termination → http://api:3000</span>
+                </div>
+                <div class="arch-mobile-arrow">↓</div>
+                <div class="arch-mobile-box arch-mobile-box--lime">
+                  <strong>Synora Server (Node.js 22)</strong>
+                  <span>Fastify 5 + WebSocket · SHA-256 blobs</span>
+                </div>
+                <div class="arch-mobile-arrow">↓</div>
+                <div class="arch-mobile-storage">
+                  <div class="arch-mobile-box">
+                    <strong>SQLite (WAL)</strong>
+                    <span>Lite · 1 GB RAM</span>
+                  </div>
+                  <div class="arch-mobile-box">
+                    <strong>CouchDB 3.4</strong>
+                    <span>Standard · 2+ GB</span>
+                  </div>
+                </div>
+              </div>
+
               <div class="arch-specs">
                 <div class="spec-cell">
                   <strong><span class="dot-lime"></span>HTTPS Connections</strong>
