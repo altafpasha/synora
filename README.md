@@ -4,6 +4,7 @@
 
 - **Official Website:** [https://synora.codesec.me/](https://synora.codesec.me/)
 - **Documentation:** [https://synora.codesec.me/docs/](https://synora.codesec.me/docs/)
+- **Obsidian Community Plugin:** [Synora Directory](https://community.obsidian.md/plugins/synora) (`obsidian://show-plugin?id=synora`)
 - **GitHub Repository:** [https://github.com/altafpasha/synora](https://github.com/altafpasha/synora)
 
 Synora lets you run your own private Obsidian sync server on an Ubuntu VPS in one guided command, connect your first vault with a URL and setup key, pair additional devices using a short-lived QR code, and optionally encrypt your notes end-to-end before they ever leave your device.
@@ -117,10 +118,13 @@ The installer detects your CPU, RAM, disk, architecture, OS, Docker, ports, and 
 
 ### Step 2: Install the Obsidian Plugin
 
-- **Option A — BRAT / GitHub Release (Desktop, Android, iOS):**
+- **Option A — Obsidian Community Plugins (Recommended — Desktop, Android, iOS):**
+  Install directly inside Obsidian via **Settings → Community plugins → Turn on community plugins → Browse → search "Synora"**, or open [`obsidian://show-plugin?id=synora`](obsidian://show-plugin?id=synora) / [community.obsidian.md/plugins/synora](https://community.obsidian.md/plugins/synora), then click **Install** and **Enable**.
+
+- **Option B — BRAT / GitHub Release:**
   Install from the tagged GitHub Release (`0.3.1`) via the **BRAT** community plugin (`https://github.com/altafpasha/synora`), or download `main.js`, `manifest.json`, and `styles.css` from Releases.
 
-- **Option B — Build locally from source (requires Node.js 22+ and npm):**
+- **Option C — Build locally from source (requires Node.js 22+ and npm):**
 
 ```bash
 cd plugin
