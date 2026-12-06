@@ -18,7 +18,7 @@ Synora lets you run your own private Obsidian sync server on an Ubuntu VPS in on
 curl -fsSL https://synora.codesec.me/install.sh | sudo bash
 ```
 
-Pinned by default to verified release tag `0.4.1` (override with `-s -- --version <tag>` or `SYNORA_VERSION=<tag>`). See the [Server Installation Guide](https://synora.codesec.me/docs/server-installation/) for options and manual verification.
+Pinned by default to verified release tag `0.4.2` (override with `-s -- --version <tag>` or `SYNORA_VERSION=<tag>`). See the [Server Installation Guide](https://synora.codesec.me/docs/server-installation/) for options and manual verification.
 
 ---
 
@@ -113,7 +113,7 @@ Or install manually from Git:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
-git clone --branch 0.4.1 https://github.com/altafpasha/synora.git
+git clone --branch 0.4.2 https://github.com/altafpasha/synora.git
 cd synora
 sudo bash installer/install.sh
 ```
@@ -126,7 +126,7 @@ The installer detects your CPU, RAM, disk, architecture, OS, Docker, ports, and 
   Open Obsidian → **Settings → Community plugins → Turn on community plugins → Browse**, search for **"Synora"** (or open [`obsidian://show-plugin?id=synora`](obsidian://show-plugin?id=synora) / [community.obsidian.md/plugins/synora](https://community.obsidian.md/plugins/synora)), then click **Install** and **Enable**.
 
 - **Option B — Manual GitHub Release:**
-  Download `main.js`, `manifest.json`, and `styles.css` from the tagged [GitHub Release (`0.4.1`)](https://github.com/altafpasha/synora/releases) into `<YourVault>/.obsidian/plugins/synora/`.
+  Download `main.js`, `manifest.json`, and `styles.css` from the tagged [GitHub Release (`0.4.2`)](https://github.com/altafpasha/synora/releases) into `<YourVault>/.obsidian/plugins/synora/`.
 
 - **Option C — Build locally from source (requires Node.js 22+ and npm):**
 
