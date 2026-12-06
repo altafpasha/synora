@@ -33,7 +33,7 @@
     document.body.removeChild(ta);
   }
 
-  document.querySelectorAll("[data-copy-target], [data-copy-text]").forEach((btn) => {
+  document.querySelectorAll("[data-copy-target], [data-copy-text], .copy-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       let text = btn.getAttribute("data-copy-text") || "";
       const selector = btn.getAttribute("data-copy-target");
@@ -42,7 +42,7 @@
         text = el ? el.textContent.trim() : "";
       }
       if (!text) {
-        const wrap = btn.closest(".code-wrap, .code-bar");
+        const wrap = btn.closest(".code-wrap, .terminal-bar");
         const codeEl = wrap ? wrap.querySelector("code") : null;
         text = codeEl ? codeEl.textContent.trim() : "";
       }
@@ -66,15 +66,102 @@
     });
   });
 
-  const filterInput = document.querySelector("[data-docs-filter]");
-  if (filterInput) {
+  // Interactive orbital node readout on homepage
+  const orbitNodes = Array.from(document.querySelectorAll("[data-orbit-node]"));
+  const orbitReadout = document.querySelector("[data-orbit-readout]");
+  if (orbitNodes.length && orbitReadout) {
+    orbitNodes.forEach((node) => {
+      const activate = () => {
+        orbitNodes.forEach((n) => n.classList.remove("is-active"));
+        node.classList.add("is-active");
+        const msg = node.getAttribute("data-orbit-info");
+        if (msg) orbitReadout.textContent = msg;
+      };
+      node.addEventListener("click", activate);
+      node.addEventListener("mouseenter", activate);
+    });
+  }
+
+  // Docs hub filter
+  const hubFilter = document.querySelector("[data-docs-filter]");
+  if (hubFilter) {
     const cards = Array.from(document.querySelectorAll("[data-doc-card]"));
-    filterInput.addEventListener("input", () => {
-      const query = filterInput.value.trim().toLowerCase();
+    hubFilter.addEventListener("input", () => {
+      const q = hubFilter.value.trim().toLowerCase();
       cards.forEach((card) => {
-        const haystack = (card.textContent || "").toLowerCase();
-        card.style.display = !query || haystack.includes(query) ? "" : "none";
+        const match = !q || (card.textContent || "").toLowerCase().includes(q);
+        card.style.display = match ? "" : "none";
       });
+    });
+  }
+
+  // Sidebar live search filter
+  const sidebarSearch = document.querySelector("[data-sidebar-search]");
+  if (sidebarSearch && docsSidebar) {
+    const groups = Array.from(docsSidebar.querySelectorAll(".sidebar-group"));
+    sidebarSearch.addEventListener("input", () => {
+      const q = sidebarSearch.value.trim().toLowerCase();
+      groups.forEach((group) => {
+        const items = Array.from(group.querySelectorAll("li"));
+        let visible = 0;
+        items.forEach((li) => {
+          const match = !q || (li.textContent || "").toLowerCase().includes(q);
+          li.style.display = match ? "" : "none";
+          if (match) visible += 1;
+        });
+        group.style.display = visible > 0 ? "" : "none";
+      });
+    });
+  }
+
+  // Lightweight syntax highlighting for pre > code blocks
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function highlightLine(line) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("#")) {
+      return `<span class="tok-comment">${escapeHtml(line)}</span>`;
+    }
+    let out = escapeHtml(line);
+    out = out.replace(/(https?:\/\/[^\s"'`<>\\]+)/g, '<span class="tok-url">$1</span>');
+    out = out.replace(/\b(curl|sudo|bash|git|cd|npm|docker|openssl|grep|mkdir|chmod)\b/g, '<span class="tok-cmd">$1</span>');
+    out = out.replace(/(\s--?[A-Za-z0-9-]+)/g, '<span class="tok-flag">$1</span>');
+    out = out.replace(/\b([A-Z][A-Z0-9_]{2,}=)/g, '<span class="tok-var">$1</span>');
+    return out;
+  }
+
+  document.querySelectorAll("pre code:not([data-no-highlight])").forEach((codeEl) => {
+    const raw = codeEl.textContent || "";
+    const lines = raw.split("\n");
+    codeEl.innerHTML = lines.map(highlightLine).join("\n");
+  });
+
+  // Subtle entrance reveal respecting prefers-reduced-motion
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reveals = Array.from(document.querySelectorAll(".reveal"));
+  if (!reduceMotion && "IntersectionObserver" in window && reveals.length) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.remove("is-pending");
+            io.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.08 }
+    );
+    reveals.forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top > window.innerHeight * 0.95) {
+        el.classList.add("is-pending");
+        io.observe(el);
+      }
     });
   }
 })();
