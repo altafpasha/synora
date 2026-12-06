@@ -144,7 +144,7 @@
   // Subtle entrance reveal respecting prefers-reduced-motion
   const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const reveals = Array.from(document.querySelectorAll(".reveal"));
-  if (!reduceMotion && "IntersectionObserver" in window && reveals.length) {
+  if (!reduceMotion && !window.location.hash && "IntersectionObserver" in window && reveals.length) {
     const io = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
@@ -154,11 +154,11 @@
           }
         });
       },
-      { threshold: 0.08 }
+      { threshold: 0.05 }
     );
     reveals.forEach((el) => {
       const rect = el.getBoundingClientRect();
-      if (rect.top > window.innerHeight * 0.95) {
+      if (rect.top > window.innerHeight * 0.98) {
         el.classList.add("is-pending");
         io.observe(el);
       }

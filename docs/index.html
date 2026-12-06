@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Synora — Your vault. Every device. Always in sync.</title>
-  <meta name="description" content="Self-hosted Obsidian vault synchronization across Desktop, Android, and iOS. Deploy on Ubuntu in one command with Cloudflare Tunnel HTTPS, QR pairing, offline queue, conflict preservation, and optional E2EE.">
-  <meta property="og:title" content="Synora — Your vault. Every device. Always in sync.">
-  <meta property="og:description" content="Your notes belong to you. Synchronize Obsidian across desktop and mobile using your own infrastructure.">
+  <title>Synora — Private Knowledge. Encrypted Everywhere. Ready for the Quantum Era.</title>
+  <meta name="description" content="Synora protects your Obsidian vault with self-hosted synchronization, end-to-end encryption (AES-256-GCM), and hybrid post-quantum key establishment (ML-KEM-768 + X25519) across Desktop, Android, and iOS.">
+  <meta property="og:title" content="Synora — Your Vault. Your Keys. Quantum-Ready Security.">
+  <meta property="og:description" content="Synora protects your Obsidian vault with end-to-end encryption and hybrid post-quantum cryptography, helping prepare your personal knowledge base for the next generation of computing.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://synora.codesec.me/">
   <link rel="canonical" href="https://synora.codesec.me/">
@@ -59,7 +59,7 @@
               <div class="hero-copy">
                 <div class="pill-group" aria-label="Product category">
                   <span class="editorial-pill">Self-Hosted</span>
-                  <span class="editorial-pill editorial-pill--lime">Obsidian Sync</span>
+                  <span class="editorial-pill editorial-pill--lime">Post-Quantum Cryptography</span>
                 </div>
 
                 <h1 class="hero-headline">
@@ -68,8 +68,12 @@
                   <span class="line"><span class="lime-highlight">Always in sync.</span></span>
                 </h1>
 
+                <p class="hero-sub" style="margin-bottom: 12px; color: var(--text); font-weight: 500;">
+                  Your Vault. Your Keys. Quantum-Ready Security.
+                </p>
+
                 <p class="hero-sub">
-                  Your notes belong to you. Synchronize Obsidian across desktop and mobile using your own infrastructure.
+                  Synora protects your Obsidian vault with end-to-end encryption and hybrid post-quantum cryptography, helping prepare your personal knowledge base for the next generation of computing.
                 </p>
 
                 <div class="btn-row">
@@ -423,11 +427,11 @@
 
               <article class="feature-card">
                 <div class="feature-head">
-                  <span class="editorial-pill editorial-pill--lime"><span class="dot-lime"></span>Zero-Knowledge</span>
+                  <span class="editorial-pill editorial-pill--lime"><span class="dot-lime"></span>Quantum-Ready</span>
                   <span class="feature-index">05</span>
                 </div>
-                <h3>Optional End-to-End Encryption</h3>
-                <p>Enable a vault passphrase to encrypt payloads and metadata client-side via Web Crypto and obscure filenames with HMAC-SHA256 blinded paths.</p>
+                <h3>Quantum-Resistant Encryption</h3>
+                <p>Optional end-to-end encryption combines ML-KEM-768 (FIPS 203), X25519, HKDF-SHA-256, Argon2id recovery, and AES-256-GCM before upload.</p>
               </article>
 
               <article class="feature-card">
@@ -490,70 +494,104 @@
           </div>
         </section>
 
-        <!-- SECURITY SECTION -->
+        <!-- SECURITY BUILT FOR THE FUTURE (PQC SHOWCASE) -->
         <section class="editorial-section reveal" id="security">
           <div class="container">
             <div class="section-top section-top--split">
               <div>
                 <div class="pill-group">
-                  <span class="editorial-pill">Security</span>
-                  <span class="editorial-pill editorial-pill--lime">Optional E2EE</span>
+                  <span class="pqc-pill">Post-Quantum Cryptography</span>
+                  <span class="editorial-pill editorial-pill--lime">Optional E2EE v2</span>
                 </div>
-                <h2 class="section-title">Private by design.</h2>
+                <h2 class="section-title">Security Built<br>for the Future.</h2>
               </div>
               <p class="section-lead">
-                End-to-end encryption is optional per vault. Standard vaults use TLS transport and revocable per-device tokens; when you supply a vault passphrase, all note content, metadata, and paths are encrypted locally before upload.
+                Adversaries can capture encrypted traffic or cloud backups today to decrypt later once cryptographically relevant quantum computers arrive. Synora's optional Quantum-Safe Sync encrypts files locally before upload and establishes device keys with hybrid ML-KEM-768 + X25519.
               </p>
             </div>
 
-            <div class="e2ee-flow" aria-label="Optional client-side encryption pipeline">
+            <div class="pqc-showcase-card">
+              <div class="pqc-showcase-grid">
+                <div>
+                  <span class="pqc-pill pqc-pill--lime" style="margin-bottom: 14px;">Synora Quantum-Safe Sync</span>
+                  <h3 style="margin: 0 0 10px; font-size: 1.55rem; letter-spacing: -0.025em;">Quantum-Resistant Encryption</h3>
+                  <p style="margin: 0; color: var(--text-secondary); max-width: 56ch;">
+                    Your notes deserve long-term protection. Synora is designed to combine established encryption with post-quantum key establishment, helping protect your private knowledge against emerging cryptographic threats.
+                  </p>
+                  <div class="pqc-tech-tags" aria-label="Cryptographic technologies">
+                    <span class="pqc-pill">ML-KEM-768</span>
+                    <span class="pqc-pill pqc-pill--blue">X25519</span>
+                    <span class="pqc-pill pqc-pill--lime">AES-256-GCM</span>
+                    <span class="pqc-pill">End-to-End Encryption</span>
+                  </div>
+                </div>
+                <div class="spec-cell" style="background: rgba(7,7,11,0.55); border-color: rgba(167,139,250,0.32);">
+                  <strong><span class="dot-lime"></span>Why Hybrid + Local Encryption</strong>
+                  <p style="margin-bottom: 10px;">
+                    <strong>ML-KEM-768 (FIPS 203)</strong> provides post-quantum key encapsulation, while <strong>X25519</strong> preserves proven classical security—if either primitive weakens, the combined HKDF-SHA-256 secret remains protected.
+                  </p>
+                  <p>
+                    Encryption is <strong>optional per vault</strong>: files, attachments, and paths are encrypted locally on your device before reaching your server. When disabled, vaults sync over TLS without client-side ciphertext.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="e2ee-flow" aria-label="Quantum-resistant end-to-end encryption pipeline">
               <div class="flow-step">
-                <span class="editorial-pill">01 · Client</span>
-                <strong>Your Device</strong>
-                <span>Markdown notes, attachments, and local paths in Obsidian.</span>
+                <span class="editorial-pill">01 · Vault</span>
+                <strong>Obsidian Vault</strong>
+                <span>Markdown notes, PDFs, images, and local folder paths.</span>
               </div>
               <div class="flow-arrow" aria-hidden="true">→</div>
               <div class="flow-step flow-step--accent">
-                <span class="editorial-pill editorial-pill--lime">02 · Web Crypto</span>
+                <span class="editorial-pill editorial-pill--lime">02 · AES-256-GCM</span>
                 <strong>Local Encryption</strong>
-                <span>Keys derived in browser/WebView; passphrase never sent to server.</span>
+                <span><code>SYN2</code> payload + metadata encryption &amp; <code>HMAC-SHA256</code> blinded paths.</span>
+              </div>
+              <div class="flow-arrow" aria-hidden="true">→</div>
+              <div class="flow-step flow-step--pqc">
+                <span class="pqc-pill" style="padding: 3px 9px; font-size: 0.66rem;">03 · Hybrid KEM</span>
+                <strong>Quantum-Resistant Key Exchange</strong>
+                <span><code>ML-KEM-768</code> + <code>X25519</code> + <code>HKDF-SHA-256</code> key wrapping.</span>
               </div>
               <div class="flow-arrow" aria-hidden="true">→</div>
               <div class="flow-step">
-                <span class="editorial-pill">03 · SYN1 + HMAC</span>
-                <strong>Encrypted Data</strong>
-                <span><code>AES-256-GCM</code> payload &amp; metadata; <code>e2ee/&lt;hmac&gt;</code> path.</span>
+                <span class="editorial-pill">04 · Server</span>
+                <strong>Encrypted Cloud Storage</strong>
+                <span>Opaque ciphertext blobs, recovery wrap (<code>Argon2id</code>), and metadata only.</span>
               </div>
               <div class="flow-arrow" aria-hidden="true">→</div>
-              <div class="flow-step">
-                <span class="editorial-pill">04 · Storage</span>
-                <strong>Synora Server</strong>
-                <span>Stores opaque ciphertext blobs, salted KDF metadata, and <code>keyCheck</code>.</span>
+              <div class="flow-step flow-step--accent">
+                <span class="editorial-pill editorial-pill--lime">05 · Verified</span>
+                <strong>Trusted Devices</strong>
+                <span>Decapsulated locally on verified Desktop, Android &amp; iOS devices.</span>
               </div>
             </div>
 
             <div class="crypto-grid">
               <div class="spec-cell">
-                <strong><span class="dot-lime"></span>PBKDF2-SHA256</strong>
-                <p>210,000 iterations with a random 16-byte salt derive a 256-bit master secret from your 8+ char passphrase.</p>
+                <strong><span class="dot-lime"></span>ML-KEM-768 + X25519</strong>
+                <p>Hybrid key encapsulation protects device provisioning and epoch key rotation against future quantum attacks.</p>
               </div>
               <div class="spec-cell">
-                <strong><span class="dot-lime"></span>HKDF-SHA256</strong>
-                <p>Domain-separated subkeys (<code>synora-content-v1</code> &amp; <code>synora-path-v1</code>) isolate encryption and path MACs.</p>
+                <strong><span class="dot-lime"></span>HKDF-SHA-256</strong>
+                <p>Domain-separated key derivation binds shared secrets, ciphertexts, vault IDs, device IDs, and epochs.</p>
               </div>
               <div class="spec-cell">
-                <strong><span class="dot-lime"></span>AES-256-GCM</strong>
-                <p><code>SYN1</code> envelope with fresh 12-byte random IVs authenticates file bytes and metadata (<code>path</code>, <code>size</code>, <code>mtimeMs</code>).</p>
+                <strong><span class="dot-lime"></span>AES-256-GCM (SYN2)</strong>
+                <p>Unique 96-bit nonces and authenticated headers protect notes, PDFs, images, and file metadata.</p>
               </div>
               <div class="spec-cell">
-                <strong><span class="dot-lime"></span>HMAC-SHA256 Paths</strong>
-                <p>Server-side file keys are blinded to <code>e2ee/&lt;digest&gt;</code>; pairing and audit logs never record passphrases or tokens.</p>
+                <strong><span class="dot-lime"></span>Argon2id Recovery</strong>
+                <p>Memory-hard key derivation wraps the vault keyring for independent recovery if your original device is lost.</p>
               </div>
             </div>
 
             <div class="btn-row" style="margin-top: 24px;">
-              <a class="btn btn-outline" href="./docs/encryption/">Read Encryption Spec</a>
-              <a class="btn btn-outline" href="./docs/security-model/">Read Security Model</a>
+              <a class="btn btn-lime" href="./docs/quantum-safe-sync/">Quantum-Safe Sync Guide</a>
+              <a class="btn btn-outline" href="./docs/encryption/">Encryption Specification</a>
+              <a class="btn btn-outline" href="./docs/security-model/">Security &amp; Threat Model</a>
             </div>
           </div>
         </section>
@@ -590,7 +628,7 @@
             </div>
           </div>
           <div class="footer-bottom">
-            <span>synora.codesec.me · Self-hosted Obsidian Sync</span>
+            <span>synora.codesec.me · Synora — Private Knowledge. Encrypted Everywhere. Ready for the Quantum Era.</span>
             <span>Release tag v0.3.1</span>
           </div>
         </div>

@@ -2,6 +2,7 @@ import { App, Modal, Notice, Setting, TFile } from "obsidian";
 import type SynoraPlugin from "./main";
 import { isPairingExpired, normalizeAndValidateServerUrl, parsePairingInput } from "./pairing";
 import { renderPairingCard } from "./pairing-view";
+import { formatFingerprintCode } from "./sync/crypto";
 import { decodeQrFromImageFile, decodeQrFromRgba } from "./qr-scanner";
 
 export interface ConfirmActionOptions {
@@ -504,6 +505,246 @@ export class QrScanModal extends Modal {
   onClose(): void {
     this.closed = true;
     this.stopCamera();
+    this.contentEl.empty();
+  }
+}
+
+/**
+ * Displays a newly generated or rotated Recovery Key once for safekeeping.
+ */
+export class RecoveryKeyDisplayModal extends Modal {
+  private readonly titleText: string;
+  private readonly recoveryKey: string;
+  private readonly noteText: string;
+
+  constructor(app: App, titleText: string, recoveryKey: string, noteText?: string) {
+    super(app);
+    this.titleText = titleText;
+    this.recoveryKey = recoveryKey;
+    this.noteText =
+      noteText ??
+      "Save this recovery key in a password manager. It is derived locally with Argon2id and never transmitted to the server. Without it, a lost vault cannot be recovered if no other trusted device is online.";
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h3", { text: this.titleText });
+    contentEl.createEl("p", {
+      text: this.noteText,
+      cls: "synora-setting-note",
+    });
+
+    const box = contentEl.createDiv({ cls: "synora-summary-card" });
+    box.createEl("code", {
+      text: this.recoveryKey,
+      cls: "synora-pairing-code",
+    });
+
+    new Setting(contentEl)
+      .addButton((btn) =>
+        btn
+          .setButtonText("Copy recovery key")
+          .setCta()
+          .onClick(async () => {
+            try {
+              await navigator.clipboard.writeText(this.recoveryKey);
+              new Notice("Recovery key copied to clipboard.");
+            } catch {
+              new Notice("Could not copy recovery key automatically. Please select and copy it manually.");
+            }
+          }),
+      )
+      .addButton((btn) =>
+        btn.setButtonText("I have saved it").onClick(() => this.close()),
+      );
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+/**
+ * Unlock modal for Quantum-Safe Hybrid v2 vaults:
+ * supports both trusted-device ML-KEM-768 + X25519 key provisioning and
+ * independent Argon2id Recovery Key unlocking.
+ */
+export class PqcDeviceUnlockModal extends Modal {
+  private readonly plugin: SynoraPlugin;
+  private readonly onUnlocked?: () => void;
+
+  constructor(app: App, plugin: SynoraPlugin, onUnlocked?: () => void) {
+    super(app);
+    this.plugin = plugin;
+    this.onUnlocked = onUnlocked;
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h3", { text: "Unlock Quantum-Safe vault encryption" });
+    contentEl.createEl("p", {
+      text: `Vault "${this.plugin.settings.vaultName}" uses Quantum-Safe Hybrid E2EE. Approve this device from an already-connected device or enter your Recovery Key.`,
+      cls: "synora-setting-note",
+    });
+
+    const fp = this.plugin.settings.deviceKeyPair?.publicKeys.fingerprint;
+    if (fp) {
+      const card = contentEl.createDiv({ cls: "synora-summary-card" });
+      card.createDiv({ text: "This device verification code", cls: "synora-summary-title" });
+      card.createEl("code", { text: formatFingerprintCode(fp), cls: "synora-pairing-code" });
+      card.createDiv({
+        text: "Confirm this code matches on your trusted device before clicking Approve & Send Key.",
+        cls: "synora-setting-note",
+      });
+    }
+
+    new Setting(contentEl)
+      .setName("Trusted device approval (ML-KEM-768 + X25519)")
+      .setDesc("Fetch the sealed key envelope provisioned by an existing verified device.")
+      .addButton((btn) =>
+        btn
+          .setButtonText("Check for key envelope")
+          .setCta()
+          .onClick(async () => {
+            btn.setButtonText("Checking...");
+            btn.setDisabled(true);
+            try {
+              const ok = await this.plugin.tryUnlockFromEnvelopes(true);
+              if (ok) {
+                this.onUnlocked?.();
+                this.close();
+              }
+            } finally {
+              btn.setButtonText("Check for key envelope");
+              btn.setDisabled(false);
+            }
+          }),
+      );
+
+    let recoverySecret = "";
+    new Setting(contentEl)
+      .setName("Or unlock with Recovery Key")
+      .setDesc("Use your SYNR-... recovery key or recovery passphrase if no trusted device is online.")
+      .addText((text) => {
+        text.inputEl.type = "password";
+        text.setPlaceholder("SYNR-XXXX-... or recovery passphrase").onChange((val) => {
+          recoverySecret = val;
+        });
+      })
+      .addButton((btn) =>
+        btn.setButtonText("Unlock").onClick(async () => {
+          if (!recoverySecret.trim()) {
+            new Notice("Enter your recovery key or passphrase.");
+            return;
+          }
+          btn.setButtonText("Unlocking...");
+          btn.setDisabled(true);
+          try {
+            const ok = await this.plugin.unlockPqcWithRecovery(recoverySecret);
+            if (ok) {
+              recoverySecret = "";
+              this.onUnlocked?.();
+              this.close();
+            }
+          } finally {
+            btn.setButtonText("Unlock");
+            btn.setDisabled(false);
+          }
+        }),
+      );
+
+    new Setting(contentEl).addButton((btn) =>
+      btn.setButtonText("Later").onClick(() => this.close()),
+    );
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+/**
+ * Modal for rotating Quantum-Safe vault keys (epoch + 1) or updating recovery wrapping.
+ */
+export class RotateVaultKeysModal extends Modal {
+  private readonly plugin: SynoraPlugin;
+  private readonly onDone?: () => void;
+
+  constructor(app: App, plugin: SynoraPlugin, onDone?: () => void) {
+    super(app);
+    this.plugin = plugin;
+    this.onDone = onDone;
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h3", { text: "Rotate vault encryption keys" });
+    contentEl.createEl("p", {
+      text: "Generates a new epoch AES-256-GCM key, re-encapsulates the keyring for all active verified devices via ML-KEM-768 + X25519, and updates the Argon2id recovery wrap. Revoked devices will not receive the new key.",
+      cls: "synora-setting-note",
+    });
+
+    let customRecovery = "";
+    let usePqc = this.plugin.settings.pqcEnabled;
+
+    new Setting(contentEl)
+      .setName("Enable hybrid post-quantum key exchange")
+      .setDesc("Combine ML-KEM-768 (FIPS 203) with X25519 for device key wrapping.")
+      .addToggle((toggle) =>
+        toggle.setValue(usePqc).onChange((v) => {
+          usePqc = v;
+        }),
+      );
+
+    new Setting(contentEl)
+      .setName("Recovery key / passphrase (optional)")
+      .setDesc("Leave blank to generate a new 140-bit SYNR-... recovery key, or enter a passphrase (8+ chars).")
+      .addText((text) => {
+        text.inputEl.type = "password";
+        text.setPlaceholder("Auto-generate new recovery key").onChange((v) => {
+          customRecovery = v;
+        });
+      });
+
+    new Setting(contentEl)
+      .addButton((btn) => btn.setButtonText("Cancel").onClick(() => this.close()))
+      .addButton((btn) =>
+        btn
+          .setButtonText("Rotate keys now")
+          .setCta()
+          .onClick(async () => {
+            if (customRecovery.trim() && customRecovery.trim().length < 8) {
+              new Notice("Recovery passphrase must be at least 8 characters.");
+              return;
+            }
+            btn.setButtonText("Rotating...");
+            btn.setDisabled(true);
+            try {
+              const generated = await this.plugin.rotateVaultKeys({
+                recoverySecret: customRecovery.trim() || undefined,
+                pqcEnabled: usePqc,
+              });
+              if (generated) {
+                this.onDone?.();
+                this.close();
+                new RecoveryKeyDisplayModal(
+                  this.app,
+                  "Keys rotated — save your recovery key",
+                  generated,
+                ).open();
+              }
+            } finally {
+              btn.setButtonText("Rotate keys now");
+              btn.setDisabled(false);
+            }
+          }),
+      );
+  }
+
+  onClose(): void {
     this.contentEl.empty();
   }
 }

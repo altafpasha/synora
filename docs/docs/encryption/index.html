@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>End-to-End Encryption — Synora Docs</title>
-  <meta name="description" content="Cryptographic architecture of Synora optional client-side end-to-end encryption (PBKDF2-SHA256, HKDF-SHA256, AES-256-GCM, HMAC-SHA256).">
+  <meta name="description" content="Cryptographic specification for Synora Quantum-Safe v2 (SYN2) and legacy v1 (SYN1) client-side encryption.">
   <link rel="canonical" href="https://synora.codesec.me/docs/encryption/">
   <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../assets/styles.css">
@@ -82,6 +82,7 @@
   <div class="sidebar-group">
     <p class="sidebar-title">Security &amp; Operations</p>
     <ul class="sidebar-list">
+      <li><a href="../../docs/quantum-safe-sync/">Quantum-Safe Sync (PQC)</a></li>
       <li><a href="../../docs/encryption/" aria-current="page">End-to-End Encryption</a></li>
       <li><a href="../../docs/security-model/">Security Model</a></li>
       <li><a href="../../docs/backup-restore/">Backup and Restore</a></li>
@@ -107,63 +108,37 @@
             </nav>
 
             <h1>End-to-End Encryption</h1>
-            <p class="docs-lead">Encrypt file contents, attachments, metadata, and file paths on your device using Web Crypto before anything touches the server.</p>
+            <p class="docs-lead">Encrypt Markdown notes, PDFs, images, metadata, and file paths locally before upload using AES-256-GCM and hybrid post-quantum key exchange.</p>
 
-            <h2 id="how-e2ee-works-in-synora">How E2EE Works in Synora</h2>
-<p>End-to-end encryption is optional per vault and configured client-side in <code>plugin/src/sync/crypto.ts</code> using the standard Web Crypto API (<code>crypto.subtle</code>), which works identically across Desktop, Android, and iOS.</p>
+            <h2 id="versioned-encryption-formats">Versioned Encryption Formats</h2>
+<ul>
+  <li><strong>v2 (<code>SYN2</code>, Recommended):</strong> Quantum-Safe Hybrid E2EE (<code>ML-KEM-768</code> + <code>X25519</code> key wrapping, <code>Argon2id</code> recovery, <code>HKDF-SHA-256</code>, <code>AES-256-GCM</code>, <code>HMAC-SHA-256</code> blinded paths).</li>
+  <li><strong>v1 (<code>SYN1</code>, Legacy):</strong> <code>PBKDF2-SHA256</code> (210,000 iterations) + <code>HKDF-SHA256</code> + <code>AES-256-GCM</code> + <code>HMAC-SHA256</code>. Existing v1 vaults remain readable and can upgrade non-destructively in <strong>Settings → Synora → Quantum-Safe Encryption</strong>.</li>
+</ul>
 
-<h2 id="key-derivation-pipeline">Key Derivation Pipeline</h2>
-<ol>
-  <li><strong>Passphrase input:</strong> You choose an encryption passphrase of at least 8 characters when creating your vault (or later via vault E2EE setup).</li>
-  <li><strong>Master key derivation:</strong> <code>PBKDF2-SHA256</code> with <strong>210,000 iterations</strong> and a random 16-byte salt derives a 256-bit master secret.</li>
-  <li><strong>Subkey separation (<code>HKDF-SHA256</code>):</strong>
-    <ul>
-      <li><code>info = "synora-content-v1"</code> → 256-bit <strong>AES-GCM content key</strong> (encrypts file bytes, metadata, and key-check token).</li>
-      <li><code>info = "synora-path-v1"</code> → 256-bit <strong>HMAC-SHA256 path key</strong> (blinds vault paths).</li>
-    </ul>
-  </li>
-</ol>
-
-<h2 id="encrypted-wire-format-syn1">Encrypted Wire Format (<code>SYN1</code>)</h2>
-<p>Every encrypted blob and encrypted metadata field uses the <code>SYN1</code> envelope:</p>
+<h2 id="syn2-authenticated-wire-format"><code>SYN2</code> Authenticated Wire Format</h2>
+<p>Every encrypted note, attachment, and metadata payload in v2 uses a 21-byte header with fresh 96-bit random IVs and AAD context binding:</p>
 <div class="code-wrap">
-  <pre><code>[ 4 bytes: "SYN1" (0x53 0x59 0x4E 0x31) ] + [ 12 bytes: random AES-GCM IV ] + [ AES-256-GCM ciphertext + 16-byte auth tag ]</code></pre>
+  <pre><code>[ 4 bytes: "SYN2" ] + [ 1 byte: 0x02 (AES-256-GCM) ] + [ 4 bytes: uint32BE epoch ] + [ 12 bytes: CSPRNG IV ] + [ ciphertext + 16B tag ]</code></pre>
   <button class="copy-btn" type="button">Copy</button>
 </div>
 <ul>
-  <li><strong>Blinded paths:</strong> Vault paths are transformed locally via <code>HMAC-SHA256(pathMacKey, plainPath)</code> into <code>e2ee/&lt;64-hex-chars&gt;</code>.</li>
-  <li><strong>Encrypted metadata:</strong> Real <code>path</code>, <code>size</code>, <code>mtimeMs</code>, and <code>plaintextHash</code> are JSON-serialized, encrypted with <code>AES-256-GCM</code>, and stored inside <code>encryptedMeta</code> (max 4096 chars).</li>
-  <li><strong>Verification without secrets:</strong> The server stores only <code>kdf</code>, <code>iterations</code>, <code>salt</code>, and an encrypted constant <code>keyCheck</code> (plaintext <code>"synora-e2ee-keycheck-v1"</code>). When a newly paired device unlocks the vault, it decrypts <code>keyCheck</code> locally to confirm the passphrase before syncing.</li>
+  <li><strong>AAD binding:</strong> Blobs authenticate <code>SYN2|blob|epoch=&lt;N&gt;</code>; metadata authenticates <code>SYN2|meta|epoch=&lt;N&gt;</code>; key checks authenticate <code>SYN2|keycheck|epoch=&lt;N&gt;</code>.</li>
+  <li><strong>Blinded paths:</strong> Vault paths map locally via <code>HMAC-SHA-256</code> to <code>e2ee/&lt;64-hex&gt;</code>.</li>
+  <li><strong>Backward protection:</strong> Older v1-only clients reject <code>SYN2</code> envelopes instead of corrupting data.</li>
 </ul>
 
-<h2 id="what-the-server-sees-vs-cannot-see">What the Server Sees vs. Cannot See</h2>
-<div class="table-wrap">
-  <table>
-    <thead>
-      <tr>
-        <th>Visible to Server (Metadata Required for Routing)</th>
-        <th>Hidden From Server (Encrypted / Blinded Client-Side)</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td>Vault ID, device names/platforms, audit event timestamps, sequence numbers</td>
-        <td>Note contents, Markdown text, and binary attachment payloads</td>
-      </tr>
-      <tr>
-        <td>Opaque <code>e2ee/&lt;hmac&gt;</code> blinded path identifiers &amp; ciphertext SHA-256 hashes</td>
-        <td>Real file names, folder hierarchy, plaintext sizes, and plaintext hashes</td>
-      </tr>
-      <tr>
-        <td>Non-secret KDF salt, iteration count, and encrypted <code>keyCheck</code></td>
-        <td>Your vault passphrase and derived AES/HMAC keys</td>
-      </tr>
-    </tbody>
-  </table>
-</div>
+<h2 id="key-recovery-rotation">Key Recovery &amp; Rotation</h2>
+<ul>
+  <li><strong>Independent Recovery:</strong> Vault creation generates a 140-bit <code>SYNR-...</code> recovery key (or accepts an 8+ char custom recovery passphrase) derived via <code>Argon2id</code> (<code>m=19456, t=2, p=1</code>) into <code>vault.e2ee.recoveryWrap</code>.</li>
+  <li><strong>Key Rotation:</strong> Rotating keys increments <code>epoch</code>, derives a fresh 256-bit epoch key, updates <code>recoveryWrap</code>, and encapsulates the updated keyring via <code>ML-KEM-768 + X25519</code> only for verified non-revoked devices.</li>
+</ul>
+
+<h2 id="verifying-encryption-status">Verifying Encryption Status</h2>
+<p>Open <strong>Settings → Synora → Quantum-Safe Encryption</strong> to confirm active status, algorithm suite, your device verification fingerprint, and epoch number. You can also inspect <strong>Security &amp; audit log</strong> for <code>key_envelope_issued</code> and <code>e2ee_rotated</code> events.</p>
 
             <nav class="docs-pager" aria-label="Pagination">
-<a class="pager-link" href="../../docs/qr-pairing/"><span class="pager-label">Previous</span><span class="pager-title">← QR Device Pairing</span></a>
+<a class="pager-link" href="../../docs/quantum-safe-sync/"><span class="pager-label">Previous</span><span class="pager-title">← Quantum-Safe Sync (PQC)</span></a>
 <a class="pager-link" href="../../docs/security-model/" style="text-align: right;"><span class="pager-label">Next</span><span class="pager-title">Security Model →</span></a>
 </nav>
           </article>
@@ -171,10 +146,10 @@
           <aside class="docs-toc" aria-label="On this page">
   <p class="toc-title">On this page</p>
   <ul class="toc-list">
-    <li><a href="#how-e2ee-works-in-synora">How E2EE Works in Synora</a></li>
-    <li><a href="#key-derivation-pipeline">Key Derivation Pipeline</a></li>
-    <li><a href="#encrypted-wire-format-syn1">Encrypted Wire Format (SYN1)</a></li>
-    <li><a href="#what-the-server-sees-vs-cannot-see">What the Server Sees vs. Cannot See</a></li>
+    <li><a href="#versioned-encryption-formats">Versioned Encryption Formats</a></li>
+    <li><a href="#syn2-authenticated-wire-format">SYN2 Authenticated Wire Format</a></li>
+    <li><a href="#key-recovery-rotation">Key Recovery &amp; Rotation</a></li>
+    <li><a href="#verifying-encryption-status">Verifying Encryption Status</a></li>
   </ul>
 </aside>
         </div>

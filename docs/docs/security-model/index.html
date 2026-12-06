@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Security Model — Synora Docs</title>
-  <meta name="description" content="Synora security architecture: setup key handling, SHA-256 hashed device tokens, WebSocket auth, rate limiting, and audit logs.">
+  <meta name="description" content="Synora security model: verified device enrollment, revocation + key rotation, SHA-256 hashed tokens, rate limiting, and server access boundaries.">
   <link rel="canonical" href="https://synora.codesec.me/docs/security-model/">
   <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../../assets/styles.css">
@@ -82,6 +82,7 @@
   <div class="sidebar-group">
     <p class="sidebar-title">Security &amp; Operations</p>
     <ul class="sidebar-list">
+      <li><a href="../../docs/quantum-safe-sync/">Quantum-Safe Sync (PQC)</a></li>
       <li><a href="../../docs/encryption/">End-to-End Encryption</a></li>
       <li><a href="../../docs/security-model/" aria-current="page">Security Model</a></li>
       <li><a href="../../docs/backup-restore/">Backup and Restore</a></li>
@@ -107,45 +108,25 @@
             </nav>
 
             <h1>Security Model</h1>
-            <p class="docs-lead">Defense-in-depth across setup credentials, revocable device tokens, WebSocket auth, HTTP headers, and audit logging.</p>
+            <p class="docs-lead">Defense-in-depth across device verification, hybrid key provisioning, revocable tokens, WebSocket auth, HTTP headers, and audit logging.</p>
 
-            <h2 id="authentication-credential-lifecycle">Authentication &amp; Credential Lifecycle</h2>
+            <h2 id="authentication-device-verification">Authentication &amp; Device Verification</h2>
 <ul>
-  <li><strong>One-time setup key (<code>SYNORA_API_KEY</code>):</strong> Generated as 32 random bytes (64 hex chars) via <code>openssl rand -hex 32</code> during installation and stored with mode <code>0600</code> in <code>.env</code>. Used only when creating a vault (<code>POST /api/vaults</code>) and discarded by the client immediately afterward.</li>
-  <li><strong>Per-device bearer tokens (<code>syn_dev_...</code>):</strong> Each device receives its own high-entropy token (32 random bytes base64url-encoded). The server compares using constant-time equality for setup keys and stores only <code>SHA-256(token)</code> for device tokens.</li>
-  <li><strong>Instant device revocation:</strong> Revoking a device via <strong>Settings → Synora</strong> (or <code>POST /api/devices/:deviceId/revoke</code>) sets <code>revokedAt</code>, closes any active WebSocket for that device with code <code>4001</code> (<code>device_revoked</code>), invalidates unused pairing codes created by it, and rejects future API requests.</li>
+  <li><strong>One-time setup key (<code>SYNORA_API_KEY</code>):</strong> Stored with mode <code>0600</code> in <code>.env</code>, used once for <code>POST /api/vaults</code>, and discarded client-side.</li>
+  <li><strong>Per-device bearer tokens (<code>syn_dev_...</code>):</strong> Stored server-side solely as <code>SHA-256(token)</code>.</li>
+  <li><strong>Verified key provisioning:</strong> Scanning a QR code grants a vault-scoped API token, not decryption keys. New devices submit local <code>ML-KEM-768 + X25519</code> public keys and remain unverified until a trusted device confirms their fingerprint (<code>XXXX-XXXX-XXXX</code>) and sends a sealed key envelope (<code>POST /api/e2ee/envelopes</code>)—or the user unlocks independently with the <code>Argon2id</code> recovery key.</li>
+  <li><strong>Revocation &amp; rotation:</strong> Revoking a device closes its WebSocket (<code>4001</code>), rejects its token, and deletes its sealed key envelopes. Rotating keys (<code>epoch + 1</code>) prevents the revoked device from decrypting future writes.</li>
 </ul>
 
-<h2 id="transport-websocket-security">Transport &amp; WebSocket Security</h2>
+<h2 id="transport-rate-limiting-headers">Transport, Rate Limiting &amp; Headers</h2>
 <ul>
-  <li><strong>No tokens in URL query strings:</strong> <code>server/src/ws.js</code> authenticates <code>/ws</code> via the <code>Authorization: Bearer ...</code> header or an initial <code>{ "type": "auth", "token": "..." }</code> message within a 5-second timeout. Tokens are never passed in WebSocket query parameters where proxy or tunnel logs could capture them.</li>
-  <li><strong>Security headers on every response:</strong>
-    <ul>
-      <li><code>X-Content-Type-Options: nosniff</code></li>
-      <li><code>Referrer-Policy: no-referrer</code></li>
-      <li><code>Cache-Control: no-store</code> (on all <code>/api/*</code> responses)</li>
-    </ul>
-  </li>
-  <li><strong>Log redaction:</strong> Fastify logger redacts <code>req.headers.authorization</code>, <code>req.headers.cookie</code>, <code>*.deviceToken</code>, <code>*.pairingCode</code>, and <code>*.apiKey</code>.</li>
+  <li>Remote servers require <code>https://</code> and <code>wss://</code>; WebSocket auth never accepts URL query-string tokens.</li>
+  <li><code>POST /api/vaults</code> and <code>POST /api/pair/complete</code> enforce 15 failed attempts per 60 seconds per IP.</li>
+  <li>All responses set <code>X-Content-Type-Options: nosniff</code>, <code>Referrer-Policy: no-referrer</code>, and <code>Cache-Control: no-store</code> (on <code>/api/*</code>), with sensitive fields redacted from logs.</li>
 </ul>
 
-<h2 id="abuse-protection-auditability">Abuse Protection &amp; Auditability</h2>
-<ul>
-  <li><strong>Sliding-window rate limiting:</strong> Both <code>POST /api/vaults</code> and <code>POST /api/pair/complete</code> enforce <code>PairingRateLimiter</code> (default 15 failed attempts per 60 seconds per client IP).</li>
-  <li><strong>Internal database isolation:</strong> In Standard Mode, CouchDB listens only on the private <code>synora-standard</code> Docker bridge network; port <code>5984</code> is never bound to the host.</li>
-  <li><strong>Vault audit log:</strong> Security events (<code>vault_created</code>, <code>e2ee_enabled</code>, <code>pairing_started</code>, <code>pairing_completed</code>, <code>device_revoked</code>) are recorded per vault and viewable via <code>GET /api/audit</code> and <strong>Settings → Synora → Security audit log</strong>.</li>
-</ul>
-
-<h2 id="rotating-the-setup-key">Rotating the Setup Key</h2>
-<p>If you ever need to rotate <code>SYNORA_API_KEY</code> without affecting already-paired devices:</p>
-<div class="code-wrap">
-  <pre><code># 1. Generate a new 64-hex key
-openssl rand -hex 32
-# 2. Update SYNORA_API_KEY in deployment/lite/.env (or deployment/standard/.env)
-# 3. Recreate only the api container:
-cd /opt/synora/deployment/lite &amp;&amp; sudo docker compose up -d --force-recreate api</code></pre>
-  <button class="copy-btn" type="button">Copy</button>
-</div>
+<h2 id="what-the-server-can-access">What the Server Can Access</h2>
+<p>When E2EE is enabled, the server never sees plaintext notes, attachments, filenames, private keys, or recovery keys. It accesses only operational sync metadata: vault/device IDs, device names/platforms, public keys, sequence numbers, ciphertext hashes/sizes, timestamps, and <code>e2ee/&lt;hmac&gt;</code> path identifiers.</p>
 
             <nav class="docs-pager" aria-label="Pagination">
 <a class="pager-link" href="../../docs/encryption/"><span class="pager-label">Previous</span><span class="pager-title">← End-to-End Encryption</span></a>
@@ -156,10 +137,9 @@ cd /opt/synora/deployment/lite &amp;&amp; sudo docker compose up -d --force-recr
           <aside class="docs-toc" aria-label="On this page">
   <p class="toc-title">On this page</p>
   <ul class="toc-list">
-    <li><a href="#authentication-credential-lifecycle">Authentication &amp; Credential Lifecycle</a></li>
-    <li><a href="#transport-websocket-security">Transport &amp; WebSocket Security</a></li>
-    <li><a href="#abuse-protection-auditability">Abuse Protection &amp; Auditability</a></li>
-    <li><a href="#rotating-the-setup-key">Rotating the Setup Key</a></li>
+    <li><a href="#authentication-device-verification">Authentication &amp; Device Verification</a></li>
+    <li><a href="#transport-rate-limiting-headers">Transport, Rate Limiting &amp; Headers</a></li>
+    <li><a href="#what-the-server-can-access">What the Server Can Access</a></li>
   </ul>
 </aside>
         </div>

@@ -42,6 +42,12 @@ export async function migrateStoreData(sourceStore, targetStore) {
     verified.auditEvents ?? [],
     (a) => a.id,
   );
+  verifyCollection(
+    "key_envelope",
+    source.keyEnvelopes ?? [],
+    verified.keyEnvelopes ?? [],
+    (e) => e.id,
+  );
 
   const dstBlobs = new Map(
     (verified.blobs ?? []).map((b) => [`${b.vaultId}:${b.sha256}`, b.data]),

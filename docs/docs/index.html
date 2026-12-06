@@ -82,6 +82,7 @@
   <div class="sidebar-group">
     <p class="sidebar-title">Security &amp; Operations</p>
     <ul class="sidebar-list">
+      <li><a href="../docs/quantum-safe-sync/">Quantum-Safe Sync (PQC)</a></li>
       <li><a href="../docs/encryption/">End-to-End Encryption</a></li>
       <li><a href="../docs/security-model/">Security Model</a></li>
       <li><a href="../docs/backup-restore/">Backup and Restore</a></li>
@@ -154,9 +155,13 @@
     <h3>QR Device Pairing</h3>
     <p>Pair devices using 5-minute single-use <code>obsidian://synora-pair</code> QR codes in Obsidian or SSH.</p>
   </a>
+  <a class="doc-card" data-doc-card href="quantum-safe-sync/">
+    <h3>Quantum-Safe Sync (PQC)</h3>
+    <p>Hybrid ML-KEM-768 + X25519 key establishment, Argon2id recovery, key rotation, and threat boundaries.</p>
+  </a>
   <a class="doc-card" data-doc-card href="encryption/">
     <h3>End-to-End Encryption</h3>
-    <p>Web Crypto PBKDF2-SHA256, HKDF-SHA256, AES-256-GCM SYN1 envelopes, and HMAC-SHA256 path blinding.</p>
+    <p>SYN2/SYN1 wire format, AES-256-GCM payloads, HKDF-SHA-256, and HMAC-SHA-256 path blinding.</p>
   </a>
   <a class="doc-card" data-doc-card href="security-model/">
     <h3>Security Model</h3>

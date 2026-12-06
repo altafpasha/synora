@@ -5,12 +5,20 @@ import {
   createSyncTransport,
   createVault,
   enableVaultE2ee,
+  fetchMyKeyEnvelopes,
   getServerStatus,
   listAuditEvents,
   listDevices,
+  registerDeviceKeys,
   revokeDevice,
+  rotateVaultE2ee,
   startPairing,
+  upgradeVaultE2eeToPqc,
+  uploadKeyEnvelopes,
+  verifyDevice,
+  verifySelfWithRecovery,
   type AuditEventInfo,
+  type DeviceInfo,
   type DeviceListResponse,
   type PairingStartResponse,
 } from "./api";
@@ -19,7 +27,9 @@ import {
   PairDeviceModal,
   PairingConfirmModal,
   PassphraseUnlockModal,
+  PqcDeviceUnlockModal,
   QrScanModal,
+  RecoveryKeyDisplayModal,
 } from "./modals";
 import {
   formatPairingCode,
@@ -34,11 +44,23 @@ import {
   type SynoraSettings,
 } from "./settings";
 import {
+  createAdapterFromVaultKeyring,
   createE2eeVaultConfig,
+  createPqcVaultConfig,
   createVaultCryptoAdapter,
+  decapsulateVaultKeyringForDevice,
+  encapsulateVaultKeyringForDevice,
+  generateDeviceKeyPair,
+  generateRecoveryKey,
   importMasterKey,
+  rotateVaultKeyring,
   unlockE2eeWithPassphrase,
-  type E2eeConfig,
+  unwrapKeyringWithRecovery,
+  upgradeV1ToPqcVaultConfig,
+  type AnyE2eeConfig,
+  type DeviceKeyPair,
+  type E2eeV2Config,
+  type VaultKeyring,
 } from "./sync/crypto";
 import { DiagnosticLogger } from "./sync/diagnostics";
 import { VaultSyncEngine } from "./sync/engine";
@@ -179,8 +201,20 @@ export default class SynoraPlugin extends Plugin {
       if (!this.isConnected()) return;
       await this.restoreCryptoAdapter();
       if (this.isE2eeLocked()) {
-        this.renderStatus("Locked (passphrase required)");
-        return;
+        this.renderStatus(
+          this.settings.vaultE2ee?.version === 2
+            ? "Locked (approval or recovery required)"
+            : "Locked (passphrase required)",
+        );
+        if (this.settings.vaultE2ee?.version === 2) {
+          const unlocked = await this.tryUnlockFromEnvelopes(false);
+          if (!unlocked && this.settings.syncEnabled) {
+            this.connectWebSocket();
+          }
+          if (!unlocked) return;
+        } else {
+          return;
+        }
       }
       if (this.settings.syncEnabled) {
         this.rebuildSyncEngine();
@@ -211,8 +245,11 @@ export default class SynoraPlugin extends Plugin {
       deviceId: typeof raw?.deviceId === "string" ? raw.deviceId : DEFAULT_SETTINGS.deviceId,
       deviceName: typeof raw?.deviceName === "string" ? raw.deviceName : DEFAULT_SETTINGS.deviceName,
       deviceToken: typeof raw?.deviceToken === "string" ? raw.deviceToken : DEFAULT_SETTINGS.deviceToken,
-      vaultE2ee: (raw?.vaultE2ee as E2eeConfig | null) ?? null,
+      vaultE2ee: (raw?.vaultE2ee as AnyE2eeConfig | null) ?? null,
       e2eeMasterKeyB64: typeof raw?.e2eeMasterKeyB64 === "string" ? raw.e2eeMasterKeyB64 : "",
+      pqcKeyring: (raw?.pqcKeyring as VaultKeyring | null) ?? null,
+      deviceKeyPair: (raw?.deviceKeyPair as DeviceKeyPair | null) ?? null,
+      pqcEnabled: typeof raw?.pqcEnabled === "boolean" ? raw.pqcEnabled : true,
       syncEnabled: typeof raw?.syncEnabled === "boolean" ? raw.syncEnabled : true,
       syncState: {
         lastSeq: typeof rawSync.lastSeq === "number" ? rawSync.lastSeq : defaults.lastSeq,
@@ -317,12 +354,23 @@ export default class SynoraPlugin extends Plugin {
     new Notice("Disconnected this device from Synora.");
   }
 
+  ensureDeviceKeyPair(): DeviceKeyPair {
+    if (this.settings.deviceKeyPair?.publicKeys?.mlKem768Pub && this.settings.deviceKeyPair?.mlKem768Priv) {
+      return this.settings.deviceKeyPair;
+    }
+    const generated = generateDeviceKeyPair();
+    this.settings.deviceKeyPair = generated;
+    return generated;
+  }
+
   async createVaultConnection(params: {
     serverUrl: string;
     setupKey: string;
     vaultName: string;
     deviceName: string;
     passphrase?: string;
+    enableEncryption?: boolean;
+    pqcEnabled?: boolean;
   }): Promise<boolean> {
     const urlCheck = normalizeAndValidateServerUrl(params.serverUrl);
     if (!urlCheck.ok) {
@@ -331,15 +379,25 @@ export default class SynoraPlugin extends Plugin {
     }
 
     try {
-      let e2eeConfig: E2eeConfig | null = null;
+      const deviceKeys = this.ensureDeviceKeyPair();
+      const wantEncryption = Boolean(params.enableEncryption ?? params.passphrase);
+      const usePqc = params.pqcEnabled ?? this.settings.pqcEnabled;
+
+      let e2eeConfig: AnyE2eeConfig | null = null;
       let masterKeyB64 = "";
+      let pqcKeyring: VaultKeyring | null = null;
+      let generatedRecoveryKey = "";
       let derivedAdapter: VaultCryptoAdapter | null = null;
 
-      if (params.passphrase) {
-        const created = await createE2eeVaultConfig(params.passphrase);
+      if (wantEncryption) {
+        const created = await createPqcVaultConfig({
+          recoverySecret: params.passphrase || undefined,
+          pqcEnabled: usePqc,
+        });
         e2eeConfig = created.config;
-        masterKeyB64 = created.masterKeyB64;
-        derivedAdapter = createVaultCryptoAdapter(created.keys);
+        pqcKeyring = created.keyring;
+        generatedRecoveryKey = created.recoveryKey;
+        derivedAdapter = await createAdapterFromVaultKeyring(created.keyring);
       }
 
       const response = await createVault(urlCheck.url, params.setupKey, {
@@ -347,6 +405,7 @@ export default class SynoraPlugin extends Plugin {
         deviceName: params.deviceName,
         platform: this.getPlatform(),
         e2ee: e2eeConfig,
+        publicKeys: deviceKeys.publicKeys,
       });
 
       this.cryptoAdapter = derivedAdapter;
@@ -360,11 +419,22 @@ export default class SynoraPlugin extends Plugin {
         deviceToken: response.deviceToken,
         vaultE2ee: response.vault.e2ee ?? null,
         e2eeMasterKeyB64: masterKeyB64,
+        pqcKeyring,
+        deviceKeyPair: deviceKeys,
+        pqcEnabled: usePqc,
         syncState: createDefaultSyncState(this.app.vault.configDir),
       };
       await this.saveSettings();
       this.setPhase("connected");
       new Notice(`Connected vault "${response.vault.name}" to Synora.`);
+
+      if (generatedRecoveryKey && !params.passphrase) {
+        new RecoveryKeyDisplayModal(
+          this.app,
+          "Save your Quantum-Safe recovery key",
+          generatedRecoveryKey,
+        ).open();
+      }
 
       if (this.settings.syncEnabled) {
         this.rebuildSyncEngine();
@@ -392,10 +462,12 @@ export default class SynoraPlugin extends Plugin {
     }
 
     try {
+      const deviceKeys = this.ensureDeviceKeyPair();
       const response = await completePairing(urlCheck.url, {
         pairingCode: params.pairingCode,
         deviceName: params.deviceName,
         platform: this.getPlatform(),
+        publicKeys: deviceKeys.publicKeys,
       });
 
       this.cryptoAdapter = null;
@@ -409,11 +481,22 @@ export default class SynoraPlugin extends Plugin {
         deviceToken: response.deviceToken,
         vaultE2ee: response.vault.e2ee ?? null,
         e2eeMasterKeyB64: "",
+        pqcKeyring: null,
+        deviceKeyPair: deviceKeys,
         syncState: createDefaultSyncState(this.app.vault.configDir),
       };
       await this.saveSettings();
 
       if (this.settings.vaultE2ee?.enabled) {
+        if (this.settings.vaultE2ee.version === 2) {
+          this.renderStatus("Locked (approval or recovery required)");
+          this.connectWebSocket();
+          new Notice(
+            `Paired with "${response.vault.name}". Approve this device from a trusted device or enter your recovery key.`,
+          );
+          new PqcDeviceUnlockModal(this.app, this).open();
+          return true;
+        }
         this.renderStatus("Locked (passphrase required)");
         new Notice(`Paired with "${response.vault.name}". Enter your vault passphrase to unlock sync.`);
         new PassphraseUnlockModal(this.app, this).open();
@@ -438,6 +521,9 @@ export default class SynoraPlugin extends Plugin {
 
   async unlockE2ee(passphrase: string): Promise<boolean> {
     if (!this.settings.vaultE2ee) return false;
+    if (this.settings.vaultE2ee.version === 2) {
+      return this.unlockPqcWithRecovery(passphrase);
+    }
     try {
       const { keys, masterKeyB64 } = await unlockE2eeWithPassphrase(
         passphrase,
@@ -461,22 +547,282 @@ export default class SynoraPlugin extends Plugin {
     }
   }
 
-  async enableE2eeOnVault(passphrase: string): Promise<boolean> {
+  async tryUnlockFromEnvelopes(showNotice = false): Promise<boolean> {
+    if (
+      !this.isConnected() ||
+      !this.settings.vaultE2ee ||
+      this.settings.vaultE2ee.version !== 2 ||
+      !this.settings.deviceKeyPair
+    ) {
+      return false;
+    }
     const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
     if (!urlCheck.ok || !this.settings.deviceToken) return false;
 
     try {
-      const created = await createE2eeVaultConfig(passphrase);
-      const res = await enableVaultE2ee(urlCheck.url, this.settings.deviceToken, created.config);
-      this.cryptoAdapter = createVaultCryptoAdapter(created.keys);
-      this.settings.vaultE2ee = res.vault.e2ee ?? created.config;
-      this.settings.e2eeMasterKeyB64 = created.masterKeyB64;
+      const status = await getServerStatus(urlCheck.url, this.settings.deviceToken);
+      if (status.vault?.e2ee) {
+        this.settings.vaultE2ee = status.vault.e2ee;
+      }
+      if (!this.settings.vaultE2ee || this.settings.vaultE2ee.version !== 2) return false;
+
+      const { envelopes } = await fetchMyKeyEnvelopes(urlCheck.url, this.settings.deviceToken);
+      if (envelopes.length === 0) {
+        if (showNotice) {
+          new Notice("No key envelope available yet. Approve this device on a trusted device.");
+        }
+        return false;
+      }
+
+      for (const envelope of envelopes) {
+        try {
+          const keyring = await decapsulateVaultKeyringForDevice({
+            envelope,
+            vaultId: this.settings.vaultId,
+            localDeviceId: this.settings.deviceId,
+            localKeys: this.settings.deviceKeyPair,
+            config: this.settings.vaultE2ee,
+          });
+          this.settings.pqcKeyring = keyring;
+          this.settings.pqcEnabled = keyring.pqcEnabled;
+          this.cryptoAdapter = await createAdapterFromVaultKeyring(keyring);
+          await this.saveSettings();
+          this.setPhase("connected");
+          new Notice("Quantum-Safe vault encryption unlocked via hybrid key exchange.");
+          if (this.settings.syncEnabled) {
+            this.rebuildSyncEngine();
+            this.connectWebSocket();
+            this.startPollTimer();
+            void this.syncNow(false);
+          }
+          return true;
+        } catch {
+          // Try older/other envelopes if present.
+        }
+      }
+
+      if (showNotice) {
+        new Notice("Could not unwrap any key envelope for this device.");
+      }
+      return false;
+    } catch (error) {
+      this.handleAuthFailureIfRevoked(error);
+      if (showNotice) {
+        new Notice(this.describeError(error, "Could not fetch key envelopes."));
+      }
+      return false;
+    }
+  }
+
+  async unlockPqcWithRecovery(recoverySecret: string): Promise<boolean> {
+    if (!this.settings.vaultE2ee || this.settings.vaultE2ee.version !== 2) return false;
+    const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+    if (!urlCheck.ok || !this.settings.deviceToken) return false;
+
+    try {
+      const keyring = await unwrapKeyringWithRecovery(this.settings.vaultE2ee, recoverySecret);
+      const deviceKeys = this.ensureDeviceKeyPair();
+      this.settings.pqcKeyring = keyring;
+      this.settings.pqcEnabled = keyring.pqcEnabled;
+      this.cryptoAdapter = await createAdapterFromVaultKeyring(keyring);
       await this.saveSettings();
-      this.rebuildSyncEngine();
-      new Notice("End-to-end encryption enabled for this vault.");
+
+      try {
+        await verifySelfWithRecovery(urlCheck.url, this.settings.deviceToken, deviceKeys.publicKeys);
+      } catch {
+        // Local recovery unlock remains valid even if offline; verification syncs next check.
+      }
+
+      this.setPhase("connected");
+      new Notice("Quantum-Safe vault unlocked with recovery key.");
+      if (this.settings.syncEnabled) {
+        this.rebuildSyncEngine();
+        this.connectWebSocket();
+        this.startPollTimer();
+        void this.syncNow(false);
+      }
       return true;
     } catch (error) {
+      new Notice(error instanceof Error ? error.message : "Could not unlock with recovery key.");
+      return false;
+    }
+  }
+
+  async enableE2eeOnVault(passphrase?: string, pqcEnabled = this.settings.pqcEnabled): Promise<string | null> {
+    const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+    if (!urlCheck.ok || !this.settings.deviceToken) return null;
+
+    try {
+      const deviceKeys = this.ensureDeviceKeyPair();
+      const created = await createPqcVaultConfig({
+        recoverySecret: passphrase || undefined,
+        pqcEnabled,
+      });
+      await registerDeviceKeys(urlCheck.url, this.settings.deviceToken, deviceKeys.publicKeys);
+      const res = await enableVaultE2ee(urlCheck.url, this.settings.deviceToken, created.config);
+      this.cryptoAdapter = await createAdapterFromVaultKeyring(created.keyring);
+      this.settings.vaultE2ee = res.vault.e2ee ?? created.config;
+      this.settings.pqcKeyring = created.keyring;
+      this.settings.pqcEnabled = pqcEnabled;
+      await this.saveSettings();
+      this.rebuildSyncEngine();
+      new Notice("Quantum-Safe end-to-end encryption enabled for this vault.");
+      return created.recoveryKey;
+    } catch (error) {
       new Notice(this.describeError(error, "Could not enable end-to-end encryption."));
+      return null;
+    }
+  }
+
+  async upgradeVaultToQuantumSafe(recoverySecret?: string, pqcEnabled = true): Promise<string | null> {
+    const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+    if (!urlCheck.ok || !this.settings.deviceToken) return null;
+
+    try {
+      const deviceKeys = this.ensureDeviceKeyPair();
+      let config: E2eeV2Config;
+      let keyring: VaultKeyring;
+      let recoveryKey: string;
+
+      if (this.settings.vaultE2ee && this.settings.vaultE2ee.version !== 2 && this.settings.e2eeMasterKeyB64) {
+        const upgraded = await upgradeV1ToPqcVaultConfig({
+          v1MasterKeyB64: this.settings.e2eeMasterKeyB64,
+          recoverySecret,
+          pqcEnabled,
+        });
+        config = upgraded.config;
+        keyring = upgraded.keyring;
+        recoveryKey = upgraded.recoveryKey;
+      } else {
+        const created = await createPqcVaultConfig({ recoverySecret, pqcEnabled });
+        config = created.config;
+        keyring = created.keyring;
+        recoveryKey = created.recoveryKey;
+      }
+
+      const { devices } = await listDevices(urlCheck.url, this.settings.deviceToken);
+      const envelopes = [];
+      for (const dev of devices) {
+        if (dev.revokedAt || dev.id === this.settings.deviceId || !dev.publicKeys) continue;
+        envelopes.push(
+          await encapsulateVaultKeyringForDevice({
+            keyring,
+            vaultId: this.settings.vaultId,
+            recipientDeviceId: dev.id,
+            recipientPublicKeys: dev.publicKeys,
+            senderDeviceId: this.settings.deviceId,
+            senderPublicKeys: deviceKeys.publicKeys,
+            usePqc: pqcEnabled,
+          }),
+        );
+      }
+
+      const res = await upgradeVaultE2eeToPqc(urlCheck.url, this.settings.deviceToken, {
+        e2ee: config,
+        publicKeys: deviceKeys.publicKeys,
+        envelopes,
+      });
+
+      this.settings.vaultE2ee = res.vault.e2ee ?? config;
+      this.settings.pqcKeyring = keyring;
+      this.settings.pqcEnabled = pqcEnabled;
+      this.cryptoAdapter = await createAdapterFromVaultKeyring(keyring);
+      await this.saveSettings();
+      this.rebuildSyncEngine();
+      new Notice("Vault upgraded to Quantum-Safe Hybrid E2EE.");
+      return recoveryKey;
+    } catch (error) {
+      new Notice(this.describeError(error, "Could not upgrade vault encryption."));
+      return null;
+    }
+  }
+
+  async rotateVaultKeys(options: { recoverySecret?: string; pqcEnabled?: boolean } = {}): Promise<string | null> {
+    const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+    if (!urlCheck.ok || !this.settings.deviceToken || !this.settings.pqcKeyring) {
+      new Notice("Unlock Quantum-Safe encryption before rotating keys.");
+      return null;
+    }
+
+    try {
+      const deviceKeys = this.ensureDeviceKeyPair();
+      const finalRecovery = options.recoverySecret || generateRecoveryKey();
+      const usePqc = options.pqcEnabled ?? this.settings.pqcEnabled;
+
+      const rotated = await rotateVaultKeyring({
+        keyring: this.settings.pqcKeyring,
+        recoverySecret: finalRecovery,
+        pqcEnabled: usePqc,
+      });
+
+      const { devices } = await listDevices(urlCheck.url, this.settings.deviceToken);
+      const envelopes = [];
+      for (const dev of devices) {
+        if (dev.revokedAt || dev.id === this.settings.deviceId) continue;
+        if (dev.publicKeys && dev.keyVerifiedAt) {
+          envelopes.push(
+            await encapsulateVaultKeyringForDevice({
+              keyring: rotated.keyring,
+              vaultId: this.settings.vaultId,
+              recipientDeviceId: dev.id,
+              recipientPublicKeys: dev.publicKeys,
+              senderDeviceId: this.settings.deviceId,
+              senderPublicKeys: deviceKeys.publicKeys,
+              usePqc: usePqc,
+            }),
+          );
+        }
+      }
+
+      const res = await rotateVaultE2ee(urlCheck.url, this.settings.deviceToken, {
+        e2ee: rotated.config,
+        envelopes,
+      });
+
+      this.settings.vaultE2ee = res.vault.e2ee ?? rotated.config;
+      this.settings.pqcKeyring = rotated.keyring;
+      this.settings.pqcEnabled = usePqc;
+      this.cryptoAdapter = await createAdapterFromVaultKeyring(rotated.keyring);
+      await this.saveSettings();
+      this.rebuildSyncEngine();
+      new Notice(`Vault keys rotated to epoch ${rotated.keyring.currentEpoch}.`);
+      return finalRecovery;
+    } catch (error) {
+      new Notice(this.describeError(error, "Could not rotate vault keys."));
+      return null;
+    }
+  }
+
+  async approveAndProvisionDevice(targetDevice: DeviceInfo): Promise<boolean> {
+    const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+    if (!urlCheck.ok || !this.settings.deviceToken || !this.settings.pqcKeyring) {
+      new Notice("Unlock vault encryption on this device first.");
+      return false;
+    }
+
+    try {
+      const deviceKeys = this.ensureDeviceKeyPair();
+      if (!targetDevice.publicKeys) {
+        await verifyDevice(urlCheck.url, this.settings.deviceToken, targetDevice.id);
+        new Notice(`Verified "${targetDevice.name}" (no PQC public key uploaded yet).`);
+        return true;
+      }
+
+      const envelope = await encapsulateVaultKeyringForDevice({
+        keyring: this.settings.pqcKeyring,
+        vaultId: this.settings.vaultId,
+        recipientDeviceId: targetDevice.id,
+        recipientPublicKeys: targetDevice.publicKeys,
+        senderDeviceId: this.settings.deviceId,
+        senderPublicKeys: deviceKeys.publicKeys,
+        usePqc: this.settings.pqcKeyring.pqcEnabled,
+      });
+
+      await uploadKeyEnvelopes(urlCheck.url, this.settings.deviceToken, [envelope]);
+      new Notice(`Approved "${targetDevice.name}" and sent ML-KEM-768 + X25519 key envelope.`);
+      return true;
+    } catch (error) {
+      new Notice(this.describeError(error, "Could not provision key for device."));
       return false;
     }
   }
@@ -491,9 +837,17 @@ export default class SynoraPlugin extends Plugin {
       return;
     }
     if (this.isE2eeLocked()) {
-      this.renderStatus("Locked (passphrase required)");
+      this.renderStatus(
+        this.settings.vaultE2ee?.version === 2
+          ? "Locked (approval or recovery required)"
+          : "Locked (passphrase required)",
+      );
       if (showNotice) {
-        new PassphraseUnlockModal(this.app, this).open();
+        if (this.settings.vaultE2ee?.version === 2) {
+          new PqcDeviceUnlockModal(this.app, this).open();
+        } else {
+          new PassphraseUnlockModal(this.app, this).open();
+        }
       }
       return;
     }
@@ -692,6 +1046,20 @@ export default class SynoraPlugin extends Plugin {
   private async restoreCryptoAdapter(): Promise<void> {
     if (!this.settings.vaultE2ee?.enabled) {
       this.cryptoAdapter = null;
+      return;
+    }
+    if (this.settings.vaultE2ee.version === 2) {
+      if (!this.settings.pqcKeyring) {
+        this.cryptoAdapter = null;
+        return;
+      }
+      try {
+        this.cryptoAdapter = await createAdapterFromVaultKeyring(this.settings.pqcKeyring);
+      } catch {
+        this.cryptoAdapter = null;
+        this.settings.pqcKeyring = null;
+        await this.saveSettings();
+      }
       return;
     }
     if (!this.settings.e2eeMasterKeyB64) {
@@ -953,7 +1321,7 @@ export default class SynoraPlugin extends Plugin {
   }
 
   private connectWebSocket(): void {
-    if (this.unloading || !this.isConnected() || !this.settings.syncEnabled || this.isE2eeLocked()) {
+    if (this.unloading || !this.isConnected() || !this.settings.syncEnabled) {
       return;
     }
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
@@ -976,7 +1344,22 @@ export default class SynoraPlugin extends Plugin {
       try {
         const msg = JSON.parse(String(event.data)) as Record<string, unknown>;
         if (msg.type === "welcome") {
-          void this.syncNow(false);
+          if (this.isE2eeLocked() && this.settings.vaultE2ee?.version === 2) {
+            void this.tryUnlockFromEnvelopes(false);
+          } else {
+            void this.syncNow(false);
+          }
+          return;
+        }
+        if (
+          msg.type === "key_envelope_available" &&
+          msg.recipientDeviceId === this.settings.deviceId
+        ) {
+          void this.tryUnlockFromEnvelopes(false);
+          return;
+        }
+        if (msg.type === "vault_e2ee_rotated" || msg.type === "vault_e2ee_updated") {
+          void this.tryUnlockFromEnvelopes(false);
           return;
         }
         if (msg.type === "sync_available" && msg.updatedByDeviceId !== this.settings.deviceId) {

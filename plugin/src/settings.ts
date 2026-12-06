@@ -8,10 +8,23 @@ import {
 } from "obsidian";
 import type { AuditEventInfo, DeviceInfo, PairingStartResponse } from "./api";
 import type SynoraPlugin from "./main";
-import { ConfirmActionModal, ConflictRecoveryModal, PassphraseUnlockModal, QrScanModal } from "./modals";
+import {
+  ConfirmActionModal,
+  ConflictRecoveryModal,
+  PassphraseUnlockModal,
+  PqcDeviceUnlockModal,
+  QrScanModal,
+  RecoveryKeyDisplayModal,
+  RotateVaultKeysModal,
+} from "./modals";
 import { normalizeAndValidateServerUrl, parsePairingInput } from "./pairing";
 import { renderPairingCard } from "./pairing-view";
-import type { E2eeConfig } from "./sync/crypto";
+import {
+  formatFingerprintCode,
+  type AnyE2eeConfig,
+  type DeviceKeyPair,
+  type VaultKeyring,
+} from "./sync/crypto";
 import { getDefaultExcludePatterns } from "./sync/filters";
 import type { SyncStateSnapshot } from "./sync/types";
 
@@ -22,8 +35,11 @@ export interface SynoraSettings {
   deviceId: string;
   deviceName: string;
   deviceToken: string;
-  vaultE2ee: E2eeConfig | null;
+  vaultE2ee: AnyE2eeConfig | null;
   e2eeMasterKeyB64: string;
+  pqcKeyring: VaultKeyring | null;
+  deviceKeyPair: DeviceKeyPair | null;
+  pqcEnabled: boolean;
   syncEnabled: boolean;
   syncState: SyncStateSnapshot;
 }
@@ -48,6 +64,9 @@ export const DEFAULT_SETTINGS: SynoraSettings = {
   deviceToken: "",
   vaultE2ee: null,
   e2eeMasterKeyB64: "",
+  pqcKeyring: null,
+  deviceKeyPair: null,
+  pqcEnabled: true,
   syncEnabled: true,
   syncState: createDefaultSyncState(),
 };
@@ -94,6 +113,9 @@ export class SynoraSettingTab extends PluginSettingTab {
     if (key === "syncEnabled") {
       return this.plugin.settings.syncEnabled;
     }
+    if (key === "pqcEnabled") {
+      return this.plugin.settings.pqcEnabled;
+    }
     if (key === "excludePatterns") {
       return this.plugin.settings.syncState.excludePatterns.join(", ");
     }
@@ -103,6 +125,11 @@ export class SynoraSettingTab extends PluginSettingTab {
   async setControlValue(key: string, value: unknown): Promise<void> {
     if (key === "syncEnabled") {
       await this.plugin.setSyncEnabled(Boolean(value));
+      return;
+    }
+    if (key === "pqcEnabled") {
+      this.plugin.settings.pqcEnabled = Boolean(value);
+      await this.plugin.saveSettings();
       return;
     }
     if (key === "excludePatterns") {
@@ -221,6 +248,52 @@ export class SynoraSettingTab extends PluginSettingTab {
       },
       {
         type: "group",
+        id: "synora-quantum-encryption",
+        heading: "Quantum-Safe Encryption",
+        visible: () => this.plugin.isConnected(),
+        items: [
+          {
+            name: "Quantum-Safe overview",
+            searchable: false,
+            render: (setting) => {
+              const host = this.makeBlockHost(setting);
+              this.renderQuantumSafeSummary(host);
+            },
+          },
+          {
+            name: "Enable hybrid post-quantum key exchange",
+            desc: "Use ML-KEM-768 (FIPS 203) + X25519 hybrid encapsulation when provisioning device keys or rotating vault keys.",
+            control: {
+              type: "toggle",
+              key: "pqcEnabled",
+            },
+          },
+          {
+            name: "Upgrade vault to Quantum-Safe v2",
+            desc: "Upgrade legacy v1 encryption to ML-KEM-768 + X25519 + Argon2id recovery while preserving access to existing encrypted notes.",
+            visible: () =>
+              this.plugin.isConnected() &&
+              !this.plugin.isE2eeLocked() &&
+              Boolean(this.plugin.settings.vaultE2ee && this.plugin.settings.vaultE2ee.version !== 2),
+            render: (setting) => {
+              this.configureUpgradeToPqcSetting(setting);
+            },
+          },
+          {
+            name: "Key rotation & recovery setup",
+            desc: "Rotate the vault epoch key (excluding revoked devices) or update your Argon2id recovery key.",
+            visible: () =>
+              this.plugin.isConnected() &&
+              !this.plugin.isE2eeLocked() &&
+              this.plugin.settings.vaultE2ee?.version === 2,
+            render: (setting) => {
+              this.configureKeyRotationSetting(setting);
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
         id: "synora-vault-sync",
         heading: "Vault synchronization",
         visible: () => this.plugin.isConnected(),
@@ -269,12 +342,12 @@ export class SynoraSettingTab extends PluginSettingTab {
       {
         type: "group",
         id: "synora-devices",
-        heading: "Paired devices",
+        heading: "Registered devices",
         visible: () => this.plugin.isConnected(),
         items: [
           {
             name: "Devices in this vault",
-            desc: "Revoke lost or unused devices immediately.",
+            desc: "Approve paired devices with hybrid key exchange or revoke lost/compromised devices.",
             render: (setting, group) => {
               this.configureDevicesSection(setting, group);
             },
@@ -494,6 +567,8 @@ export class SynoraSettingTab extends PluginSettingTab {
     let setupKey = "";
     let vaultName = this.app.vault.getName() || "My Vault";
     let deviceName = this.plugin.getDefaultDeviceName();
+    let enableEncryption = true;
+    let pqcEnabled = this.plugin.settings.pqcEnabled;
     let passphrase = "";
 
     new Setting(containerEl)
@@ -535,13 +610,31 @@ export class SynoraSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Encryption passphrase (recommended)")
+      .setName("Enable end-to-end encryption (recommended)")
+      .setDesc("Encrypt notes, attachments, and filenames locally with AES-256-GCM before upload.")
+      .addToggle((toggle) =>
+        toggle.setValue(enableEncryption).onChange((v) => {
+          enableEncryption = v;
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName("Enable hybrid post-quantum key exchange")
+      .setDesc("Use ML-KEM-768 (FIPS 203) + X25519 hybrid key establishment across your devices.")
+      .addToggle((toggle) =>
+        toggle.setValue(pqcEnabled).onChange((v) => {
+          pqcEnabled = v;
+        }),
+      );
+
+    new Setting(containerEl)
+      .setName("Recovery passphrase (optional)")
       .setDesc(
-        "Optional (8+ chars). Encrypts notes, attachments, and filenames on-device before upload. Never sent to the server or included in QR codes.",
+        "Leave empty to auto-generate a 140-bit SYNR-... recovery key, or enter a passphrase (8+ chars) derived via Argon2id.",
       )
       .addText((text) => {
         text.inputEl.type = "password";
-        text.setPlaceholder("Leave empty or enter passphrase").onChange((value) => {
+        text.setPlaceholder("Leave empty to auto-generate recovery key").onChange((value) => {
           passphrase = value;
         });
       });
@@ -564,8 +657,8 @@ export class SynoraSettingTab extends PluginSettingTab {
             new Notice("Vault name and device name are required.");
             return;
           }
-          if (passphrase && passphrase.length < 8) {
-            new Notice("Encryption passphrase must be at least 8 characters.");
+          if (enableEncryption && passphrase && passphrase.length < 8) {
+            new Notice("Recovery passphrase must be at least 8 characters.");
             return;
           }
 
@@ -577,6 +670,8 @@ export class SynoraSettingTab extends PluginSettingTab {
               setupKey,
               vaultName,
               deviceName,
+              enableEncryption,
+              pqcEnabled,
               passphrase: passphrase || undefined,
             });
             if (ok) {
@@ -607,13 +702,20 @@ export class SynoraSettingTab extends PluginSettingTab {
       cls: "synora-setting-note",
     });
 
-    const e2eeStatus = !this.plugin.settings.vaultE2ee
+    const e2ee = this.plugin.settings.vaultE2ee;
+    const e2eeStatus = !e2ee
       ? "Off"
       : this.plugin.isE2eeLocked()
-        ? "Enabled (Locked — enter passphrase)"
-        : "Enabled (Unlocked)";
+        ? e2ee.version === 2
+          ? "Quantum-Safe v2 (Locked — approval or recovery required)"
+          : "Legacy v1 (Locked — enter passphrase)"
+        : e2ee.version === 2
+          ? e2ee.pqcEnabled
+            ? `Quantum-Safe Hybrid Active (ML-KEM-768 + X25519 · Epoch ${e2ee.epoch})`
+            : `AES-256-GCM Active (X25519 · Epoch ${e2ee.epoch})`
+          : "Legacy v1 Active (PBKDF2 + AES-256-GCM)";
     summary.createDiv({
-      text: `End-to-end encryption: ${e2eeStatus}`,
+      text: `Encryption status: ${e2eeStatus}`,
       cls: this.plugin.isE2eeLocked() ? "synora-text-warning" : "synora-setting-note",
     });
 
@@ -644,10 +746,16 @@ export class SynoraSettingTab extends PluginSettingTab {
   private configureUnlockSetting(setting: Setting): void {
     setting.addButton((button) =>
       button
-        .setButtonText("Enter passphrase")
+        .setButtonText(
+          this.plugin.settings.vaultE2ee?.version === 2 ? "Unlock / verify device" : "Enter passphrase",
+        )
         .setCta()
         .onClick(() => {
-          new PassphraseUnlockModal(this.app, this.plugin, () => this.rerender()).open();
+          if (this.plugin.settings.vaultE2ee?.version === 2) {
+            new PqcDeviceUnlockModal(this.app, this.plugin, () => this.rerender()).open();
+          } else {
+            new PassphraseUnlockModal(this.app, this.plugin, () => this.rerender()).open();
+          }
         }),
     );
   }
@@ -657,28 +765,145 @@ export class SynoraSettingTab extends PluginSettingTab {
     setting
       .addText((text) => {
         text.inputEl.type = "password";
-        text.setPlaceholder("8+ char passphrase").onChange((value) => {
+        text.setPlaceholder("Optional passphrase (8+ chars) or blank").onChange((value) => {
           newPassphrase = value;
         });
       })
       .addButton((button) =>
-        button.setButtonText("Enable E2EE").onClick(async () => {
-          if (newPassphrase.length < 8) {
-            new Notice("Encryption passphrase must be at least 8 characters.");
-            return;
-          }
-          button.setDisabled(true);
-          try {
-            const ok = await this.plugin.enableE2eeOnVault(newPassphrase);
-            if (ok) {
-              newPassphrase = "";
-              this.rerender();
+        button
+          .setButtonText("Enable Quantum-Safe E2EE")
+          .setCta()
+          .onClick(async () => {
+            if (newPassphrase && newPassphrase.length < 8) {
+              new Notice("Recovery passphrase must be at least 8 characters (or leave blank to auto-generate).");
+              return;
             }
-          } finally {
-            button.setDisabled(false);
-          }
-        }),
+            button.setDisabled(true);
+            try {
+              const recoveryKey = await this.plugin.enableE2eeOnVault(
+                newPassphrase || undefined,
+                this.plugin.settings.pqcEnabled,
+              );
+              if (recoveryKey) {
+                const hadCustom = Boolean(newPassphrase);
+                newPassphrase = "";
+                this.rerender();
+                if (!hadCustom) {
+                  new RecoveryKeyDisplayModal(
+                    this.app,
+                    "Save your Quantum-Safe recovery key",
+                    recoveryKey,
+                  ).open();
+                }
+              }
+            } finally {
+              button.setDisabled(false);
+            }
+          }),
       );
+  }
+
+  private renderQuantumSafeSummary(containerEl: HTMLElement): void {
+    containerEl.createEl("p", {
+      text: "Protect your Obsidian vault with end-to-end encryption and next-generation cryptographic technology designed to prepare for the quantum computing era.",
+      cls: "synora-setting-note",
+    });
+
+    const card = containerEl.createDiv({ cls: "synora-summary-card" });
+    const e2ee = this.plugin.settings.vaultE2ee;
+    const fp = this.plugin.settings.deviceKeyPair?.publicKeys.fingerprint;
+
+    let statusLine = "Disabled (plaintext sync over HTTPS)";
+    let algLine = "None (transport TLS only)";
+
+    if (e2ee?.enabled) {
+      if (e2ee.version === 2) {
+        statusLine = this.plugin.isE2eeLocked()
+          ? `Locked — waiting for trusted approval or recovery key (Epoch ${e2ee.epoch})`
+          : `Active — Encrypted locally before upload (Epoch ${e2ee.epoch})`;
+        algLine = e2ee.pqcEnabled
+          ? "ML-KEM-768 (FIPS 203) · X25519 · AES-256-GCM (SYN2) · HKDF-SHA-256 · Argon2id"
+          : "X25519 · AES-256-GCM (SYN2) · HKDF-SHA-256 · Argon2id";
+      } else {
+        statusLine = this.plugin.isE2eeLocked()
+          ? "Legacy v1 (Locked)"
+          : "Legacy v1 Active (Upgrade to Quantum-Safe v2 available)";
+        algLine = "PBKDF2-SHA256 · HKDF-SHA256 · AES-256-GCM (SYN1) · HMAC-SHA256";
+      }
+    }
+
+    card.createDiv({ text: `Status: ${statusLine}`, cls: "synora-summary-title" });
+    card.createDiv({ text: `Active algorithms: ${algLine}`, cls: "synora-setting-note" });
+    if (fp) {
+      card.createDiv({
+        text: `This device verification code: ${formatFingerprintCode(fp)}`,
+        cls: "synora-setting-note",
+      });
+    }
+    if (e2ee?.version === 2 && e2ee.recoveryWrap?.hint) {
+      card.createDiv({
+        text: `Recovery key status: Configured (${e2ee.recoveryWrap.hint})`,
+        cls: "synora-setting-note",
+      });
+    }
+    card.createDiv({
+      text: "Security notice: Private keys and recovery secrets never leave your device. The server still sees operational metadata (vault/device IDs, timestamps, ciphertext sizes, and blinded paths).",
+      cls: "synora-setting-note",
+    });
+  }
+
+  private configureUpgradeToPqcSetting(setting: Setting): void {
+    let recoveryPass = "";
+    setting
+      .addText((text) => {
+        text.inputEl.type = "password";
+        text.setPlaceholder("Optional recovery passphrase").onChange((v) => {
+          recoveryPass = v;
+        });
+      })
+      .addButton((btn) =>
+        btn
+          .setButtonText("Upgrade to Quantum-Safe v2")
+          .setCta()
+          .onClick(async () => {
+            if (recoveryPass && recoveryPass.length < 8) {
+              new Notice("Recovery passphrase must be at least 8 characters (or leave blank).");
+              return;
+            }
+            btn.setDisabled(true);
+            try {
+              const generated = await this.plugin.upgradeVaultToQuantumSafe(
+                recoveryPass || undefined,
+                this.plugin.settings.pqcEnabled,
+              );
+              if (generated) {
+                const hadCustom = Boolean(recoveryPass);
+                recoveryPass = "";
+                this.rerender();
+                if (!hadCustom) {
+                  new RecoveryKeyDisplayModal(
+                    this.app,
+                    "Upgraded to Quantum-Safe — save your recovery key",
+                    generated,
+                  ).open();
+                }
+              }
+            } finally {
+              btn.setDisabled(false);
+            }
+          }),
+      );
+  }
+
+  private configureKeyRotationSetting(setting: Setting): void {
+    setting.addButton((btn) =>
+      btn
+        .setButtonText("Rotate keys / recovery")
+        .setCta()
+        .onClick(() => {
+          new RotateVaultKeysModal(this.app, this.plugin, () => this.rerender()).open();
+        }),
+    );
   }
 
   private configureConflictSetting(setting: Setting, conflictCount: number): void {
@@ -883,6 +1108,33 @@ export class SynoraSettingTab extends PluginSettingTab {
       .setDesc("Verify HTTPS reachability and confirm this device credential is active.");
     this.configureConnectionSetting(connectionSetting);
 
+    new Setting(containerEl).setName("Quantum-Safe Encryption").setHeading();
+    this.renderQuantumSafeSummary(containerEl);
+
+    new Setting(containerEl)
+      .setName("Enable hybrid post-quantum key exchange")
+      .setDesc("Use ML-KEM-768 (FIPS 203) + X25519 hybrid encapsulation when provisioning device keys or rotating vault keys.")
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.pqcEnabled).onChange(async (value) => {
+          this.plugin.settings.pqcEnabled = value;
+          await this.plugin.saveSettings();
+        }),
+      );
+
+    if (!this.plugin.isE2eeLocked() && this.plugin.settings.vaultE2ee && this.plugin.settings.vaultE2ee.version !== 2) {
+      const upgradeSetting = new Setting(containerEl)
+        .setName("Upgrade vault to Quantum-Safe v2")
+        .setDesc("Upgrade legacy v1 encryption to ML-KEM-768 + X25519 + Argon2id recovery while keeping existing files readable.");
+      this.configureUpgradeToPqcSetting(upgradeSetting);
+    }
+
+    if (!this.plugin.isE2eeLocked() && this.plugin.settings.vaultE2ee?.version === 2) {
+      const rotateSetting = new Setting(containerEl)
+        .setName("Key rotation & recovery setup")
+        .setDesc("Rotate the vault epoch key (excluding revoked devices) or update your Argon2id recovery key.");
+      this.configureKeyRotationSetting(rotateSetting);
+    }
+
     new Setting(containerEl).setName("Vault synchronization").setHeading();
     containerEl.createEl("p", {
       text: "Changes sync automatically while Obsidian is open and recover when returning online or to the foreground. Mobile operating systems suspend background execution, so uninterrupted background syncing is not guaranteed.",
@@ -919,10 +1171,10 @@ export class SynoraSettingTab extends PluginSettingTab {
       .setDesc("Generates a single-use, 5-minute pairing code. Never includes permanent secrets or encryption keys.");
     this.configurePairingSection(pairingSetting, containerEl);
 
-    new Setting(containerEl).setName("Paired devices").setHeading();
+    new Setting(containerEl).setName("Registered devices").setHeading();
     const devicesSetting = new Setting(containerEl)
       .setName("Devices in this vault")
-      .setDesc("Revoke lost or unused devices immediately.");
+      .setDesc("Approve paired devices with hybrid key exchange or revoke lost/compromised devices.");
     this.configureDevicesSection(devicesSetting, containerEl);
 
     new Setting(containerEl).setName("Security & audit log").setHeading();
@@ -1037,22 +1289,52 @@ export class SynoraSettingTab extends PluginSettingTab {
     reloadList: () => Promise<void>,
   ): void {
     const label = device.isCurrent ? `${device.name} (This device)` : device.name;
+    const fpCode = device.publicKeys?.fingerprint
+      ? ` · Code: ${formatFingerprintCode(device.publicKeys.fingerprint)}`
+      : "";
+    const verifyLabel = device.keyVerifiedAt ? "Verified" : "Pending verification";
     const statusText = device.revokedAt
       ? `Revoked (${new Date(device.revokedAt).toLocaleString()})`
-      : `Active · ${device.platform}`;
+      : `${verifyLabel} · ${device.platform}${fpCode}`;
 
     const setting = new Setting(container).setName(label).setDesc(statusText);
+    if (
+      !device.revokedAt &&
+      !device.isCurrent &&
+      !device.keyVerifiedAt &&
+      this.plugin.settings.vaultE2ee?.version === 2 &&
+      !this.plugin.isE2eeLocked()
+    ) {
+      setting.addButton((button) =>
+        button
+          .setButtonText("Approve & Send Key")
+          .setCta()
+          .onClick(async () => {
+            button.setDisabled(true);
+            try {
+              const ok = await this.plugin.approveAndProvisionDevice(device);
+              if (ok) await reloadList();
+            } finally {
+              button.setDisabled(false);
+            }
+          }),
+      );
+    }
+
     if (!device.revokedAt) {
       setting.addButton((button) =>
         button
           .setButtonText("Revoke")
           .setWarning()
           .onClick(() => {
+            const isV2 = this.plugin.settings.vaultE2ee?.version === 2 && !this.plugin.isE2eeLocked();
             new ConfirmActionModal(this.app, {
               title: `Revoke "${device.name}"?`,
               message: device.isCurrent
                 ? "This will revoke the current device and disconnect it from the server."
-                : "This device will immediately lose access to the vault.",
+                : isV2
+                  ? "This device will immediately lose server access. Rotate vault keys afterward so future encrypted writes use a new epoch key."
+                  : "This device will immediately lose access to the vault.",
               confirmText: "Revoke device",
               isDanger: true,
               onConfirm: async () => {

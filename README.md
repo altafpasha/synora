@@ -1,6 +1,8 @@
 # Synora
 
-**Simple, self-hosted synchronization for Obsidian across Desktop, Android, and iOS.**
+**Synora — Private Knowledge. Encrypted Everywhere. Ready for the Quantum Era.**
+
+Simple, self-hosted synchronization for Obsidian across Desktop, Android, and iOS with optional **Quantum-Safe Sync** (`ML-KEM-768` + `X25519` hybrid key exchange, `AES-256-GCM`, `HKDF-SHA-256`, and `Argon2id` recovery).
 
 - **Official Website:** [https://synora.codesec.me/](https://synora.codesec.me/)
 - **Documentation:** [https://synora.codesec.me/docs/](https://synora.codesec.me/docs/)
@@ -39,12 +41,12 @@ Existing self-hosted sync setups often require configuring databases, reverse pr
 - **Zero-config HTTPS via Cloudflare Tunnel** (instant Quick Tunnel or your own Permanent Cloudflare Tunnel, plus optional Caddy HTTPS in Standard Mode).
 - **QR-code device pairing** that uses short-lived, single-use enrollment codes (`obsidian://synora-pair?...`) and never embeds permanent credentials or encryption keys in QR codes.
 - **Bidirectional incremental sync** for Markdown notes and binary attachments, with an offline queue and non-destructive `.conflict-...` copies instead of silent overwrites.
-- **Optional client-side End-to-End Encryption (E2EE)** using Web Crypto (`PBKDF2-SHA256` + `HKDF-SHA256` + `AES-256-GCM` + `HMAC-SHA256` blinded paths).
-- **Desktop & mobile compatibility** — built purely with Obsidian APIs and standard browser/WebView APIs (no Node.js or Electron dependencies inside the plugin).
+- **Optional client-side Quantum-Safe E2EE (`SYN2`):** Uses **ML-KEM-768 (FIPS 203)** + **X25519** hybrid key establishment (`@noble/post-quantum` & `@noble/curves`), **HKDF-SHA-256** domain-separated key derivation, **Argon2id** recovery wrapping, **AES-256-GCM** file/metadata encryption, and **HMAC-SHA-256** blinded paths (`e2ee/<digest>`). Backward-compatible with legacy `v1` (`PBKDF2-SHA256` + `SYN1`) vaults.
+- **Desktop & mobile compatibility** — built purely with Obsidian APIs and audited pure-JS/Web Crypto primitives (no Node.js or Electron dependencies inside the plugin).
 
 > **Important notes & current status**
 > - **Mobile background limits:** Android and iOS suspend background apps and WebViews, so Synora focuses on fast foreground sync, real-time WebSocket updates + 15s active-window polling fallback, and reliable reconnect/resume sync rather than continuous background syncing.
-> - **Testing scope:** All automated unit and integration suites pass locally (`21` server tests including a real two-vault HTTP + server-restart E2E test, `10` plugin tests). Physical Android/iOS device QA ([docs/MOBILE_QA.md](docs/MOBILE_QA.md)) and live Ubuntu VPS container runs should still be validated on your target hardware.
+> - **Testing scope:** Automated unit and integration suites pass locally (`24` server tests including PQC envelope/rotation/upgrade & two-vault HTTP + server-restart E2E tests, `17` plugin tests including ML-KEM-768 + X25519 hybrid E2EE, nonce uniqueness, key rotation, v1→v2 upgrade, and encrypted attachment/conflict sync). Physical Android/iOS device QA ([docs/MOBILE_QA.md](docs/MOBILE_QA.md)) and live Ubuntu VPS container runs should still be validated on your target hardware.
 
 ---
 
@@ -70,15 +72,16 @@ Synora API (Node.js 22 + Fastify + WebSocket)
 - **Standard Mode (`deployment/standard/docker-compose.yml`):** Backed by CouchDB 3.4 on a private Docker bridge network (port `5984` is never exposed publicly), suitable for larger vaults and more devices.
 - **Non-destructive upgrades:** You can upgrade from Lite Mode to Standard Mode anytime with `installer/upgrade-to-standard.sh`, which backs up SQLite data, migrates vaults, devices, pairings, files, blobs, and audit logs to CouchDB, verifies integrity, and keeps existing device tokens working.
 
-### 2. Security, Pairing & Encryption
+### 2. Security, Pairing & Quantum-Safe Encryption
 
-1. **Vault creation:** Your first device sends the one-time server setup key (`SYNORA_API_KEY`) to `POST /api/vaults`, receives a per-device bearer token (`syn_dev_...`), and discards the setup key.
-2. **QR device pairing:** An already-connected device calls `POST /api/pair/start` to generate a single-use, 5-minute code (`XXXX-XXXX-XXXX`) encoded in `obsidian://synora-pair?url=...&code=...&exp=...&vault=...`. Scanning it opens a confirmation prompt on the new device, which exchanges the code at `POST /api/pair/complete` for its own unique revocable token.
-3. **Device revocation & audit log:** Any active device in a vault can list devices (`GET /api/devices`), immediately revoke a lost device (`POST /api/devices/:id/revoke`, disconnecting its WebSocket and invalidating its tokens/unused codes), and inspect vault security events (`GET /api/audit`).
-4. **End-to-End Encryption (optional):** When enabled with a passphrase:
-   - Your device derives keys locally with `PBKDF2-SHA256` (210,000 iterations) + `HKDF-SHA256`.
-   - File contents and metadata (`path`, `size`, `mtimeMs`, `plaintextHash`) are encrypted with `AES-256-GCM` before upload.
-   - Server paths are blinded with `HMAC-SHA256` (`e2ee/<digest>`), so the server stores only opaque ciphertext and never sees plaintext notes, attachments, or filenames.
+1. **Vault creation:** Your first device sends the one-time server setup key (`SYNORA_API_KEY`) to `POST /api/vaults` (alongside its local `ML-KEM-768` + `X25519` public keys), receives a per-device bearer token (`syn_dev_...`), and discards the setup key.
+2. **QR device pairing & verification:** An already-connected device calls `POST /api/pair/start` to generate a single-use, 5-minute code (`XXXX-XXXX-XXXX`) encoded in `obsidian://synora-pair?url=...&code=...&exp=...&vault=...`. The joining device generates its own `ML-KEM-768` + `X25519` keypair locally and enters a pending verification state until either a trusted device verifies its fingerprint (`XXXX-XXXX-XXXX`) and provisions a sealed hybrid key envelope, or the user unlocks independently via the `Argon2id` recovery key.
+3. **Device revocation, key rotation & audit log:** Any verified device in a vault can list devices (`GET /api/devices`), immediately revoke a lost device (`POST /api/devices/:id/revoke`, closing its WebSocket and purging its key envelopes), rotate vault keys (`epoch + 1`, excluding revoked devices), and inspect vault security events (`GET /api/audit`).
+4. **Quantum-Safe End-to-End Encryption (`SYN2`, optional):** When enabled:
+   - **Key establishment:** `ML-KEM-768` (FIPS 203) + `X25519` combined via domain-separated `HKDF-SHA-256`.
+   - **File & metadata encryption:** Notes, PDFs, images, attachments, and metadata (`path`, `size`, `mtimeMs`, `plaintextHash`) are encrypted locally with `AES-256-GCM` (`SYN2` header + epoch + fresh 96-bit IV + AAD) before upload.
+   - **Recovery & path blinding:** Independent `Argon2id` recovery key (`SYNR-...`) wraps the vault keyring; server paths are blinded with `HMAC-SHA-256` (`e2ee/<digest>`).
+   - **Legacy v1 compatibility:** Existing `PBKDF2-SHA256` (`SYN1`) vaults remain supported and can upgrade non-destructively in **Settings → Synora → Quantum-Safe Encryption**.
 
 ### 3. Bidirectional Sync & Conflict Safety
 
@@ -218,10 +221,13 @@ SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com A
 - **Per-device revocable tokens:** Setup keys (`SYNORA_API_KEY`) are used once during initial vault creation and discarded by the client. Devices receive unique `syn_dev_...` tokens stored server-side only as SHA-256 digests and revocable at any time.
 - **QR enrollment safety:** Pairing QR codes carry only short-lived (5-minute), single-use enrollment codes and never embed `SYNORA_API_KEY`, device tokens, or E2EE passphrases.
 - **Server hardening:** Pairing and vault-creation endpoints are rate-limited (`15` failed attempts per `60s`), responses include `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` (on `/api/*`), and sensitive fields are redacted from server logs.
-- **Optional E2EE:** Enabling a vault passphrase encrypts notes, attachments, and metadata client-side (`PBKDF2-SHA256` + `HKDF-SHA256` + `AES-256-GCM`) and blinds paths (`HMAC-SHA256`). Passphrases cannot be recovered if lost.
+- **Optional Quantum-Safe E2EE (`SYN2`):** Enabling encryption protects notes, PDFs, images, and metadata locally with `AES-256-GCM`, binds paths via `HMAC-SHA-256`, wraps device keys with hybrid `ML-KEM-768` + `X25519` (`HKDF-SHA-256`), and protects recovery keys via `Argon2id`. Private keys and recovery secrets never leave your device.
 
 ## Further Documentation
 
-- [Synora Documentation Hub](https://synora.codesec.me/docs/) — Getting Started, Server Install, Mobile Setup, Security, and Troubleshooting
+- [Synora Documentation Hub](https://synora.codesec.me/docs/) — Getting Started, Server Install, Quantum-Safe Sync, Mobile Setup, and Troubleshooting
+- [docs/quantum-safe-sync.md](docs/quantum-safe-sync.md) — Quantum-Safe Sync (PQC) architecture, implemented vs. planned scope, and limitations
+- [docs/encryption.md](docs/encryption.md) — `SYN2` / `SYN1` specification, hybrid KEM, recovery, and key rotation
+- [docs/security.md](docs/security.md) — threat model, device verification, revocation, and server hardening
 - [docs/ROADMAP.md](docs/ROADMAP.md) — milestone status from M1 through M7
 - [docs/MOBILE_QA.md](docs/MOBILE_QA.md) — physical Android & iOS verification checklist

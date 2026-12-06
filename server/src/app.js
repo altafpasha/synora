@@ -48,6 +48,50 @@ function parsePlatform(value) {
   return { ok: true, value };
 }
 
+const PQC_SUITES = new Set([
+  "ml-kem-768+x25519+aes-256-gcm+hkdf-sha256",
+  "x25519+aes-256-gcm+hkdf-sha256",
+]);
+
+function parseDevicePublicKeys(value) {
+  if (value === undefined || value === null) {
+    return { ok: true, value: null };
+  }
+  if (typeof value !== "object") {
+    return { ok: false, message: "publicKeys must be an object." };
+  }
+  const obj = /** @type {Record<string, unknown>} */ (value);
+  if (obj.suite !== "ml-kem-768+x25519") {
+    return { ok: false, message: "publicKeys.suite must be ml-kem-768+x25519." };
+  }
+  if (
+    typeof obj.mlKem768Pub !== "string" ||
+    obj.mlKem768Pub.length < 1500 ||
+    obj.mlKem768Pub.length > 1700
+  ) {
+    return { ok: false, message: "publicKeys.mlKem768Pub is invalid." };
+  }
+  if (typeof obj.x25519Pub !== "string" || obj.x25519Pub.length < 40 || obj.x25519Pub.length > 64) {
+    return { ok: false, message: "publicKeys.x25519Pub is invalid." };
+  }
+  if (typeof obj.fingerprint !== "string" || !SHA256_HEX_RE.test(obj.fingerprint)) {
+    return { ok: false, message: "publicKeys.fingerprint must be 64-char hex SHA-256." };
+  }
+  const expectedFp = sha256Hex(`synora-device-fp-v2|${obj.mlKem768Pub}|${obj.x25519Pub}`);
+  if (expectedFp !== obj.fingerprint) {
+    return { ok: false, message: "publicKeys.fingerprint verification failed." };
+  }
+  return {
+    ok: true,
+    value: {
+      suite: "ml-kem-768+x25519",
+      mlKem768Pub: obj.mlKem768Pub,
+      x25519Pub: obj.x25519Pub,
+      fingerprint: obj.fingerprint,
+    },
+  };
+}
+
 function parseE2eeConfig(value) {
   if (value === undefined || value === null) {
     return { ok: true, value: null };
@@ -59,6 +103,102 @@ function parseE2eeConfig(value) {
   if (obj.enabled !== true) {
     return { ok: false, message: "e2ee.enabled must be true when providing e2ee config." };
   }
+
+  // Quantum-Safe Hybrid v2 (Argon2id + ML-KEM-768/X25519 + AES-256-GCM + HKDF-SHA256)
+  if (obj.version === 2) {
+    if (typeof obj.suite !== "string" || !PQC_SUITES.has(obj.suite)) {
+      return { ok: false, message: "e2ee.suite is unsupported." };
+    }
+    if (typeof obj.pqcEnabled !== "boolean") {
+      return { ok: false, message: "e2ee.pqcEnabled must be boolean." };
+    }
+    if (typeof obj.epoch !== "number" || !Number.isInteger(obj.epoch) || obj.epoch < 1) {
+      return { ok: false, message: "e2ee.epoch must be a positive integer." };
+    }
+    if (obj.kdf !== "argon2id") {
+      return { ok: false, message: "e2ee.kdf must be argon2id for v2." };
+    }
+    const kdfParams = /** @type {Record<string, unknown>} */ (
+      obj.kdfParams && typeof obj.kdfParams === "object" ? obj.kdfParams : {}
+    );
+    if (
+      typeof kdfParams.m !== "number" ||
+      !Number.isInteger(kdfParams.m) ||
+      kdfParams.m < 4096 ||
+      kdfParams.m > 524288 ||
+      typeof kdfParams.t !== "number" ||
+      !Number.isInteger(kdfParams.t) ||
+      kdfParams.t < 1 ||
+      kdfParams.t > 16 ||
+      typeof kdfParams.p !== "number" ||
+      !Number.isInteger(kdfParams.p) ||
+      kdfParams.p < 1 ||
+      kdfParams.p > 8
+    ) {
+      return { ok: false, message: "e2ee.kdfParams are invalid." };
+    }
+    if (typeof obj.salt !== "string" || obj.salt.length < 16 || obj.salt.length > 128) {
+      return { ok: false, message: "e2ee.salt is invalid." };
+    }
+    if (typeof obj.keyCheck !== "string" || obj.keyCheck.length < 24 || obj.keyCheck.length > 512) {
+      return { ok: false, message: "e2ee.keyCheck is invalid." };
+    }
+    const wrap = /** @type {Record<string, unknown>} */ (
+      obj.recoveryWrap && typeof obj.recoveryWrap === "object" ? obj.recoveryWrap : null
+    );
+    if (
+      !wrap ||
+      wrap.wrapVersion !== 2 ||
+      wrap.kdf !== "argon2id" ||
+      !wrap.kdfParams ||
+      typeof wrap.kdfParams !== "object" ||
+      typeof wrap.salt !== "string" ||
+      wrap.salt.length < 16 ||
+      typeof wrap.wrappedKeyring !== "string" ||
+      wrap.wrappedKeyring.length < 32 ||
+      wrap.wrappedKeyring.length > 16384 ||
+      typeof wrap.hint !== "string" ||
+      wrap.hint.length > 120
+    ) {
+      return { ok: false, message: "e2ee.recoveryWrap is invalid." };
+    }
+    const wp = /** @type {Record<string, unknown>} */ (wrap.kdfParams);
+    if (
+      typeof wp.m !== "number" ||
+      !Number.isInteger(wp.m) ||
+      typeof wp.t !== "number" ||
+      !Number.isInteger(wp.t) ||
+      typeof wp.p !== "number" ||
+      !Number.isInteger(wp.p)
+    ) {
+      return { ok: false, message: "e2ee.recoveryWrap.kdfParams are invalid." };
+    }
+
+    return {
+      ok: true,
+      value: {
+        version: 2,
+        enabled: true,
+        suite: obj.suite,
+        pqcEnabled: obj.pqcEnabled,
+        epoch: obj.epoch,
+        kdf: "argon2id",
+        kdfParams: { m: kdfParams.m, t: kdfParams.t, p: kdfParams.p },
+        salt: obj.salt,
+        keyCheck: obj.keyCheck,
+        recoveryWrap: {
+          wrapVersion: 2,
+          kdf: "argon2id",
+          kdfParams: { m: wp.m, t: wp.t, p: wp.p },
+          salt: wrap.salt,
+          wrappedKeyring: wrap.wrappedKeyring,
+          hint: wrap.hint,
+        },
+      },
+    };
+  }
+
+  // Legacy v1 (PBKDF2-SHA256 + SYN1)
   if (obj.kdf !== "pbkdf2-sha256") {
     return { ok: false, message: "e2ee.kdf must be pbkdf2-sha256." };
   }
@@ -95,6 +235,63 @@ function parseE2eeConfig(value) {
   };
 }
 
+function parseKeyEnvelopes(rawEnvelopes, vaultId, senderDeviceId) {
+  if (rawEnvelopes === undefined || rawEnvelopes === null) {
+    return { ok: true, value: [] };
+  }
+  if (!Array.isArray(rawEnvelopes) || rawEnvelopes.length > 100) {
+    return { ok: false, message: "envelopes must be an array of at most 100 items." };
+  }
+  const validated = [];
+  for (const raw of rawEnvelopes) {
+    if (!raw || typeof raw !== "object") {
+      return { ok: false, message: "Each key envelope must be an object." };
+    }
+    const env = /** @type {Record<string, unknown>} */ (raw);
+    if (
+      typeof env.id !== "string" ||
+      env.id.length < 6 ||
+      env.id.length > 64 ||
+      env.vaultId !== vaultId ||
+      env.senderDeviceId !== senderDeviceId ||
+      typeof env.recipientDeviceId !== "string" ||
+      !env.recipientDeviceId ||
+      typeof env.suite !== "string" ||
+      !PQC_SUITES.has(env.suite) ||
+      typeof env.epoch !== "number" ||
+      !Number.isInteger(env.epoch) ||
+      env.epoch < 1 ||
+      typeof env.kemCiphertextB64 !== "string" ||
+      env.kemCiphertextB64.length > 4096 ||
+      typeof env.x25519EphemeralPubB64 !== "string" ||
+      env.x25519EphemeralPubB64.length < 40 ||
+      env.x25519EphemeralPubB64.length > 64 ||
+      typeof env.wrappedKeyB64 !== "string" ||
+      env.wrappedKeyB64.length < 32 ||
+      env.wrappedKeyB64.length > 32768 ||
+      typeof env.senderFingerprint !== "string" ||
+      !SHA256_HEX_RE.test(env.senderFingerprint) ||
+      typeof env.createdAt !== "string"
+    ) {
+      return { ok: false, message: "Invalid sealed key envelope payload." };
+    }
+    validated.push({
+      id: env.id,
+      vaultId,
+      recipientDeviceId: env.recipientDeviceId,
+      senderDeviceId,
+      suite: env.suite,
+      epoch: env.epoch,
+      kemCiphertextB64: env.kemCiphertextB64,
+      x25519EphemeralPubB64: env.x25519EphemeralPubB64,
+      wrappedKeyB64: env.wrappedKeyB64,
+      senderFingerprint: env.senderFingerprint,
+      createdAt: env.createdAt,
+    });
+  }
+  return { ok: true, value: validated };
+}
+
 function validateVaultPath(raw) {
   if (typeof raw !== "string") {
     return { ok: false, message: "path must be a string." };
@@ -126,6 +323,8 @@ function toDeviceDto(device, currentDeviceId) {
     lastSeenAt: device.lastSeenAt,
     revokedAt: device.revokedAt,
     isCurrent: currentDeviceId !== null && device.id === currentDeviceId,
+    publicKeys: device.publicKeys ?? null,
+    keyVerifiedAt: device.keyVerifiedAt ?? null,
   };
 }
 
@@ -367,6 +566,10 @@ export async function buildApp(options) {
     if (!e2eeRes.ok) {
       return reply.code(400).send({ error: "invalid_request", message: e2eeRes.message });
     }
+    const pubKeysRes = parseDevicePublicKeys(body.publicKeys);
+    if (!pubKeysRes.ok) {
+      return reply.code(400).send({ error: "invalid_request", message: pubKeysRes.message });
+    }
 
     const createdAt = new Date(now()).toISOString();
     const vault = {
@@ -385,13 +588,19 @@ export async function buildApp(options) {
       createdAt,
       lastSeenAt: createdAt,
       revokedAt: null,
+      publicKeys: pubKeysRes.value,
+      keyVerifiedAt: createdAt,
     };
 
     await store.createVaultWithDevice(vault, device);
     await recordAudit(vault.id, "vault_created", {
       actorDeviceId: device.id,
       targetId: vault.id,
-      detail: vault.e2ee ? "e2ee_enabled" : "standard_vault",
+      detail: vault.e2ee
+        ? vault.e2ee.version === 2
+          ? `pqc_e2ee_enabled:${vault.e2ee.suite}`
+          : "e2ee_enabled"
+        : "standard_vault",
     });
 
     request.log.info({ vaultId: vault.id, deviceId: device.id }, "Created vault and initial device");
@@ -426,10 +635,140 @@ export async function buildApp(options) {
       return reply.code(404).send({ error: "vault_not_found", message: "Vault not found." });
     }
 
+    const detailText =
+      e2eeRes.value.version === 2
+        ? `${e2eeRes.value.suite}:epoch=${e2eeRes.value.epoch}`
+        : `${e2eeRes.value.kdf}:${e2eeRes.value.iterations}`;
+
     await recordAudit(auth.vault.id, "e2ee_enabled", {
       actorDeviceId: auth.device.id,
       targetId: auth.vault.id,
-      detail: `${e2eeRes.value.kdf}:${e2eeRes.value.iterations}`,
+      detail: detailText,
+    });
+
+    return { vault: toVaultDto(result.vault) };
+  });
+
+  app.post("/api/vault/e2ee/upgrade", async (request, reply) => {
+    const auth = await requireDeviceAuth(request, reply);
+    if (!auth) return;
+
+    const body = /** @type {Record<string, unknown>} */ (
+      request.body && typeof request.body === "object" ? request.body : {}
+    );
+    const e2eeRes = parseE2eeConfig(body.e2ee ?? body);
+    if (!e2eeRes.ok || !e2eeRes.value || e2eeRes.value.version !== 2) {
+      return reply.code(400).send({
+        error: "invalid_request",
+        message: e2eeRes.ok ? "Quantum-Safe v2 e2ee config is required." : e2eeRes.message,
+      });
+    }
+    if (auth.vault.e2ee?.version === 2) {
+      return reply.code(409).send({
+        error: "already_v2",
+        message: "Vault is already using Quantum-Safe v2 encryption.",
+      });
+    }
+
+    const pubKeysRes = parseDevicePublicKeys(body.publicKeys);
+    if (!pubKeysRes.ok) {
+      return reply.code(400).send({ error: "invalid_request", message: pubKeysRes.message });
+    }
+    const envelopesRes = parseKeyEnvelopes(body.envelopes, auth.vault.id, auth.device.id);
+    if (!envelopesRes.ok) {
+      return reply.code(400).send({ error: "invalid_request", message: envelopesRes.message });
+    }
+
+    const nowIso = new Date(now()).toISOString();
+    if (pubKeysRes.value) {
+      await store.updateDeviceKeys(auth.device.id, pubKeysRes.value);
+    }
+    await store.markDeviceKeyVerified(auth.device.id, nowIso);
+    const result = await store.updateVaultE2eeConfig(
+      auth.vault.id,
+      e2eeRes.value,
+      envelopesRes.value,
+      nowIso,
+    );
+    if (!result.ok) {
+      return reply.code(404).send({ error: "vault_not_found", message: "Vault not found." });
+    }
+
+    await recordAudit(auth.vault.id, "e2ee_upgraded", {
+      actorDeviceId: auth.device.id,
+      targetId: auth.vault.id,
+      detail: `${e2eeRes.value.suite}:epoch=${e2eeRes.value.epoch}`,
+    });
+
+    wsHub.broadcastToVault(auth.vault.id, {
+      type: "vault_e2ee_updated",
+      epoch: e2eeRes.value.epoch,
+      suite: e2eeRes.value.suite,
+    });
+
+    return { vault: toVaultDto(result.vault) };
+  });
+
+  app.post("/api/vault/e2ee/rotate", async (request, reply) => {
+    const auth = await requireDeviceAuth(request, reply);
+    if (!auth) return;
+
+    if (!auth.vault.e2ee || auth.vault.e2ee.version !== 2) {
+      return reply.code(400).send({
+        error: "e2ee_v2_required",
+        message: "Key rotation requires Quantum-Safe v2 encryption.",
+      });
+    }
+    if (!auth.device.keyVerifiedAt) {
+      return reply.code(403).send({
+        error: "device_unverified",
+        message: "Only a verified device may rotate vault keys.",
+      });
+    }
+
+    const body = /** @type {Record<string, unknown>} */ (
+      request.body && typeof request.body === "object" ? request.body : {}
+    );
+    const e2eeRes = parseE2eeConfig(body.e2ee);
+    if (!e2eeRes.ok || !e2eeRes.value || e2eeRes.value.version !== 2) {
+      return reply.code(400).send({
+        error: "invalid_request",
+        message: e2eeRes.ok ? "e2ee v2 config is required." : e2eeRes.message,
+      });
+    }
+    if (e2eeRes.value.epoch !== auth.vault.e2ee.epoch + 1) {
+      return reply.code(409).send({
+        error: "epoch_conflict",
+        message: `Expected epoch ${auth.vault.e2ee.epoch + 1}, received ${e2eeRes.value.epoch}.`,
+      });
+    }
+
+    const envelopesRes = parseKeyEnvelopes(body.envelopes, auth.vault.id, auth.device.id);
+    if (!envelopesRes.ok) {
+      return reply.code(400).send({ error: "invalid_request", message: envelopesRes.message });
+    }
+
+    const nowIso = new Date(now()).toISOString();
+    const result = await store.updateVaultE2eeConfig(
+      auth.vault.id,
+      e2eeRes.value,
+      envelopesRes.value,
+      nowIso,
+    );
+    if (!result.ok) {
+      return reply.code(404).send({ error: "vault_not_found", message: "Vault not found." });
+    }
+
+    await recordAudit(auth.vault.id, "e2ee_rotated", {
+      actorDeviceId: auth.device.id,
+      targetId: auth.vault.id,
+      detail: `${e2eeRes.value.suite}:epoch=${e2eeRes.value.epoch}:envelopes=${envelopesRes.value.length}`,
+    });
+
+    wsHub.broadcastToVault(auth.vault.id, {
+      type: "vault_e2ee_rotated",
+      epoch: e2eeRes.value.epoch,
+      suite: e2eeRes.value.suite,
     });
 
     return { vault: toVaultDto(result.vault) };
@@ -516,6 +855,10 @@ export async function buildApp(options) {
     if (!platformRes.ok) {
       return reply.code(400).send({ error: "invalid_request", message: platformRes.message });
     }
+    const pubKeysRes = parseDevicePublicKeys(body.publicKeys);
+    if (!pubKeysRes.ok) {
+      return reply.code(400).send({ error: "invalid_request", message: pubKeysRes.message });
+    }
 
     const normalizedCode = normalizePairingCode(body.pairingCode);
     if (normalizedCode.length < 8) {
@@ -542,6 +885,8 @@ export async function buildApp(options) {
           createdAt,
           lastSeenAt: createdAt,
           revokedAt: null,
+          publicKeys: pubKeysRes.value,
+          keyVerifiedAt: null,
         };
       },
     });
@@ -612,6 +957,148 @@ export async function buildApp(options) {
     return {
       vault: toVaultDto(auth.vault),
       devices,
+    };
+  });
+
+  app.post("/api/devices/keys", async (request, reply) => {
+    const auth = await requireDeviceAuth(request, reply);
+    if (!auth) return;
+
+    const body = /** @type {Record<string, unknown>} */ (
+      request.body && typeof request.body === "object" ? request.body : {}
+    );
+    const pubKeysRes = parseDevicePublicKeys(body.publicKeys ?? body);
+    if (!pubKeysRes.ok || !pubKeysRes.value) {
+      return reply.code(400).send({
+        error: "invalid_request",
+        message: pubKeysRes.ok ? "publicKeys is required." : pubKeysRes.message,
+      });
+    }
+
+    const updated = await store.updateDeviceKeys(auth.device.id, pubKeysRes.value);
+    await recordAudit(auth.vault.id, "device_keys_registered", {
+      actorDeviceId: auth.device.id,
+      targetId: auth.device.id,
+      detail: pubKeysRes.value.fingerprint.slice(0, 12),
+    });
+
+    return { device: toDeviceDto(updated, auth.device.id) };
+  });
+
+  app.post("/api/devices/:deviceId/verify", async (request, reply) => {
+    const auth = await requireDeviceAuth(request, reply);
+    if (!auth) return;
+
+    if (auth.vault.e2ee?.version === 2 && !auth.device.keyVerifiedAt) {
+      return reply.code(403).send({
+        error: "device_unverified",
+        message: "Only an already-verified device can approve another device.",
+      });
+    }
+
+    const { deviceId } = /** @type {{ deviceId: string }} */ (request.params);
+    const target = await store.getDeviceById(deviceId);
+    if (!target || target.vaultId !== auth.vault.id || target.revokedAt !== null) {
+      return reply.code(404).send({ error: "device_not_found", message: "Active device not found in this vault." });
+    }
+
+    const verifiedAt = new Date(now()).toISOString();
+    const updated = await store.markDeviceKeyVerified(target.id, verifiedAt);
+    await recordAudit(auth.vault.id, "device_verified", {
+      actorDeviceId: auth.device.id,
+      targetId: target.id,
+      detail: target.publicKeys?.fingerprint?.slice(0, 12) ?? target.name,
+    });
+
+    return { device: toDeviceDto(updated, auth.device.id) };
+  });
+
+  app.post("/api/devices/self/verify-recovery", async (request, reply) => {
+    const auth = await requireDeviceAuth(request, reply);
+    if (!auth) return;
+
+    const body = /** @type {Record<string, unknown>} */ (
+      request.body && typeof request.body === "object" ? request.body : {}
+    );
+    const pubKeysRes = parseDevicePublicKeys(body.publicKeys);
+    if (!pubKeysRes.ok) {
+      return reply.code(400).send({ error: "invalid_request", message: pubKeysRes.message });
+    }
+
+    if (pubKeysRes.value) {
+      await store.updateDeviceKeys(auth.device.id, pubKeysRes.value);
+    }
+    const verifiedAt = new Date(now()).toISOString();
+    const updated = await store.markDeviceKeyVerified(auth.device.id, verifiedAt);
+    await recordAudit(auth.vault.id, "device_recovery_verified", {
+      actorDeviceId: auth.device.id,
+      targetId: auth.device.id,
+      detail: updated.name,
+    });
+
+    return { device: toDeviceDto(updated, auth.device.id) };
+  });
+
+  app.post("/api/e2ee/envelopes", async (request, reply) => {
+    const auth = await requireDeviceAuth(request, reply);
+    if (!auth) return;
+
+    if (auth.vault.e2ee?.version === 2 && !auth.device.keyVerifiedAt) {
+      return reply.code(403).send({
+        error: "device_unverified",
+        message: "Only a verified device may provision vault key envelopes.",
+      });
+    }
+
+    const body = /** @type {Record<string, unknown>} */ (
+      request.body && typeof request.body === "object" ? request.body : {}
+    );
+    const envelopesRes = parseKeyEnvelopes(body.envelopes, auth.vault.id, auth.device.id);
+    if (!envelopesRes.ok || envelopesRes.value.length === 0) {
+      return reply.code(400).send({
+        error: "invalid_request",
+        message: envelopesRes.ok ? "At least one key envelope is required." : envelopesRes.message,
+      });
+    }
+
+    const vaultDevices = await store.listDevicesForVault(auth.vault.id);
+    const activeIds = new Set(vaultDevices.filter((d) => d.revokedAt === null).map((d) => d.id));
+    for (const env of envelopesRes.value) {
+      if (!activeIds.has(env.recipientDeviceId)) {
+        return reply.code(400).send({
+          error: "invalid_recipient",
+          message: `Recipient device ${env.recipientDeviceId} is missing or revoked.`,
+        });
+      }
+    }
+
+    const nowIso = new Date(now()).toISOString();
+    await store.saveKeyEnvelopes(auth.vault.id, envelopesRes.value, nowIso);
+    for (const env of envelopesRes.value) {
+      await recordAudit(auth.vault.id, "key_envelope_issued", {
+        actorDeviceId: auth.device.id,
+        targetId: env.recipientDeviceId,
+        detail: `${env.suite}:epoch=${env.epoch}`,
+      });
+      wsHub.broadcastToVault(auth.vault.id, {
+        type: "key_envelope_available",
+        recipientDeviceId: env.recipientDeviceId,
+        epoch: env.epoch,
+      });
+    }
+
+    return reply.code(201).send({ count: envelopesRes.value.length });
+  });
+
+  app.get("/api/e2ee/envelopes/me", async (request, reply) => {
+    const auth = await requireDeviceAuth(request, reply);
+    if (!auth) return;
+
+    const envelopes = await store.listKeyEnvelopesForDevice(auth.vault.id, auth.device.id);
+    return {
+      vaultId: auth.vault.id,
+      deviceId: auth.device.id,
+      envelopes,
     };
   });
 

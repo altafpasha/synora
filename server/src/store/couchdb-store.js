@@ -173,6 +173,87 @@ export class CouchDbStore {
     });
   }
 
+  async updateVaultE2eeConfig(vaultId, e2eeConfig, envelopes = [], verifiedAt = null) {
+    return this.withLock(async () => {
+      const doc = await this.getDoc(`vault:${vaultId}`);
+      if (!doc) return { ok: false, reason: "not_found" };
+      doc.e2ee = e2eeConfig;
+      await this.putDoc(doc);
+      if (envelopes.length > 0) {
+        await this.upsertEnvelopesUnlocked(vaultId, envelopes, verifiedAt);
+      }
+      return { ok: true, vault: this.stripMeta(doc) };
+    });
+  }
+
+  async updateDeviceKeys(deviceId, publicKeys) {
+    return this.withLock(async () => {
+      const doc = await this.getDoc(`device:${deviceId}`);
+      if (!doc) return null;
+      doc.publicKeys = publicKeys ?? null;
+      await this.putDoc(doc);
+      return this.normalizeDevice(this.stripMeta(doc));
+    });
+  }
+
+  async markDeviceKeyVerified(deviceId, verifiedAt) {
+    return this.withLock(async () => {
+      const doc = await this.getDoc(`device:${deviceId}`);
+      if (!doc) return null;
+      if (!doc.keyVerifiedAt) {
+        doc.keyVerifiedAt = verifiedAt;
+        await this.putDoc(doc);
+      }
+      return this.normalizeDevice(this.stripMeta(doc));
+    });
+  }
+
+  /** @private */
+  normalizeDevice(device) {
+    if (!device) return null;
+    return {
+      ...device,
+      publicKeys: device.publicKeys ?? null,
+      keyVerifiedAt: device.keyVerifiedAt ?? null,
+    };
+  }
+
+  /** @private */
+  async upsertEnvelopesUnlocked(vaultId, envelopes, verifiedAtForRecipients) {
+    for (const env of envelopes) {
+      const docId = `envelope:${vaultId}:${env.id}`;
+      const existing = await this.getDoc(docId);
+      await this.putDoc({
+        ...(existing ? { _rev: existing._rev } : {}),
+        _id: docId,
+        type: "key_envelope",
+        ...env,
+        vaultId,
+      });
+      if (verifiedAtForRecipients) {
+        const recDoc = await this.getDoc(`device:${env.recipientDeviceId}`);
+        if (recDoc && recDoc.vaultId === vaultId && !recDoc.revokedAt && !recDoc.keyVerifiedAt) {
+          recDoc.keyVerifiedAt = verifiedAtForRecipients;
+          await this.putDoc(recDoc);
+        }
+      }
+    }
+  }
+
+  async saveKeyEnvelopes(vaultId, envelopes, verifiedAtForRecipients = null) {
+    return this.withLock(async () => {
+      await this.upsertEnvelopesUnlocked(vaultId, envelopes, verifiedAtForRecipients);
+    });
+  }
+
+  async listKeyEnvelopesForDevice(vaultId, recipientDeviceId) {
+    const docs = await this.listByPrefix(`envelope:${vaultId}:`);
+    return docs
+      .filter((doc) => doc.recipientDeviceId === recipientDeviceId)
+      .map((doc) => this.stripMeta(doc))
+      .sort((a, b) => b.epoch - a.epoch || b.createdAt.localeCompare(a.createdAt));
+  }
+
   async getVaultById(vaultId) {
     const doc = await this.getDoc(`vault:${vaultId}`);
     if (!doc) return null;
@@ -192,7 +273,7 @@ export class CouchDbStore {
 
   async getDeviceById(deviceId) {
     const doc = await this.getDoc(`device:${deviceId}`);
-    return this.stripMeta(doc);
+    return this.normalizeDevice(this.stripMeta(doc));
   }
 
   async getDeviceByTokenHash(tokenHash) {
@@ -205,7 +286,7 @@ export class CouchDbStore {
     const docs = await this.listByPrefix("device:");
     return docs
       .filter((doc) => doc.vaultId === vaultId)
-      .map((doc) => this.stripMeta(doc))
+      .map((doc) => this.normalizeDevice(this.stripMeta(doc)))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
@@ -238,7 +319,16 @@ export class CouchDbStore {
           await this.putDoc(pairingDoc);
         }
       }
-      return this.stripMeta(doc);
+
+      if (doc.vaultId) {
+        const envelopes = await this.listByPrefix(`envelope:${doc.vaultId}:`);
+        for (const envDoc of envelopes) {
+          if (envDoc.recipientDeviceId === deviceId) {
+            await this.deleteDoc(envDoc._id, envDoc._rev);
+          }
+        }
+      }
+      return this.normalizeDevice(this.stripMeta(doc));
     });
   }
 
@@ -573,13 +663,16 @@ export class CouchDbStore {
       const stripped = this.stripMeta(d);
       return { ...stripped, e2ee: stripped.e2ee ?? null };
     });
-    const devices = (await this.listByPrefix("device:")).map((d) => this.stripMeta(d));
+    const devices = (await this.listByPrefix("device:")).map((d) =>
+      this.normalizeDevice(this.stripMeta(d)),
+    );
     const pairings = (await this.listByPrefix("pairing:")).map((d) => this.stripMeta(d));
     const files = (await this.listByPrefix("file:")).map((d) => {
       const stripped = this.stripMeta(d);
       return { ...stripped, encryptedMeta: stripped.encryptedMeta ?? null };
     });
     const auditEvents = (await this.listByPrefix("audit:")).map((d) => this.stripMeta(d));
+    const keyEnvelopes = (await this.listByPrefix("envelope:")).map((d) => this.stripMeta(d));
     const cursors = (await this.listByPrefix("cursor:")).map((d) => this.stripMeta(d));
     const blobDocs = await this.listByPrefix("blob:");
 
@@ -597,6 +690,9 @@ export class CouchDbStore {
       pairings: pairings.sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
       files: files.sort((a, b) => a.seq - b.seq),
       auditEvents: auditEvents.sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+      keyEnvelopes: keyEnvelopes.sort(
+        (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+      ),
       cursors: cursors.sort((a, b) => a.vaultId.localeCompare(b.vaultId)),
       blobs: blobs.sort((a, b) =>
         `${a.vaultId}:${a.sha256}`.localeCompare(`${b.vaultId}:${b.sha256}`),
@@ -627,7 +723,7 @@ export class CouchDbStore {
         await upsert(`cursor:${cursor.vaultId}`, "cursor", cursor);
       }
       for (const device of snapshot.devices) {
-        await upsert(`device:${device.id}`, "device", device);
+        await upsert(`device:${device.id}`, "device", this.normalizeDevice(device));
         await upsert(`token:${device.tokenHash}`, "token_index", { deviceId: device.id });
       }
       for (const pairing of snapshot.pairings) {
@@ -641,6 +737,9 @@ export class CouchDbStore {
       }
       for (const ev of snapshot.auditEvents ?? []) {
         await upsert(`audit:${ev.vaultId}:${ev.createdAt}:${ev.id}`, "audit", ev);
+      }
+      for (const env of snapshot.keyEnvelopes ?? []) {
+        await upsert(`envelope:${env.vaultId}:${env.id}`, "key_envelope", env);
       }
     });
   }

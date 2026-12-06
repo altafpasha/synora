@@ -1,13 +1,18 @@
 import { requestUrl } from "obsidian";
 import type { DevicePlatform } from "./pairing";
-import type { E2eeConfig } from "./sync/crypto";
+import type {
+  AnyE2eeConfig,
+  DevicePublicKeys,
+  E2eeV2Config,
+  SealedKeyEnvelope,
+} from "./sync/crypto";
 import type { ChangesResponse, CommitResult, SyncTransport } from "./sync/types";
 
 export interface VaultInfo {
   id: string;
   name: string;
   createdAt: string;
-  e2ee?: E2eeConfig | null;
+  e2ee?: AnyE2eeConfig | null;
 }
 
 export interface AuditEventInfo {
@@ -28,6 +33,8 @@ export interface DeviceInfo {
   lastSeenAt: string | null;
   revokedAt: string | null;
   isCurrent: boolean;
+  publicKeys?: DevicePublicKeys | null;
+  keyVerifiedAt?: string | null;
 }
 
 export interface StatusResponse {
@@ -129,7 +136,8 @@ export function createVault(
     vaultName: string;
     deviceName: string;
     platform: DevicePlatform;
-    e2ee?: E2eeConfig | null;
+    e2ee?: AnyE2eeConfig | null;
+    publicKeys?: DevicePublicKeys | null;
   },
 ): Promise<VaultCreateResponse> {
   return apiRequest<VaultCreateResponse>({
@@ -144,7 +152,7 @@ export function createVault(
 export function enableVaultE2ee(
   serverUrl: string,
   deviceToken: string,
-  e2ee: E2eeConfig,
+  e2ee: AnyE2eeConfig,
 ): Promise<{ vault: VaultInfo }> {
   return apiRequest<{ vault: VaultInfo }>({
     serverUrl,
@@ -152,6 +160,41 @@ export function enableVaultE2ee(
     method: "POST",
     bearerToken: deviceToken,
     body: e2ee,
+  });
+}
+
+export function upgradeVaultE2eeToPqc(
+  serverUrl: string,
+  deviceToken: string,
+  payload: {
+    e2ee: E2eeV2Config;
+    publicKeys?: DevicePublicKeys | null;
+    envelopes?: SealedKeyEnvelope[];
+  },
+): Promise<{ vault: VaultInfo }> {
+  return apiRequest<{ vault: VaultInfo }>({
+    serverUrl,
+    path: "/api/vault/e2ee/upgrade",
+    method: "POST",
+    bearerToken: deviceToken,
+    body: payload,
+  });
+}
+
+export function rotateVaultE2ee(
+  serverUrl: string,
+  deviceToken: string,
+  payload: {
+    e2ee: E2eeV2Config;
+    envelopes?: SealedKeyEnvelope[];
+  },
+): Promise<{ vault: VaultInfo }> {
+  return apiRequest<{ vault: VaultInfo }>({
+    serverUrl,
+    path: "/api/vault/e2ee/rotate",
+    method: "POST",
+    bearerToken: deviceToken,
+    body: payload,
   });
 }
 
@@ -184,13 +227,86 @@ export function startPairing(
 
 export function completePairing(
   serverUrl: string,
-  payload: { pairingCode: string; deviceName: string; platform: DevicePlatform },
+  payload: {
+    pairingCode: string;
+    deviceName: string;
+    platform: DevicePlatform;
+    publicKeys?: DevicePublicKeys | null;
+  },
 ): Promise<PairingCompleteResponse> {
   return apiRequest<PairingCompleteResponse>({
     serverUrl,
     path: "/api/pair/complete",
     method: "POST",
     body: payload,
+  });
+}
+
+export function registerDeviceKeys(
+  serverUrl: string,
+  deviceToken: string,
+  publicKeys: DevicePublicKeys,
+): Promise<{ device: DeviceInfo }> {
+  return apiRequest<{ device: DeviceInfo }>({
+    serverUrl,
+    path: "/api/devices/keys",
+    method: "POST",
+    bearerToken: deviceToken,
+    body: { publicKeys },
+  });
+}
+
+export function verifyDevice(
+  serverUrl: string,
+  deviceToken: string,
+  deviceId: string,
+): Promise<{ device: DeviceInfo }> {
+  return apiRequest<{ device: DeviceInfo }>({
+    serverUrl,
+    path: `/api/devices/${encodeURIComponent(deviceId)}/verify`,
+    method: "POST",
+    bearerToken: deviceToken,
+    body: {},
+  });
+}
+
+export function verifySelfWithRecovery(
+  serverUrl: string,
+  deviceToken: string,
+  publicKeys?: DevicePublicKeys | null,
+): Promise<{ device: DeviceInfo }> {
+  return apiRequest<{ device: DeviceInfo }>({
+    serverUrl,
+    path: "/api/devices/self/verify-recovery",
+    method: "POST",
+    bearerToken: deviceToken,
+    body: publicKeys ? { publicKeys } : {},
+  });
+}
+
+export function uploadKeyEnvelopes(
+  serverUrl: string,
+  deviceToken: string,
+  envelopes: SealedKeyEnvelope[],
+): Promise<{ count: number }> {
+  return apiRequest<{ count: number }>({
+    serverUrl,
+    path: "/api/e2ee/envelopes",
+    method: "POST",
+    bearerToken: deviceToken,
+    body: { envelopes },
+  });
+}
+
+export function fetchMyKeyEnvelopes(
+  serverUrl: string,
+  deviceToken: string,
+): Promise<{ vaultId: string; deviceId: string; envelopes: SealedKeyEnvelope[] }> {
+  return apiRequest<{ vaultId: string; deviceId: string; envelopes: SealedKeyEnvelope[] }>({
+    serverUrl,
+    path: "/api/e2ee/envelopes/me",
+    method: "GET",
+    bearerToken: deviceToken,
   });
 }
 

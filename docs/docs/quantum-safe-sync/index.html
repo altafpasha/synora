@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Quantum-Safe Sync (PQC) — Synora Docs</title>
+  <meta name="description" content="Architecture, hybrid key establishment, Argon2id recovery, key rotation, and honest limitations of Synora Quantum-Safe Sync.">
+  <link rel="canonical" href="https://synora.codesec.me/docs/quantum-safe-sync/">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="../../">
+            <img src="../../assets/logo.svg" alt="" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">Docs</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="../../">Overview</a>
+            <a href="../../docs/">Docs</a>
+            <a href="../../docs/getting-started/">Getting Started</a>
+            <a href="../../docs/server-installation/">Server Install</a>
+            <a href="../../docs/mobile-setup/">Mobile Setup</a>
+            <a href="../../docs/troubleshooting/">Troubleshooting</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
+          </nav>
+          <button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="mobile-nav">
+            Menu
+          </button>
+        </div>
+        <nav class="mobile-drawer" id="mobile-nav" data-mobile-drawer aria-label="Mobile navigation">
+          <a href="../../">Overview</a>
+          <a href="../../docs/">Documentation Hub</a>
+          <a href="../../docs/getting-started/">Getting Started</a>
+          <a href="../../docs/server-installation/">Server Installation</a>
+          <a href="../../docs/mobile-setup/">Mobile Setup</a>
+          <a href="../../docs/qr-pairing/">QR Device Pairing</a>
+          <a href="../../docs/encryption/">End-to-End Encryption</a>
+          <a href="../../docs/troubleshooting/">Troubleshooting</a>
+          <a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        </nav>
+      </header>
+
+      <main id="main-content" class="container">
+        <div class="docs-shell">
+          <div>
+            <button class="docs-sidebar-toggle" type="button" data-sidebar-toggle aria-expanded="false" aria-controls="docs-sidebar">
+              Documentation Menu
+            </button>
+            <aside class="docs-sidebar" id="docs-sidebar" data-docs-sidebar aria-label="Documentation navigation">
+  <input class="sidebar-search" type="search" data-sidebar-search placeholder="Filter guides..." aria-label="Filter documentation sidebar">
+  <div class="sidebar-group">
+    <p class="sidebar-title">Overview</p>
+    <ul class="sidebar-list">
+      <li><a href="../../docs/">Documentation Home</a></li>
+      <li><a href="../../docs/getting-started/">Getting Started</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Server &amp; Networking</p>
+    <ul class="sidebar-list">
+      <li><a href="../../docs/server-installation/">Server Installation</a></li>
+      <li><a href="../../docs/architecture/">Lite vs Standard Architecture</a></li>
+      <li><a href="../../docs/cloudflare-tunnel/">Cloudflare Tunnel Configuration</a></li>
+      <li><a href="../../docs/https-custom-domains/">HTTPS and Custom Domains</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Clients &amp; Pairing</p>
+    <ul class="sidebar-list">
+      <li><a href="../../docs/desktop-installation/">Desktop Installation</a></li>
+      <li><a href="../../docs/mobile-setup/">Android and iOS Setup</a></li>
+      <li><a href="../../docs/qr-pairing/">QR Device Pairing</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Security &amp; Operations</p>
+    <ul class="sidebar-list">
+      <li><a href="../../docs/quantum-safe-sync/" aria-current="page">Quantum-Safe Sync (PQC)</a></li>
+      <li><a href="../../docs/encryption/">End-to-End Encryption</a></li>
+      <li><a href="../../docs/security-model/">Security Model</a></li>
+      <li><a href="../../docs/backup-restore/">Backup and Restore</a></li>
+      <li><a href="../../docs/upgrade/">Lite to Standard Upgrade</a></li>
+    </ul>
+  </div>
+  <div class="sidebar-group">
+    <p class="sidebar-title">Support</p>
+    <ul class="sidebar-list">
+      <li><a href="../../docs/troubleshooting/">Troubleshooting</a></li>
+      <li><a href="../../docs/faq/">FAQ</a></li>
+    </ul>
+  </div>
+</aside>
+          </div>
+
+          <article class="docs-article">
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="../../">Overview</a>
+              <span>/</span>
+              <a href="../../docs/">Docs</a>
+              <span>/</span><span>Quantum-Safe Sync (PQC)</span>
+            </nav>
+
+            <h1>Quantum-Safe Sync (PQC)</h1>
+            <p class="docs-lead">Protect your Obsidian vault with client-side AES-256-GCM encryption and hybrid ML-KEM-768 + X25519 post-quantum key establishment.</p>
+
+            <h2 id="cryptographic-architecture">Cryptographic Architecture</h2>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Component</th>
+        <th>Algorithm</th>
+        <th>Library</th>
+        <th>Purpose</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Key encapsulation</td>
+        <td><code>ML-KEM-768</code> (FIPS 203)</td>
+        <td><code>@noble/post-quantum</code></td>
+        <td>Post-quantum-resistant device key establishment</td>
+      </tr>
+      <tr>
+        <td>Classical key exchange</td>
+        <td><code>X25519</code></td>
+        <td><code>@noble/curves</code></td>
+        <td>Classical hybrid protection</td>
+      </tr>
+      <tr>
+        <td>File &amp; metadata encryption</td>
+        <td><code>AES-256-GCM</code> (<code>SYN2</code>)</td>
+        <td>Web Crypto (<code>crypto.subtle</code>)</td>
+        <td>Encrypt vault notes, PDFs, images &amp; metadata</td>
+      </tr>
+      <tr>
+        <td>Key derivation</td>
+        <td><code>HKDF-SHA-256</code></td>
+        <td><code>@noble/hashes</code></td>
+        <td>Domain-separated hybrid combiner &amp; epoch subkeys</td>
+      </tr>
+      <tr>
+        <td>Recovery derivation</td>
+        <td><code>Argon2id</code> (RFC 9106)</td>
+        <td><code>@noble/hashes</code></td>
+        <td>Memory-hard recovery key wrapping (<code>m=19456, t=2, p=1</code>)</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="why-hybrid-ml-kem-768-x25519">Why Hybrid ML-KEM-768 + X25519?</h2>
+<p>ML-KEM-768 (FIPS 203) is used exclusively for post-quantum key encapsulation—establishing shared secrets for wrapping vault keyrings across trusted devices—while <code>AES-256-GCM</code> encrypts actual notes and binary attachments locally.</p>
+<p>Combining <code>ML-KEM-768</code> and <code>X25519</code> inside a transcript-bound <code>HKDF-SHA-256</code> combiner ensures that device key wrapping remains protected against "harvest now, decrypt later" threats as long as either primitive holds.</p>
+
+<h2 id="implemented-vs-planned-capabilities">Implemented vs. Planned Capabilities</h2>
+<ul>
+  <li><strong>Implemented:</strong> Local <code>ML-KEM-768 + X25519</code> device keypairs, trusted device fingerprint verification, sealed key envelopes (<code>/api/e2ee/envelopes</code>), independent <code>Argon2id</code> recovery keys (<code>SYNR-...</code>), epoch key rotation, <code>SYN2</code> authenticated blob/metadata encryption, and safe v1 → v2 migration.</li>
+  <li><strong>Planned:</strong> Optional background re-encryption sweep for older-epoch blobs after rotation (new writes use <code>epoch + 1</code> immediately; historical blobs remain readable via wrapped epoch keys) and optional hardware key / WebAuthn recovery wrapping.</li>
+</ul>
+
+<h2 id="limitations-honest-claims">Limitations &amp; Honest Claims</h2>
+<p>Synora does not claim to be "quantum-proof." Encryption is optional per vault, servers continue to observe operational metadata (vault/device IDs, ciphertext sizes, timestamps, and <code>e2ee/&lt;hmac&gt;</code> path tokens), and losing both your recovery key and all unlocked devices prevents decryption.</p>
+
+            <nav class="docs-pager" aria-label="Pagination">
+<a class="pager-link" href="../../docs/qr-pairing/"><span class="pager-label">Previous</span><span class="pager-title">← QR Device Pairing</span></a>
+<a class="pager-link" href="../../docs/encryption/" style="text-align: right;"><span class="pager-label">Next</span><span class="pager-title">End-to-End Encryption →</span></a>
+</nav>
+          </article>
+
+          <aside class="docs-toc" aria-label="On this page">
+  <p class="toc-title">On this page</p>
+  <ul class="toc-list">
+    <li><a href="#cryptographic-architecture">Cryptographic Architecture</a></li>
+    <li><a href="#why-hybrid-ml-kem-768-x25519">Why Hybrid ML-KEM-768 + X25519?</a></li>
+    <li><a href="#implemented-vs-planned-capabilities">Implemented vs. Planned Capabilities</a></li>
+    <li><a href="#limitations-honest-claims">Limitations &amp; Honest Claims</a></li>
+  </ul>
+</aside>
+        </div>
+      </main>
+
+      <footer class="site-footer">
+        <div class="container">
+          <div class="footer-bottom" style="margin-top: 0; padding-top: 0; border-top: none;">
+            <span>Synora Documentation · <a href="../../">synora.codesec.me</a></span>
+            <span><a href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a> · <a href="../../install.sh">install.sh</a></span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script src="../../assets/app.js" defer></script>
+</body>
+</html>

@@ -1,10 +1,20 @@
+import {
+  createPqcVaultCryptoAdapter,
+  type E2eeV2Config,
+  type VaultKeyring,
+} from "./pqc.ts";
 import type { VaultCryptoAdapter } from "./types.ts";
+
+export * from "./pqc.ts";
+
+export type AnyE2eeConfig = E2eeConfig | E2eeV2Config;
 
 const MAGIC_HEADER = new Uint8Array([0x53, 0x59, 0x4e, 0x31]); // "SYN1"
 const KEYCHECK_PLAINTEXT = "synora-e2ee-keycheck-v1";
 const DEFAULT_PBKDF2_ITERATIONS = 210_000;
 
 export interface E2eeConfig {
+  version?: 1;
   enabled: true;
   kdf: "pbkdf2-sha256";
   iterations: number;
@@ -250,4 +260,19 @@ export function createVaultCryptoAdapter(keys: DerivedVaultKeys): VaultCryptoAda
       return parsed;
     },
   };
+}
+
+/**
+ * Build a VaultCryptoAdapter from a Quantum-Safe v2 VaultKeyring, automatically
+ * preserving read compatibility with legacy SYN1 blobs if upgraded from v1.
+ */
+export async function createAdapterFromVaultKeyring(
+  keyring: VaultKeyring,
+): Promise<VaultCryptoAdapter> {
+  let legacyAdapter: VaultCryptoAdapter | null = null;
+  if (keyring.legacyV1MasterKeyB64) {
+    const legacyKeys = await importMasterKey(keyring.legacyV1MasterKeyB64);
+    legacyAdapter = createVaultCryptoAdapter(legacyKeys);
+  }
+  return createPqcVaultCryptoAdapter(keyring, legacyAdapter);
 }

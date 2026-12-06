@@ -102,11 +102,29 @@ export class SqliteStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_audit_vault_created ON audit_events(vault_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS key_envelopes (
+        id TEXT PRIMARY KEY,
+        vault_id TEXT NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+        recipient_device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+        sender_device_id TEXT NOT NULL,
+        suite TEXT NOT NULL,
+        epoch INTEGER NOT NULL,
+        kem_ciphertext TEXT NOT NULL,
+        x25519_ephemeral_pub TEXT NOT NULL,
+        wrapped_key TEXT NOT NULL,
+        sender_fingerprint TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_key_envelopes_recipient ON key_envelopes(vault_id, recipient_device_id, epoch DESC);
     `);
 
-    // Ensure existing pre-M7 databases gain new nullable columns cleanly.
+    // Ensure existing pre-M7/pre-PQC databases gain new nullable columns cleanly.
     this.ensureColumn("vaults", "e2ee_json", "TEXT");
     this.ensureColumn("files", "encrypted_meta", "TEXT");
+    this.ensureColumn("devices", "public_keys_json", "TEXT");
+    this.ensureColumn("devices", "key_verified_at", "TEXT");
 
     try {
       await fs.chmod(this.dbPath, 0o600);
@@ -181,6 +199,14 @@ export class SqliteStore {
   /** @private */
   mapDevice(row) {
     if (!row) return null;
+    let publicKeys = null;
+    if (typeof row.public_keys_json === "string" && row.public_keys_json) {
+      try {
+        publicKeys = JSON.parse(row.public_keys_json);
+      } catch {
+        publicKeys = null;
+      }
+    }
     return {
       id: row.id,
       vaultId: row.vault_id,
@@ -190,6 +216,26 @@ export class SqliteStore {
       createdAt: row.created_at,
       lastSeenAt: row.last_seen_at,
       revokedAt: row.revoked_at ?? null,
+      publicKeys,
+      keyVerifiedAt: row.key_verified_at ?? null,
+    };
+  }
+
+  /** @private */
+  mapKeyEnvelope(row) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      vaultId: row.vault_id,
+      recipientDeviceId: row.recipient_device_id,
+      senderDeviceId: row.sender_device_id,
+      suite: row.suite,
+      epoch: row.epoch,
+      kemCiphertextB64: row.kem_ciphertext,
+      x25519EphemeralPubB64: row.x25519_ephemeral_pub,
+      wrappedKeyB64: row.wrapped_key,
+      senderFingerprint: row.sender_fingerprint,
+      createdAt: row.created_at,
     };
   }
 
@@ -255,8 +301,9 @@ export class SqliteStore {
         );
         db.prepare("INSERT INTO vault_cursors (vault_id, last_seq) VALUES (?, 0)").run(vault.id);
         db.prepare(
-          `INSERT INTO devices (id, vault_id, name, platform, token_hash, created_at, last_seen_at, revoked_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO devices (
+            id, vault_id, name, platform, token_hash, created_at, last_seen_at, revoked_at, public_keys_json, key_verified_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(
           device.id,
           device.vaultId,
@@ -266,6 +313,8 @@ export class SqliteStore {
           device.createdAt,
           device.lastSeenAt,
           device.revokedAt,
+          device.publicKeys ? JSON.stringify(device.publicKeys) : null,
+          device.keyVerifiedAt ?? null,
         );
         db.exec("COMMIT");
       } catch (error) {
@@ -289,6 +338,108 @@ export class SqliteStore {
       const updated = this.mapVault(db.prepare("SELECT * FROM vaults WHERE id = ?").get(vaultId));
       return { ok: true, vault: updated };
     });
+  }
+
+  async updateVaultE2eeConfig(vaultId, e2eeConfig, envelopes = [], verifiedAt = null) {
+    return this.withLock(() => {
+      const db = this.requireDb();
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const vault = this.mapVault(db.prepare("SELECT * FROM vaults WHERE id = ?").get(vaultId));
+        if (!vault) {
+          db.exec("ROLLBACK");
+          return { ok: false, reason: "not_found" };
+        }
+        db.prepare("UPDATE vaults SET e2ee_json = ? WHERE id = ?").run(
+          JSON.stringify(e2eeConfig),
+          vaultId,
+        );
+        if (envelopes.length > 0) {
+          this.upsertEnvelopesTx(db, vaultId, envelopes, verifiedAt);
+        }
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+      const updated = this.mapVault(db.prepare("SELECT * FROM vaults WHERE id = ?").get(vaultId));
+      return { ok: true, vault: updated };
+    });
+  }
+
+  async updateDeviceKeys(deviceId, publicKeys) {
+    return this.withLock(() => {
+      const db = this.requireDb();
+      db.prepare("UPDATE devices SET public_keys_json = ? WHERE id = ?").run(
+        publicKeys ? JSON.stringify(publicKeys) : null,
+        deviceId,
+      );
+      return this.mapDevice(db.prepare("SELECT * FROM devices WHERE id = ?").get(deviceId));
+    });
+  }
+
+  async markDeviceKeyVerified(deviceId, verifiedAt) {
+    return this.withLock(() => {
+      const db = this.requireDb();
+      db.prepare("UPDATE devices SET key_verified_at = COALESCE(key_verified_at, ?) WHERE id = ?").run(
+        verifiedAt,
+        deviceId,
+      );
+      return this.mapDevice(db.prepare("SELECT * FROM devices WHERE id = ?").get(deviceId));
+    });
+  }
+
+  /** @private */
+  upsertEnvelopesTx(db, vaultId, envelopes, verifiedAtForRecipients) {
+    const stmt = db.prepare(
+      `INSERT OR REPLACE INTO key_envelopes (
+        id, vault_id, recipient_device_id, sender_device_id, suite, epoch, kem_ciphertext, x25519_ephemeral_pub, wrapped_key, sender_fingerprint, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const verifyStmt = db.prepare(
+      "UPDATE devices SET key_verified_at = COALESCE(key_verified_at, ?) WHERE id = ? AND vault_id = ? AND revoked_at IS NULL",
+    );
+    for (const env of envelopes) {
+      stmt.run(
+        env.id,
+        vaultId,
+        env.recipientDeviceId,
+        env.senderDeviceId,
+        env.suite,
+        env.epoch,
+        env.kemCiphertextB64,
+        env.x25519EphemeralPubB64,
+        env.wrappedKeyB64,
+        env.senderFingerprint,
+        env.createdAt,
+      );
+      if (verifiedAtForRecipients) {
+        verifyStmt.run(verifiedAtForRecipients, env.recipientDeviceId, vaultId);
+      }
+    }
+  }
+
+  async saveKeyEnvelopes(vaultId, envelopes, verifiedAtForRecipients = null) {
+    return this.withLock(() => {
+      const db = this.requireDb();
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        this.upsertEnvelopesTx(db, vaultId, envelopes, verifiedAtForRecipients);
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    });
+  }
+
+  async listKeyEnvelopesForDevice(vaultId, recipientDeviceId) {
+    const rows = this.requireDb()
+      .prepare(
+        "SELECT * FROM key_envelopes WHERE vault_id = ? AND recipient_device_id = ? ORDER BY epoch DESC, created_at DESC",
+      )
+      .all(vaultId, recipientDeviceId);
+    return rows.map((row) => this.mapKeyEnvelope(row));
   }
 
   async getVaultById(vaultId) {
@@ -338,6 +489,7 @@ export class SqliteStore {
         db.prepare(
           "UPDATE pairings SET revoked_at = ? WHERE created_by_device_id = ? AND used_at IS NULL AND revoked_at IS NULL",
         ).run(revokedAt, deviceId);
+        db.prepare("DELETE FROM key_envelopes WHERE recipient_device_id = ?").run(deviceId);
         db.exec("COMMIT");
       } catch (error) {
         db.exec("ROLLBACK");
@@ -406,8 +558,9 @@ export class SqliteStore {
 
         const device = createDevice(vault);
         db.prepare(
-          `INSERT INTO devices (id, vault_id, name, platform, token_hash, created_at, last_seen_at, revoked_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO devices (
+            id, vault_id, name, platform, token_hash, created_at, last_seen_at, revoked_at, public_keys_json, key_verified_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).run(
           device.id,
           device.vaultId,
@@ -417,6 +570,8 @@ export class SqliteStore {
           device.createdAt,
           device.lastSeenAt,
           device.revokedAt,
+          device.publicKeys ? JSON.stringify(device.publicKeys) : null,
+          device.keyVerifiedAt ?? null,
         );
         db.prepare("UPDATE pairings SET used_at = ?, used_by_device_id = ? WHERE id = ?").run(
           device.createdAt,
@@ -753,6 +908,10 @@ export class SqliteStore {
       .prepare("SELECT * FROM audit_events ORDER BY created_at ASC, rowid ASC")
       .all()
       .map((r) => this.mapAudit(r));
+    const keyEnvelopes = db
+      .prepare("SELECT * FROM key_envelopes ORDER BY created_at ASC, id ASC")
+      .all()
+      .map((r) => this.mapKeyEnvelope(r));
     const cursors = db
       .prepare("SELECT vault_id, last_seq FROM vault_cursors ORDER BY vault_id ASC")
       .all()
@@ -775,7 +934,7 @@ export class SqliteStore {
       }
     }
 
-    return { vaults, devices, pairings, files, auditEvents, cursors, blobs };
+    return { vaults, devices, pairings, files, auditEvents, keyEnvelopes, cursors, blobs };
   }
 
   async importSnapshot(snapshot) {
@@ -807,8 +966,9 @@ export class SqliteStore {
         }
 
         const insertDevice = db.prepare(
-          `INSERT OR REPLACE INTO devices (id, vault_id, name, platform, token_hash, created_at, last_seen_at, revoked_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT OR REPLACE INTO devices (
+            id, vault_id, name, platform, token_hash, created_at, last_seen_at, revoked_at, public_keys_json, key_verified_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         );
         for (const device of snapshot.devices) {
           insertDevice.run(
@@ -820,6 +980,8 @@ export class SqliteStore {
             device.createdAt,
             device.lastSeenAt,
             device.revokedAt ?? null,
+            device.publicKeys ? JSON.stringify(device.publicKeys) : null,
+            device.keyVerifiedAt ?? null,
           );
         }
 
@@ -877,6 +1039,27 @@ export class SqliteStore {
             ev.targetId ?? null,
             ev.detail ?? null,
             ev.createdAt,
+          );
+        }
+
+        const insertEnv = db.prepare(
+          `INSERT OR REPLACE INTO key_envelopes (
+            id, vault_id, recipient_device_id, sender_device_id, suite, epoch, kem_ciphertext, x25519_ephemeral_pub, wrapped_key, sender_fingerprint, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const env of snapshot.keyEnvelopes ?? []) {
+          insertEnv.run(
+            env.id,
+            env.vaultId,
+            env.recipientDeviceId,
+            env.senderDeviceId,
+            env.suite,
+            env.epoch,
+            env.kemCiphertextB64,
+            env.x25519EphemeralPubB64,
+            env.wrappedKeyB64,
+            env.senderFingerprint,
+            env.createdAt,
           );
         }
 
