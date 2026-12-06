@@ -287,4 +287,52 @@ describe("Synora installer system detection and mode recommendations", () => {
     assert.match(overrideRun.stderr, /Bypassing OS check/);
     assert.match(overrideRun.stdout, /Dry run complete/);
   });
+
+  it("detects existing installation in bootstrapper and supports --upgrade flag", async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-upg-flag-"));
+    tempDirs.push(tmpDir);
+    const osFile = path.join(tmpDir, "os-release");
+    const targetDir = path.join(tmpDir, "opt-synora");
+    await fs.writeFile(
+      osFile,
+      'ID=ubuntu\nVERSION_ID="26.04"\nPRETTY_NAME="Ubuntu 26.04.1 LTS"\nVERSION_CODENAME=resolute\n',
+      "utf8",
+    );
+    await fs.mkdir(path.join(targetDir, "deployment/lite"), { recursive: true });
+    await fs.writeFile(path.join(targetDir, "deployment/lite/.env"), "SYNORA_MODE=lite\n");
+    await fs.writeFile(path.join(targetDir, "manifest.json"), JSON.stringify({ version: "0.3.1" }));
+
+    // Dry-run refuses without --upgrade / --confirm-existing
+    await assert.rejects(
+      execFileAsync("bash", [BOOTSTRAP_SCRIPT, "--dry-run"], {
+        env: {
+          ...process.env,
+          SYNORA_OS_RELEASE_FILE: osFile,
+          SYNORA_ARCH: "x86_64",
+          SYNORA_INSTALL_DIR: targetDir,
+          SYNORA_ALLOW_NON_ROOT: "1",
+          SYNORA_NO_APT: "1",
+        },
+      }),
+      (err) => {
+        assert.equal(err.code, 1);
+        assert.match(err.stderr, /Lite Mode deployment, installed=0\.3\.1/);
+        return true;
+      },
+    );
+
+    // Passing --upgrade cleanly confirms in-place upgrade
+    const upgRun = await execFileAsync("bash", [BOOTSTRAP_SCRIPT, "--dry-run", "--upgrade"], {
+      env: {
+        ...process.env,
+        SYNORA_OS_RELEASE_FILE: osFile,
+        SYNORA_ARCH: "x86_64",
+        SYNORA_INSTALL_DIR: targetDir,
+        SYNORA_ALLOW_NON_ROOT: "1",
+        SYNORA_NO_APT: "1",
+      },
+    });
+    assert.match(upgRun.stdout, /Upgrading existing Synora installation .*installed=0\.3\.1/);
+    assert.match(upgRun.stdout, /Dry run complete/);
+  });
 });

@@ -170,12 +170,12 @@ Then in Obsidian: **Settings → Community plugins → Turn on community plugins
 
 - **Upgrade existing server installation in place** (rebuilds the API container while preserving `deployment/<mode>/.env`, vaults, device tokens, E2EE key envelopes, and blobs — required when upgrading pre-`0.4.0` servers to expose Quantum-Safe `/api/devices/keys` routes):
   ```bash
-  curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --confirm-existing
+  curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --upgrade
   ```
-  Or manually if cloned via Git:
+  (Interactive installs on an existing `/opt/synora` deployment also offer **[1] Upgrade existing installation in place** automatically.) Or manually if cloned via Git:
   ```bash
   cd /opt/synora && git fetch --tags && git checkout <tag>
-  sudo bash installer/install.sh   # choose Reuse existing credentials ([Y/n]) to rebuild safely
+  sudo bash installer/install.sh --upgrade
   ```
 - **Upgrade Lite Mode → Standard Mode** (preserves all vaults, devices, tokens, files, blobs, and audit logs):
   ```bash

@@ -10,6 +10,114 @@ if [[ "${EUID}" -ne 0 ]]; then
   exit 1
 fi
 
+SYNORA_UPGRADE_MODE="${SYNORA_UPGRADE_MODE:-0}"
+for arg in "$@"; do
+  case "$arg" in
+    --upgrade)
+      SYNORA_UPGRADE_MODE="1"
+      ;;
+  esac
+done
+
+ensure_docker_ready() {
+  if [[ "$DOCKER_STATUS" != "ready" ]]; then
+    echo
+    echo "Installing Docker Engine and Compose plugin..."
+    apt-get update
+    apt-get install -y ca-certificates curl
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+    chmod a+r /etc/apt/keyrings/docker.asc
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    DOCKER_CODENAME="${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}"
+    if [[ -z "$DOCKER_CODENAME" ]]; then
+      echo "Error: Could not determine Ubuntu codename from /etc/os-release for Docker repository setup." >&2
+      exit 1
+    fi
+    DOCKER_ARCH="$(dpkg --print-architecture)"
+    echo "deb [arch=${DOCKER_ARCH} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${DOCKER_CODENAME} stable" \
+      > /etc/apt/sources.list.d/docker.list
+    if ! apt-get update || ! apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin; then
+      echo "Error: Failed to install Docker packages for codename '${DOCKER_CODENAME}' (${DOCKER_ARCH})." >&2
+      echo "Check Docker repository availability at https://download.docker.com/linux/ubuntu/dists/${DOCKER_CODENAME}/ or install Docker manually before re-running installer/install.sh." >&2
+      exit 1
+    fi
+  fi
+
+  docker compose version >/dev/null
+}
+
+run_in_place_upgrade() {
+  local mode="$1"
+  local deploy_dir="$2"
+  local env_file="$deploy_dir/.env"
+
+  echo
+  echo "=== Synora: Upgrading ${mode} installation in place ==="
+  echo "Deployment directory: ${deploy_dir}"
+
+  if [[ ! -f "$env_file" ]]; then
+    echo "Warning: No existing ${env_file} found. Continuing to full setup wizard..."
+    return 1
+  fi
+
+  ensure_docker_ready
+
+  if [[ -d "$deploy_dir/data" && -x "$ROOT_DIR/installer/backup-and-restore.sh" ]]; then
+    echo "Creating pre-upgrade backup..."
+    bash "$ROOT_DIR/installer/backup-and-restore.sh" backup "$mode"
+  fi
+
+  # shellcheck disable=SC1090
+  source "$env_file"
+  mkdir -p "$deploy_dir/data/api"
+  chmod 700 "$deploy_dir/data" "$deploy_dir/data/api"
+  chown 1000:1000 "$deploy_dir/data/api"
+  chmod 600 "$env_file"
+
+  echo "Rebuilding and starting updated ${mode} containers..."
+  cd "$deploy_dir"
+  docker compose up -d --build
+
+  echo "Waiting for API container healthcheck..."
+  local healthy=0
+  for _ in $(seq 1 30); do
+    local api_cid
+    api_cid="$(docker compose ps -q api 2>/dev/null || true)"
+    if [[ -n "$api_cid" ]]; then
+      local status
+      status="$(docker inspect -f '{{.State.Health.Status}}' "$api_cid" 2>/dev/null || true)"
+      if [[ "$status" == "healthy" ]]; then
+        healthy=1
+        break
+      fi
+    fi
+    sleep 2
+  done
+
+  local server_url=""
+  if [[ "${COMPOSE_PROFILES:-quick}" == "quick" ]]; then
+    server_url="$(docker compose logs --no-color cloudflared-quick 2>/dev/null | grep -oE 'https://[A-Za-z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
+  elif [[ -n "${SYNORA_DOMAIN:-}" ]]; then
+    server_url="https://${SYNORA_DOMAIN}"
+  fi
+
+  echo
+  echo "Synora upgrade completed!"
+  echo "Mode: $([[ "$mode" == "lite" ]] && echo "Lite" || echo "Standard")"
+  if [[ -n "$server_url" ]]; then
+    echo "Server URL: ${server_url}"
+  fi
+  if [[ "$healthy" -eq 1 ]]; then
+    echo "API Health: healthy"
+  else
+    echo "API Health: starting (check 'cd ${deploy_dir} && docker compose logs api')"
+  fi
+  echo "Preserved: .env credentials, vaults, device tokens, E2EE keys, and files."
+  exit 0
+}
+
 collect_system_report "$ROOT_DIR"
 
 if [[ "${OS_SUPPORTED:-0}" -ne 1 ]]; then
@@ -58,6 +166,58 @@ if [[ "$LOW_RAM_WARNING" -eq 1 ]]; then
   echo
 fi
 
+if [[ "$EXISTING_INSTALL" == "lite" || "$EXISTING_INSTALL" == "standard" ]]; then
+  if [[ "$SYNORA_UPGRADE_MODE" == "1" ]]; then
+    run_in_place_upgrade "$EXISTING_INSTALL" "$EXISTING_PATH" || true
+  fi
+
+  echo "Existing installation detected (${EXISTING_INSTALL} mode at ${EXISTING_PATH})."
+  echo
+  if [[ "$EXISTING_INSTALL" == "lite" ]]; then
+    echo "Choose what you want to do:"
+    echo
+    echo "[1] Upgrade existing Lite deployment in place (Recommended)"
+    echo "    - Keeps .env secrets, tunnels, vaults, device tokens, E2EE keys & blobs"
+    echo "    - Backs up data, rebuilds updated server container, and preserves pairing"
+    echo
+    echo "[2] Migrate Lite Mode -> Standard Mode (CouchDB 3.4)"
+    echo "    - Back up SQLite and upgrade to CouchDB (${RECOMMENDATION_REASON})"
+    echo
+    echo "[3] Reconfigure / Re-run full setup wizard"
+    echo
+    echo "[4] Exit"
+    echo
+    read -r -p "Select action [1/2/3/4] (default 1): " EXIST_ACTION
+    EXIST_ACTION="${EXIST_ACTION:-1}"
+    case "$EXIST_ACTION" in
+      1) run_in_place_upgrade "lite" "$EXISTING_PATH" || true ;;
+      2) exec bash "$ROOT_DIR/installer/upgrade-to-standard.sh" ;;
+      3) ;;
+      4) echo "Exiting installer."; exit 0 ;;
+      *) echo "Invalid selection."; exit 1 ;;
+    esac
+  else
+    echo "Choose what you want to do:"
+    echo
+    echo "[1] Upgrade existing Standard deployment in place (Recommended)"
+    echo "    - Keeps .env secrets, tunnels/Caddy, CouchDB vaults, tokens, E2EE keys & blobs"
+    echo "    - Backs up data, rebuilds updated server container, and preserves pairing"
+    echo
+    echo "[2] Reconfigure / Re-run full setup wizard"
+    echo
+    echo "[3] Exit"
+    echo
+    read -r -p "Select action [1/2/3] (default 1): " EXIST_ACTION
+    EXIST_ACTION="${EXIST_ACTION:-1}"
+    case "$EXIST_ACTION" in
+      1) run_in_place_upgrade "standard" "$EXISTING_PATH" || true ;;
+      2) ;;
+      3) echo "Exiting installer."; exit 0 ;;
+      *) echo "Invalid selection."; exit 1 ;;
+    esac
+  fi
+fi
+
 echo "Recommended installation: ${REC_LABEL}"
 echo "Reason: ${RECOMMENDATION_REASON}"
 echo
@@ -100,33 +260,7 @@ if [[ "$SELECTED_MODE" == "standard" ]] && (( TOTAL_RAM_MB < 1900 || CPU_CORES <
   fi
 fi
 
-# Install Docker Engine + Compose if missing.
-if [[ "$DOCKER_STATUS" != "ready" ]]; then
-  echo
-  echo "Installing Docker Engine and Compose plugin..."
-  apt-get update
-  apt-get install -y ca-certificates curl
-  install -m 0755 -d /etc/apt/keyrings
-  curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-  chmod a+r /etc/apt/keyrings/docker.asc
-  # shellcheck disable=SC1091
-  . /etc/os-release
-  DOCKER_CODENAME="${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}"
-  if [[ -z "$DOCKER_CODENAME" ]]; then
-    echo "Error: Could not determine Ubuntu codename from /etc/os-release for Docker repository setup." >&2
-    exit 1
-  fi
-  DOCKER_ARCH="$(dpkg --print-architecture)"
-  echo "deb [arch=${DOCKER_ARCH} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${DOCKER_CODENAME} stable" \
-    > /etc/apt/sources.list.d/docker.list
-  if ! apt-get update || ! apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin; then
-    echo "Error: Failed to install Docker packages for codename '${DOCKER_CODENAME}' (${DOCKER_ARCH})." >&2
-    echo "Check Docker repository availability at https://download.docker.com/linux/ubuntu/dists/${DOCKER_CODENAME}/ or install Docker manually before re-running installer/install.sh." >&2
-    exit 1
-  fi
-fi
-
-docker compose version >/dev/null
+ensure_docker_ready
 
 # Handle upgrade from existing Lite installation to Standard Mode safely.
 if [[ "$EXISTING_INSTALL" == "lite" && "$SELECTED_MODE" == "standard" ]]; then
