@@ -1,4 +1,4 @@
-import { normalizeAndValidateServerUrl, parsePairingInput } from "./pairing.ts";
+import { isPairingExpired, normalizeAndValidateServerUrl, parsePairingInput } from "./pairing.ts";
 
 export interface PairingFormDraft {
   pairingInput: string;
@@ -10,6 +10,8 @@ export interface PairingInputApplyResult {
   nextState: PairingFormDraft;
   autoFilledServerUrl: boolean;
   detectedVaultName?: string;
+  detectedExpiresAt?: string;
+  isExpired: boolean;
 }
 
 export type PairingValidationResult =
@@ -18,6 +20,8 @@ export type PairingValidationResult =
       serverUrl: string;
       pairingCode: string;
       deviceName: string;
+      expiresAt?: string;
+      vaultName?: string;
     }
   | {
       ok: false;
@@ -51,19 +55,32 @@ export function applyPairingInputUpdate(
     },
     autoFilledServerUrl,
     detectedVaultName: parsed?.vaultName,
+    detectedExpiresAt: parsed?.expiresAt,
+    isExpired: isPairingExpired(parsed?.expiresAt),
   };
 }
 
 /**
- * Validate and normalize all fields before submitting `/api/pair/complete`.
+ * Validate and normalize all fields before validating or completing pairing.
  */
-export function validatePairingSubmission(draft: PairingFormDraft): PairingValidationResult {
+export function validatePairingSubmission(
+  draft: PairingFormDraft,
+  nowMs = Date.now(),
+): PairingValidationResult {
   const parsed = parsePairingInput(draft.pairingInput);
   if (!parsed) {
     return {
       ok: false,
       field: "pairingInput",
       error: "Enter a valid pairing code (XXXX-XXXX-XXXX) or paste an obsidian://synora-pair link.",
+    };
+  }
+
+  if (isPairingExpired(parsed.expiresAt, nowMs)) {
+    return {
+      ok: false,
+      field: "pairingInput",
+      error: "This QR pairing code has expired. Regenerate a new QR code on your connected device.",
     };
   }
 
@@ -91,5 +108,19 @@ export function validatePairingSubmission(draft: PairingFormDraft): PairingValid
     serverUrl: urlCheck.url,
     pairingCode: parsed.pairingCode,
     deviceName,
+    expiresAt: parsed.expiresAt,
+    vaultName: parsed.vaultName,
   };
+}
+
+/**
+ * Validate a locally supplied vault encryption passphrase or recovery key.
+ */
+export function validatePassphraseInput(
+  rawPassphrase: string,
+): { ok: true; value: string } | { ok: false; error: string } {
+  if (!rawPassphrase || !rawPassphrase.trim()) {
+    return { ok: false, error: "Enter your vault encryption passphrase." };
+  }
+  return { ok: true, value: rawPassphrase };
 }

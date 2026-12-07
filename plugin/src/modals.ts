@@ -1,9 +1,68 @@
-import { App, Modal, Notice, Setting, TFile } from "obsidian";
+import { App, ButtonComponent, Modal, Notice, Setting, TFile, TextComponent } from "obsidian";
 import type SynoraPlugin from "./main";
 import { isPairingExpired, normalizeAndValidateServerUrl, parsePairingInput } from "./pairing";
 import { renderPairingCard } from "./pairing-view";
 import { formatFingerprintCode } from "./sync/crypto";
-import { decodeQrFromImageFile, decodeQrFromRgba } from "./qr-scanner";
+import { decodeQrFromImageFile, decodeQrFromVideoFrame } from "./qr-scanner";
+
+/**
+ * Create a password input paired with an accessible Show / Hide toggle button.
+ */
+export function createPasswordInputWithToggle(
+  container: HTMLElement,
+  options: {
+    id?: string;
+    placeholder?: string;
+    ariaDescribedBy?: string;
+    onChange: (value: string) => void;
+    onSubmit?: () => void;
+  },
+): { inputEl: HTMLInputElement; toggleBtn: ButtonComponent; setDisabled: (disabled: boolean) => void } {
+  const row = container.createDiv({ cls: "synora-password-row" });
+  const inputWrap = row.createDiv({ cls: "synora-input-wrap synora-input-wrap--grow" });
+  const field = new TextComponent(inputWrap);
+  field.inputEl.type = "password";
+  field.inputEl.autocomplete = "off";
+  field.inputEl.spellcheck = false;
+  field.inputEl.addClass("synora-input");
+  if (options.id) field.inputEl.id = options.id;
+  if (options.ariaDescribedBy) field.inputEl.setAttr("aria-describedby", options.ariaDescribedBy);
+  if (options.placeholder) field.setPlaceholder(options.placeholder);
+  field.onChange(options.onChange);
+
+  if (options.onSubmit) {
+    field.inputEl.addEventListener("keydown", (event: KeyboardEvent) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        options.onSubmit?.();
+      }
+    });
+  }
+
+  let visible = false;
+  const toggleWrap = row.createDiv({ cls: "synora-password-toggle-wrap" });
+  const toggleBtn = new ButtonComponent(toggleWrap)
+    .setButtonText("Show")
+    .setTooltip("Show or hide passphrase")
+    .onClick(() => {
+      visible = !visible;
+      field.inputEl.type = visible ? "text" : "password";
+      toggleBtn.setButtonText(visible ? "Hide" : "Show");
+      toggleBtn.buttonEl.setAttr("aria-pressed", visible ? "true" : "false");
+    });
+  toggleBtn.buttonEl.type = "button";
+  toggleBtn.buttonEl.addClass("synora-password-toggle-btn");
+  toggleBtn.buttonEl.setAttr("aria-pressed", "false");
+
+  return {
+    inputEl: field.inputEl,
+    toggleBtn,
+    setDisabled: (disabled: boolean) => {
+      field.setDisabled(disabled);
+      toggleBtn.setDisabled(disabled);
+    },
+  };
+}
 
 export interface ConfirmActionOptions {
   title: string;
@@ -57,7 +116,7 @@ export class ConfirmActionModal extends Modal {
 }
 
 /**
- * Modal opened from the command palette to quickly show a pairing QR code.
+ * Modal opened from the command palette to display and regenerate a pairing QR code.
  */
 export class PairDeviceModal extends Modal {
   private readonly plugin: SynoraPlugin;
@@ -69,6 +128,13 @@ export class PairDeviceModal extends Modal {
   }
 
   async onOpen(): Promise<void> {
+    await this.renderPairing();
+  }
+
+  private async renderPairing(): Promise<void> {
+    this.cleanupTimer?.();
+    this.cleanupTimer = null;
+
     const { contentEl } = this;
     contentEl.empty();
     contentEl.createEl("h3", { text: "Pair another device" });
@@ -81,7 +147,7 @@ export class PairDeviceModal extends Modal {
     }
 
     const statusEl = contentEl.createEl("p", {
-      text: "Generating a short-lived pairing code...",
+      text: "Generating a short-lived 5-minute pairing QR code...",
       cls: "synora-setting-note",
     });
     const qrContainer = contentEl.createDiv();
@@ -89,11 +155,23 @@ export class PairDeviceModal extends Modal {
     try {
       const pairing = await this.plugin.startPairingSession();
       statusEl.remove();
-      this.cleanupTimer = renderPairingCard(qrContainer, this.plugin.settings.serverUrl, pairing);
+      this.cleanupTimer = renderPairingCard(qrContainer, {
+        serverUrl: this.plugin.settings.serverUrl,
+        pairing,
+        deviceName: this.plugin.settings.deviceName || this.plugin.getDefaultDeviceName(),
+        onRegenerate: () => this.plugin.startPairingSession(),
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not generate pairing code.";
       statusEl.setText(message);
       statusEl.addClass("synora-text-error");
+      new Notice(message);
+      new Setting(contentEl).addButton((btn) =>
+        btn
+          .setButtonText("Try again")
+          .setCta()
+          .onClick(() => void this.renderPairing()),
+      );
     }
   }
 
@@ -112,19 +190,28 @@ export interface IncomingPairingPrompt {
 }
 
 /**
- * Confirmation modal shown when an `obsidian://synora-pair` QR URI opens Obsidian.
+ * Confirmation modal shown when an `obsidian://synora-pair` QR URI opens Obsidian
+ * or when scanning via the command palette. Validates E2EE state and unlocks locally
+ * before completing pairing.
  */
 export class PairingConfirmModal extends Modal {
   private readonly plugin: SynoraPlugin;
   private readonly incoming: IncomingPairingPrompt;
+  private readonly onComplete?: () => void;
 
-  constructor(app: App, plugin: SynoraPlugin, incoming: IncomingPairingPrompt) {
+  constructor(
+    app: App,
+    plugin: SynoraPlugin,
+    incoming: IncomingPairingPrompt,
+    onComplete?: () => void,
+  ) {
     super(app);
     this.plugin = plugin;
     this.incoming = incoming;
+    this.onComplete = onComplete;
   }
 
-  onOpen(): void {
+  async onOpen(): Promise<void> {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.createEl("h3", { text: "Pair with Synora vault" });
@@ -149,9 +236,33 @@ export class PairingConfirmModal extends Modal {
       return;
     }
 
-    const vaultLabel = this.incoming.vaultName || "Synora vault";
+    const loadingEl = contentEl.createEl("p", {
+      text: "Checking pairing code with server...",
+      cls: "synora-setting-note",
+    });
+
+    let vaultName = this.incoming.vaultName || "Synora vault";
+    let e2eeEnabled = false;
+    let e2eeVersion = 0;
+
+    try {
+      const check = await this.plugin.inspectPairingSession(urlCheck.url, this.incoming.pairingCode);
+      vaultName = check.vault.name || vaultName;
+      e2eeEnabled = Boolean(check.vault.e2ee?.enabled);
+      e2eeVersion = check.vault.e2ee?.version ?? 1;
+      loadingEl.remove();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not validate pairing code.";
+      loadingEl.setText(message);
+      loadingEl.addClass("synora-text-error");
+      new Setting(contentEl).addButton((btn) =>
+        btn.setButtonText("Close").onClick(() => this.close()),
+      );
+      return;
+    }
+
     contentEl.createEl("p", {
-      text: `Connect this Obsidian device to "${vaultLabel}" at ${urlCheck.url}?`,
+      text: `Connect this Obsidian device to "${vaultName}" at ${urlCheck.url}?`,
     });
 
     if (this.plugin.isConnected()) {
@@ -162,6 +273,7 @@ export class PairingConfirmModal extends Modal {
     }
 
     let deviceName = this.plugin.getDefaultDeviceName();
+    let passphrase = "";
 
     new Setting(contentEl)
       .setName("This device name")
@@ -171,32 +283,111 @@ export class PairingConfirmModal extends Modal {
         }),
       );
 
-    new Setting(contentEl)
-      .addButton((btn) => btn.setButtonText("Cancel").onClick(() => this.close()))
-      .addButton((btn) =>
+    const errorEl = contentEl.createDiv({ cls: "synora-inline-error" });
+    errorEl.setAttr("role", "alert");
+    errorEl.hidden = true;
+
+    let passphraseControl: ReturnType<typeof createPasswordInputWithToggle> | null = null;
+
+    if (e2eeEnabled) {
+      const e2eeBox = contentEl.createDiv({ cls: "synora-e2ee-unlock-panel" });
+      e2eeBox.createDiv({
+        text:
+          e2eeVersion === 2
+            ? "End-to-end encryption enabled (Quantum-Safe v2)"
+            : "End-to-end encryption enabled (v1)",
+        cls: "synora-e2ee-badge",
+      });
+      e2eeBox.createEl("p", {
+        text: "Enter the same vault encryption passphrase (or SYNR-... recovery key) configured when this vault was created. Your passphrase is verified locally and never sent to the server.",
+        cls: "synora-field-desc",
+      });
+
+      const label = e2eeBox.createEl("label", {
+        text: "Vault encryption passphrase",
+        cls: "synora-field-label",
+      });
+      label.setAttr("for", "synora-modal-passphrase");
+      passphraseControl = createPasswordInputWithToggle(e2eeBox, {
+        id: "synora-modal-passphrase",
+        placeholder: e2eeVersion === 2 ? "Vault passphrase or SYNR-... recovery key" : "Enter vault passphrase",
+        onChange: (value) => {
+          passphrase = value;
+          errorEl.hidden = true;
+        },
+        onSubmit: () => {
+          void submit(false);
+        },
+      });
+    }
+
+    const actions = new Setting(contentEl);
+    actions.addButton((btn) => btn.setButtonText("Cancel").onClick(() => this.close()));
+
+    const submit = async (allowTrustedApprovalPending: boolean) => {
+      errorEl.hidden = true;
+      if (!deviceName) {
+        errorEl.setText("Enter a device name.");
+        errorEl.hidden = false;
+        return;
+      }
+      if (e2eeEnabled && !allowTrustedApprovalPending && !passphrase.trim()) {
+        errorEl.setText("Enter your vault encryption passphrase.");
+        errorEl.hidden = false;
+        passphraseControl?.inputEl.focus();
+        return;
+      }
+
+      pairBtn.setButtonText("Pairing...");
+      pairBtn.setDisabled(true);
+      passphraseControl?.setDisabled(true);
+      try {
+        const outcome = await this.plugin.completePairingFlow({
+          serverUrl: urlCheck.url,
+          pairingCode: this.incoming.pairingCode,
+          deviceName,
+          passphrase: allowTrustedApprovalPending ? undefined : passphrase || undefined,
+          allowTrustedApprovalPending,
+        });
+        if (outcome.status === "connected") {
+          passphrase = "";
+          this.onComplete?.();
+          this.close();
+          return;
+        }
+        if (outcome.status === "pending_approval") {
+          this.onComplete?.();
+          this.close();
+          new PqcDeviceUnlockModal(this.app, this.plugin, this.onComplete).open();
+          return;
+        }
+        if (outcome.status === "invalid_passphrase" || outcome.status === "failed") {
+          errorEl.setText(outcome.error);
+          errorEl.hidden = false;
+        }
+      } finally {
+        pairBtn.setButtonText("Pair this device");
+        pairBtn.setDisabled(false);
+        passphraseControl?.setDisabled(false);
+      }
+    };
+
+    if (e2eeEnabled && e2eeVersion === 2) {
+      actions.addButton((btn) =>
         btn
-          .setButtonText("Pair this device")
-          .setCta()
-          .onClick(async () => {
-            if (!deviceName) {
-              new Notice("Enter a device name.");
-              return;
-            }
-            btn.setButtonText("Pairing...");
-            btn.setDisabled(true);
-            try {
-              await this.plugin.completePairingFlow({
-                serverUrl: urlCheck.url,
-                pairingCode: this.incoming.pairingCode,
-                deviceName,
-              });
-              this.close();
-            } finally {
-              btn.setButtonText("Pair this device");
-              btn.setDisabled(false);
-            }
-          }),
+          .setButtonText("Approve from trusted device")
+          .onClick(() => void submit(true)),
       );
+    }
+
+    let pairBtn!: ButtonComponent;
+    actions.addButton((btn) => {
+      pairBtn = btn;
+      btn
+        .setButtonText("Pair this device")
+        .setCta()
+        .onClick(() => void submit(false));
+    });
   }
 
   onClose(): void {
@@ -222,47 +413,69 @@ export class PassphraseUnlockModal extends Modal {
     contentEl.empty();
     contentEl.createEl("h3", { text: "Unlock end-to-end encryption" });
     contentEl.createEl("p", {
-      text: `Vault "${this.plugin.settings.vaultName}" uses end-to-end encryption. Enter your vault passphrase to unlock syncing on this device.`,
+      text: `Vault "${this.plugin.settings.vaultName}" uses end-to-end encryption. Enter the same vault passphrase used on your first device to unlock syncing. Your passphrase never leaves this device.`,
       cls: "synora-setting-note",
     });
 
     let passphrase = "";
+    const errorEl = contentEl.createDiv({ cls: "synora-inline-error" });
+    errorEl.setAttr("role", "alert");
+    errorEl.hidden = true;
 
-    new Setting(contentEl)
-      .setName("Vault passphrase")
-      .addText((text) => {
-        text.inputEl.type = "password";
-        text.setPlaceholder("Enter vault passphrase").onChange((value) => {
-          passphrase = value;
-        });
-      });
+    const fieldGroup = contentEl.createDiv({ cls: "synora-field-group" });
+    const label = fieldGroup.createEl("label", {
+      text: "Vault encryption passphrase",
+      cls: "synora-field-label",
+    });
+    label.setAttr("for", "synora-unlock-passphrase");
 
+    const doUnlock = async (btn?: ButtonComponent) => {
+      errorEl.hidden = true;
+      if (!passphrase) {
+        errorEl.setText("Enter your vault passphrase.");
+        errorEl.hidden = false;
+        return;
+      }
+      btn?.setButtonText("Unlocking...");
+      btn?.setDisabled(true);
+      passControl.setDisabled(true);
+      try {
+        const ok = await this.plugin.unlockE2ee(passphrase);
+        if (ok) {
+          passphrase = "";
+          this.onUnlocked?.();
+          this.close();
+        } else {
+          errorEl.setText("Incorrect vault encryption passphrase. Please try again.");
+          errorEl.hidden = false;
+        }
+      } finally {
+        btn?.setButtonText("Unlock");
+        btn?.setDisabled(false);
+        passControl.setDisabled(false);
+      }
+    };
+
+    const passControl = createPasswordInputWithToggle(fieldGroup, {
+      id: "synora-unlock-passphrase",
+      placeholder: "Enter vault passphrase",
+      onChange: (value) => {
+        passphrase = value;
+        errorEl.hidden = true;
+      },
+      onSubmit: () => void doUnlock(unlockBtn),
+    });
+
+    let unlockBtn!: ButtonComponent;
     new Setting(contentEl)
       .addButton((btn) => btn.setButtonText("Later").onClick(() => this.close()))
-      .addButton((btn) =>
+      .addButton((btn) => {
+        unlockBtn = btn;
         btn
           .setButtonText("Unlock")
           .setCta()
-          .onClick(async () => {
-            if (!passphrase) {
-              new Notice("Enter your vault passphrase.");
-              return;
-            }
-            btn.setButtonText("Unlocking...");
-            btn.setDisabled(true);
-            try {
-              const ok = await this.plugin.unlockE2ee(passphrase);
-              if (ok) {
-                passphrase = "";
-                this.onUnlocked?.();
-                this.close();
-              }
-            } finally {
-              btn.setButtonText("Unlock");
-              btn.setDisabled(false);
-            }
-          }),
-      );
+          .onClick(() => void doUnlock(btn));
+      });
   }
 
   onClose(): void {
@@ -370,8 +583,9 @@ function inferOriginalPath(conflictPath: string): string | null {
 }
 
 /**
- * In-app QR scanner modal supporting live camera video (getUserMedia) and
- * photo/screenshot upload (<input type="file" capture="environment">).
+ * In-app QR scanner modal supporting live camera video (getUserMedia),
+ * photo/screenshot upload (<input type="file" capture="environment">),
+ * and manual pairing link/code fallback.
  */
 export class QrScanModal extends Modal {
   private readonly onScanned: (rawPayload: string) => void;
@@ -399,42 +613,69 @@ export class QrScanModal extends Modal {
     videoEl.setAttribute("playsinline", "true");
     videoEl.muted = true;
 
-    const canvas = createEl("canvas");
+    const canvas = document.createElement("canvas");
+
+    // Keep file input attached inside contentEl so Android WebViews reliably emit change events.
+    const fileInput = contentEl.createEl("input", {
+      type: "file",
+      cls: "synora-hidden",
+      attr: {
+        accept: "image/*",
+        capture: "environment",
+      },
+    });
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = "";
+      if (!file) return;
+      try {
+        const decoded = await decodeQrFromImageFile(file);
+        if (!decoded) {
+          new Notice("No QR code detected in that image. Try moving closer or pasting the code.");
+          return;
+        }
+        const parsed = parsePairingInput(decoded);
+        if (!parsed) {
+          new Notice("Scanned QR code is not a valid Synora pairing payload.");
+          return;
+        }
+        this.stopCamera();
+        this.onScanned(decoded);
+        this.close();
+      } catch {
+        new Notice("Could not read QR code from that image.");
+      }
+    });
 
     new Setting(contentEl)
       .setName("Or capture / choose QR image")
       .setDesc("Use your camera app or select a QR screenshot if live camera preview is unavailable.")
       .addButton((btn) =>
         btn.setButtonText("Choose / take photo").onClick(() => {
-          const input = createEl("input", {
-            type: "file",
-            attr: {
-              accept: "image/*",
-              capture: "environment",
-            },
-          });
-          input.addEventListener("change", async () => {
-            const file = input.files?.[0];
-            if (!file) return;
-            try {
-              const decoded = await decodeQrFromImageFile(file);
-              if (!decoded) {
-                new Notice("No QR code detected in that image. Try moving closer or pasting the code.");
-                return;
-              }
-              const parsed = parsePairingInput(decoded);
-              if (!parsed) {
-                new Notice("Scanned QR code is not a valid Synora pairing payload.");
-                return;
-              }
-              this.stopCamera();
-              this.onScanned(decoded);
-              this.close();
-            } catch {
-              new Notice("Could not read QR code from that image.");
-            }
-          });
-          input.click();
+          fileInput.click();
+        }),
+      );
+
+    let manualPayload = "";
+    new Setting(contentEl)
+      .setName("Or paste pairing link / code")
+      .addText((text) =>
+        text
+          .setPlaceholder("obsidian://synora-pair?... or XXXX-XXXX-XXXX")
+          .onChange((value) => {
+            manualPayload = value.trim();
+          }),
+      )
+      .addButton((btn) =>
+        btn.setButtonText("Use").onClick(() => {
+          const parsed = parsePairingInput(manualPayload);
+          if (!parsed) {
+            new Notice("Enter a valid pairing code or obsidian://synora-pair link.");
+            return;
+          }
+          this.stopCamera();
+          this.onScanned(manualPayload);
+          this.close();
         }),
       );
 
@@ -444,7 +685,7 @@ export class QrScanModal extends Modal {
 
     if (!navigator.mediaDevices?.getUserMedia) {
       videoEl.addClass("synora-hidden");
-      statusEl.setText("Live camera preview is unavailable here. Use 'Choose / take photo' below or paste the code.");
+      statusEl.setText("Live camera preview is unavailable here. Use 'Choose / take photo' or paste the code below.");
       return;
     }
 
@@ -466,14 +707,7 @@ export class QrScanModal extends Modal {
         if (this.closed || videoEl.readyState < 2 || !videoEl.videoWidth || !videoEl.videoHeight) {
           return;
         }
-        canvas.width = videoEl.videoWidth;
-        canvas.height = videoEl.videoHeight;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        if (!ctx) return;
-
-        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
-        const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const decoded = decodeQrFromRgba(frame.data, canvas.width, canvas.height);
+        const decoded = decodeQrFromVideoFrame(videoEl, canvas);
         if (!decoded) return;
 
         const parsed = parsePairingInput(decoded);
@@ -482,10 +716,10 @@ export class QrScanModal extends Modal {
         this.stopCamera();
         this.onScanned(decoded);
         this.close();
-      }, 150);
+      }, 160);
     } catch {
       videoEl.addClass("synora-hidden");
-      statusEl.setText("Camera permission denied or unavailable. Use 'Choose / take photo' below or paste the pairing code.");
+      statusEl.setText("Camera permission denied or unavailable. Use 'Choose / take photo' or paste the pairing code below.");
     }
   }
 
@@ -568,11 +802,12 @@ export class RecoveryKeyDisplayModal extends Modal {
 /**
  * Unlock modal for Quantum-Safe Hybrid v2 vaults:
  * supports both trusted-device ML-KEM-768 + X25519 key provisioning and
- * independent Argon2id Recovery Key unlocking.
+ * independent Argon2id vault passphrase / recovery key unlocking.
  */
 export class PqcDeviceUnlockModal extends Modal {
   private readonly plugin: SynoraPlugin;
   private readonly onUnlocked?: () => void;
+  private unsubscribeUi: (() => void) | null = null;
 
   constructor(app: App, plugin: SynoraPlugin, onUnlocked?: () => void) {
     super(app);
@@ -583,10 +818,18 @@ export class PqcDeviceUnlockModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("h3", { text: "Unlock Quantum-Safe vault encryption" });
+    contentEl.createEl("h3", { text: "Unlock vault encryption" });
     contentEl.createEl("p", {
-      text: `Vault "${this.plugin.settings.vaultName}" uses Quantum-Safe Hybrid E2EE. Approve this device from an already-connected device or enter your Recovery Key.`,
+      text: `Vault "${this.plugin.settings.vaultName}" has end-to-end encryption enabled. Enter your vault passphrase (or SYNR-... recovery key), or approve this device from an already-connected device.`,
       cls: "synora-setting-note",
+    });
+
+    this.unsubscribeUi?.();
+    this.unsubscribeUi = this.plugin.onUiStateChange(() => {
+      if (!this.plugin.isE2eeLocked()) {
+        this.onUnlocked?.();
+        this.close();
+      }
     });
 
     const fp = this.plugin.settings.deviceKeyPair?.publicKeys.fingerprint;
@@ -600,13 +843,66 @@ export class PqcDeviceUnlockModal extends Modal {
       });
     }
 
+    let recoverySecret = "";
+    const errorEl = contentEl.createDiv({ cls: "synora-inline-error" });
+    errorEl.setAttr("role", "alert");
+    errorEl.hidden = true;
+
+    const passGroup = contentEl.createDiv({ cls: "synora-field-group" });
+    const passLabel = passGroup.createEl("label", {
+      text: "Vault encryption passphrase or recovery key",
+      cls: "synora-field-label",
+    });
+    passLabel.setAttr("for", "synora-pqc-unlock-passphrase");
+    passGroup.createDiv({
+      text: "Verified locally with Argon2id. Never transmitted to the server.",
+      cls: "synora-field-desc",
+    });
+
+    const doPassphraseUnlock = async (btn?: ButtonComponent) => {
+      errorEl.hidden = true;
+      if (!recoverySecret.trim()) {
+        errorEl.setText("Enter your vault passphrase or recovery key.");
+        errorEl.hidden = false;
+        return;
+      }
+      btn?.setButtonText("Unlocking...");
+      btn?.setDisabled(true);
+      passControl.setDisabled(true);
+      try {
+        const ok = await this.plugin.unlockPqcWithRecovery(recoverySecret);
+        if (ok) {
+          recoverySecret = "";
+          this.onUnlocked?.();
+          this.close();
+        } else {
+          errorEl.setText("Incorrect vault passphrase or recovery key. Please try again.");
+          errorEl.hidden = false;
+        }
+      } finally {
+        btn?.setButtonText("Unlock");
+        btn?.setDisabled(false);
+        passControl.setDisabled(false);
+      }
+    };
+
+    const passControl = createPasswordInputWithToggle(passGroup, {
+      id: "synora-pqc-unlock-passphrase",
+      placeholder: "Vault passphrase or SYNR-XXXX-...",
+      onChange: (val) => {
+        recoverySecret = val;
+        errorEl.hidden = true;
+      },
+      onSubmit: () => void doPassphraseUnlock(unlockBtn),
+    });
+
+    let unlockBtn!: ButtonComponent;
     new Setting(contentEl)
       .setName("Trusted device approval (ML-KEM-768 + X25519)")
       .setDesc("Fetch the sealed key envelope provisioned by an existing verified device.")
       .addButton((btn) =>
         btn
           .setButtonText("Check for key envelope")
-          .setCta()
           .onClick(async () => {
             btn.setButtonText("Checking...");
             btn.setDisabled(true);
@@ -623,44 +919,20 @@ export class PqcDeviceUnlockModal extends Modal {
           }),
       );
 
-    let recoverySecret = "";
     new Setting(contentEl)
-      .setName("Or unlock with Recovery Key")
-      .setDesc("Use your SYNR-... recovery key or recovery passphrase if no trusted device is online.")
-      .addText((text) => {
-        text.inputEl.type = "password";
-        text.setPlaceholder("SYNR-XXXX-... or recovery passphrase").onChange((val) => {
-          recoverySecret = val;
-        });
-      })
-      .addButton((btn) =>
-        btn.setButtonText("Unlock").onClick(async () => {
-          if (!recoverySecret.trim()) {
-            new Notice("Enter your recovery key or passphrase.");
-            return;
-          }
-          btn.setButtonText("Unlocking...");
-          btn.setDisabled(true);
-          try {
-            const ok = await this.plugin.unlockPqcWithRecovery(recoverySecret);
-            if (ok) {
-              recoverySecret = "";
-              this.onUnlocked?.();
-              this.close();
-            }
-          } finally {
-            btn.setButtonText("Unlock");
-            btn.setDisabled(false);
-          }
-        }),
-      );
-
-    new Setting(contentEl).addButton((btn) =>
-      btn.setButtonText("Later").onClick(() => this.close()),
-    );
+      .addButton((btn) => btn.setButtonText("Later").onClick(() => this.close()))
+      .addButton((btn) => {
+        unlockBtn = btn;
+        btn
+          .setButtonText("Unlock with passphrase")
+          .setCta()
+          .onClick(() => void doPassphraseUnlock(btn));
+      });
   }
 
   onClose(): void {
+    this.unsubscribeUi?.();
+    this.unsubscribeUi = null;
     this.contentEl.empty();
   }
 }
@@ -699,15 +971,24 @@ export class RotateVaultKeysModal extends Modal {
         }),
       );
 
-    new Setting(contentEl)
-      .setName("Recovery key / passphrase (optional)")
-      .setDesc("Leave blank to generate a new 140-bit SYNR-... recovery key, or enter a passphrase (8+ chars).")
-      .addText((text) => {
-        text.inputEl.type = "password";
-        text.setPlaceholder("Auto-generate new recovery key").onChange((v) => {
-          customRecovery = v;
-        });
-      });
+    const recGroup = contentEl.createDiv({ cls: "synora-field-group" });
+    const recLabel = recGroup.createEl("label", {
+      text: "New vault passphrase / recovery key (optional)",
+      cls: "synora-field-label",
+    });
+    recLabel.setAttr("for", "synora-rotate-passphrase");
+    recGroup.createDiv({
+      text: "Leave blank to generate a new 140-bit SYNR-... recovery key, or enter a passphrase (8+ chars).",
+      cls: "synora-field-desc",
+    });
+
+    createPasswordInputWithToggle(recGroup, {
+      id: "synora-rotate-passphrase",
+      placeholder: "Auto-generate new recovery key",
+      onChange: (v) => {
+        customRecovery = v;
+      },
+    });
 
     new Setting(contentEl)
       .addButton((btn) => btn.setButtonText("Cancel").onClick(() => this.close()))

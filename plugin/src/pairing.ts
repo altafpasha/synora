@@ -158,8 +158,9 @@ export function formatRemainingTime(expiresAt: string, nowMs = Date.now()): stri
 
 /**
  * Encode a pairing URI into a 2D boolean QR matrix without any Node.js dependencies.
+ * Uses ECC level M and the ISO-standard 4-module quiet zone (`border: 4`) for reliable camera scanning.
  */
 export function createQrMatrix(payload: string): boolean[][] {
-  const result = encode(payload, { ecc: "M", border: 2 });
+  const result = encode(payload, { ecc: "M", border: 4 });
   return result.data;
 }

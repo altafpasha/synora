@@ -522,39 +522,52 @@ export class SqliteStore {
     });
   }
 
+  /** @private */
+  checkPairingUnlocked(db, codeHash, nowMs) {
+    const pairingRow = db.prepare("SELECT * FROM pairings WHERE code_hash = ?").get(codeHash);
+    const pairing = this.mapPairing(pairingRow);
+    if (!pairing) {
+      return { ok: false, reason: "not_found" };
+    }
+    if (pairing.usedAt !== null) {
+      return { ok: false, reason: "used", vaultId: pairing.vaultId, pairingId: pairing.id };
+    }
+    const creator = this.mapDevice(
+      db.prepare("SELECT * FROM devices WHERE id = ?").get(pairing.createdByDeviceId),
+    );
+    if (pairing.revokedAt !== null || !creator || creator.revokedAt !== null) {
+      return { ok: false, reason: "revoked", vaultId: pairing.vaultId, pairingId: pairing.id };
+    }
+    if (nowMs >= Date.parse(pairing.expiresAt)) {
+      return { ok: false, reason: "expired", vaultId: pairing.vaultId, pairingId: pairing.id };
+    }
+    const vault = this.mapVault(
+      db.prepare("SELECT * FROM vaults WHERE id = ?").get(pairing.vaultId),
+    );
+    if (!vault) {
+      return { ok: false, reason: "vault_not_found" };
+    }
+    return { ok: true, pairing, vault };
+  }
+
+  async validatePairing({ codeHash, nowMs }) {
+    return this.withLock(() => {
+      const db = this.requireDb();
+      return this.checkPairingUnlocked(db, codeHash, nowMs);
+    });
+  }
+
   async redeemPairing({ codeHash, nowMs, createDevice }) {
     return this.withLock(() => {
       const db = this.requireDb();
       db.exec("BEGIN IMMEDIATE");
       try {
-        const pairingRow = db.prepare("SELECT * FROM pairings WHERE code_hash = ?").get(codeHash);
-        const pairing = this.mapPairing(pairingRow);
-        if (!pairing) {
+        const checked = this.checkPairingUnlocked(db, codeHash, nowMs);
+        if (!checked.ok) {
           db.exec("ROLLBACK");
-          return { ok: false, reason: "not_found" };
+          return checked;
         }
-        if (pairing.usedAt !== null) {
-          db.exec("ROLLBACK");
-          return { ok: false, reason: "used", vaultId: pairing.vaultId, pairingId: pairing.id };
-        }
-        const creator = this.mapDevice(
-          db.prepare("SELECT * FROM devices WHERE id = ?").get(pairing.createdByDeviceId),
-        );
-        if (pairing.revokedAt !== null || !creator || creator.revokedAt !== null) {
-          db.exec("ROLLBACK");
-          return { ok: false, reason: "revoked", vaultId: pairing.vaultId, pairingId: pairing.id };
-        }
-        if (nowMs >= Date.parse(pairing.expiresAt)) {
-          db.exec("ROLLBACK");
-          return { ok: false, reason: "expired", vaultId: pairing.vaultId, pairingId: pairing.id };
-        }
-        const vault = this.mapVault(
-          db.prepare("SELECT * FROM vaults WHERE id = ?").get(pairing.vaultId),
-        );
-        if (!vault) {
-          db.exec("ROLLBACK");
-          return { ok: false, reason: "vault_not_found" };
-        }
+        const { pairing, vault } = checked;
 
         const device = createDevice(vault);
         db.prepare(

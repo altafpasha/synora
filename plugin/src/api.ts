@@ -61,6 +61,12 @@ export interface PairingStartResponse {
   vault: VaultInfo;
 }
 
+export interface PairingValidateResponse {
+  valid: boolean;
+  expiresAt: string;
+  vault: VaultInfo;
+}
+
 export interface PairingCompleteResponse {
   vault: VaultInfo;
   device: DeviceInfo;
@@ -229,6 +235,18 @@ export function startPairing(
     method: "POST",
     bearerToken: deviceToken,
     body: { ttlSeconds },
+  });
+}
+
+export function validatePairing(
+  serverUrl: string,
+  pairingCode: string,
+): Promise<PairingValidateResponse> {
+  return apiRequest<PairingValidateResponse>({
+    serverUrl,
+    path: "/api/pair/validate",
+    method: "POST",
+    body: { pairingCode },
   });
 }
 

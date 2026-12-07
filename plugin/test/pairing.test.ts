@@ -9,6 +9,11 @@ import {
   parsePairingInput,
 } from "../src/pairing.ts";
 import { decodeQrFromRgba } from "../src/qr-scanner.ts";
+import {
+  createE2eeVaultConfig,
+  createPqcVaultConfig,
+  unlockLocalVaultKeys,
+} from "../src/sync/crypto.ts";
 
 describe("Synora plugin pairing helpers", () => {
   it("enforces HTTPS for remote server URLs while allowing local loopback for dev", () => {
@@ -62,6 +67,27 @@ describe("Synora plugin pairing helpers", () => {
     const matrix = createQrMatrix("obsidian://synora-pair?url=https%3A%2F%2Fsync.example.com&code=7K9M-P2QR-VW4X");
     assert.ok(matrix.length > 20);
     assert.equal(matrix.length, matrix[0].length);
+    // Verify 4-module quiet zone around all four edges
+    for (let borderIdx = 0; borderIdx < 4; borderIdx += 1) {
+      for (let i = 0; i < matrix.length; i += 1) {
+        assert.equal(matrix[borderIdx][i], false);
+        assert.equal(matrix[matrix.length - 1 - borderIdx][i], false);
+        assert.equal(matrix[i][borderIdx], false);
+        assert.equal(matrix[i][matrix.length - 1 - borderIdx], false);
+      }
+    }
+  });
+
+  it("validates E2EE passphrases locally for both v1 and v2 without server calls", async () => {
+    const v2 = await createPqcVaultConfig({ recoverySecret: "desktop-passphrase-123" });
+    const unlockedV2 = await unlockLocalVaultKeys("desktop-passphrase-123", v2.config);
+    assert.equal(unlockedV2.version, 2);
+    await assert.rejects(() => unlockLocalVaultKeys("wrong-pass", v2.config), /Incorrect/);
+
+    const v1 = await createE2eeVaultConfig("legacy-passphrase-123", 100_000);
+    const unlockedV1 = await unlockLocalVaultKeys("legacy-passphrase-123", v1.config);
+    assert.equal(unlockedV1.version, 1);
+    await assert.rejects(() => unlockLocalVaultKeys("wrong-pass", v1.config), /Incorrect/);
   });
 
   it("decodes both dark-on-light and inverted light-on-dark QR images from RGBA pixels", () => {

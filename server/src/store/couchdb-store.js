@@ -342,41 +342,59 @@ export class CouchDbStore {
     });
   }
 
+  /** @private */
+  async checkPairingUnlocked(codeHash, nowMs) {
+    const pairingDoc = await this.getDoc(`pairing:${codeHash}`);
+    if (!pairingDoc) {
+      return { ok: false, reason: "not_found" };
+    }
+    if (pairingDoc.usedAt !== null) {
+      return {
+        ok: false,
+        reason: "used",
+        vaultId: pairingDoc.vaultId,
+        pairingId: pairingDoc.id,
+      };
+    }
+    const creator = await this.getDeviceById(pairingDoc.createdByDeviceId);
+    if (pairingDoc.revokedAt !== null || !creator || creator.revokedAt !== null) {
+      return {
+        ok: false,
+        reason: "revoked",
+        vaultId: pairingDoc.vaultId,
+        pairingId: pairingDoc.id,
+      };
+    }
+    if (nowMs >= Date.parse(pairingDoc.expiresAt)) {
+      return {
+        ok: false,
+        reason: "expired",
+        vaultId: pairingDoc.vaultId,
+        pairingId: pairingDoc.id,
+      };
+    }
+    const vault = await this.getVaultById(pairingDoc.vaultId);
+    if (!vault) {
+      return { ok: false, reason: "vault_not_found" };
+    }
+    return { ok: true, pairingDoc, pairing: this.stripMeta(pairingDoc), vault };
+  }
+
+  async validatePairing({ codeHash, nowMs }) {
+    return this.withLock(async () => {
+      const checked = await this.checkPairingUnlocked(codeHash, nowMs);
+      if (!checked.ok) return checked;
+      return { ok: true, pairing: checked.pairing, vault: checked.vault };
+    });
+  }
+
   async redeemPairing({ codeHash, nowMs, createDevice }) {
     return this.withLock(async () => {
-      const pairingDoc = await this.getDoc(`pairing:${codeHash}`);
-      if (!pairingDoc) {
-        return { ok: false, reason: "not_found" };
+      const checked = await this.checkPairingUnlocked(codeHash, nowMs);
+      if (!checked.ok) {
+        return checked;
       }
-      if (pairingDoc.usedAt !== null) {
-        return {
-          ok: false,
-          reason: "used",
-          vaultId: pairingDoc.vaultId,
-          pairingId: pairingDoc.id,
-        };
-      }
-      const creator = await this.getDeviceById(pairingDoc.createdByDeviceId);
-      if (pairingDoc.revokedAt !== null || !creator || creator.revokedAt !== null) {
-        return {
-          ok: false,
-          reason: "revoked",
-          vaultId: pairingDoc.vaultId,
-          pairingId: pairingDoc.id,
-        };
-      }
-      if (nowMs >= Date.parse(pairingDoc.expiresAt)) {
-        return {
-          ok: false,
-          reason: "expired",
-          vaultId: pairingDoc.vaultId,
-          pairingId: pairingDoc.id,
-        };
-      }
-      const vault = await this.getVaultById(pairingDoc.vaultId);
-      if (!vault) {
-        return { ok: false, reason: "vault_not_found" };
-      }
+      const { pairingDoc, vault } = checked;
 
       const device = createDevice(vault);
       pairingDoc.usedAt = device.createdAt;

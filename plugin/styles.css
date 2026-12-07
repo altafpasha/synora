@@ -4,6 +4,9 @@
 
 .synora-setting-note {
   color: var(--text-muted);
+  margin: 0 0 var(--size-4-2, 8px);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .synora-text-error {
@@ -14,11 +17,32 @@
   color: var(--text-warning);
 }
 
+.synora-hidden {
+  display: none !important;
+}
+
+/* Override Obsidian desktop & mobile .setting-item flex layout for block containers */
+.setting-item.synora-setting-block,
+.is-mobile .setting-item.synora-setting-block,
+.setting-items > .synora-setting-block {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-top: none;
+  padding: var(--size-4-2, 8px) 0;
+}
+
+.setting-item.synora-setting-block > .setting-item-info {
+  display: none;
+}
+
+/* Mode switcher tabs */
 .synora-mode-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: var(--size-4-2, 8px);
-  margin-bottom: var(--size-4-3, 12px);
+  margin: var(--size-4-2, 8px) 0 var(--size-4-3, 12px);
   width: 100%;
   max-width: 100%;
   box-sizing: border-box;
@@ -27,71 +51,215 @@
 .synora-mode-tabs button {
   flex: 1 1 180px;
   min-width: 0;
-  min-height: var(--input-height, 36px);
+  min-height: var(--input-height, 38px);
   white-space: normal;
   text-align: center;
   line-height: 1.3;
-  padding-inline: var(--size-4-3, 12px);
+  padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
 }
 
-.synora-summary-card,
-.synora-pairing-card {
+.synora-setup-panel {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Summary & status badges */
+.synora-summary-card {
   border: 1px solid var(--background-modifier-border);
-  border-radius: 8px;
-  padding: 14px;
-  margin-bottom: 16px;
+  border-radius: var(--radius-m, 8px);
+  padding: var(--size-4-3, 14px);
+  margin-bottom: var(--size-4-3, 14px);
   background-color: var(--background-secondary);
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.synora-summary-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2, 8px);
+  margin-bottom: var(--size-4-2, 8px);
 }
 
 .synora-summary-title,
 .synora-pairing-title {
-  font-weight: 600;
-  margin-bottom: 6px;
+  font-weight: var(--font-semibold, 600);
+  color: var(--text-normal);
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+
+.synora-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-s, 4px);
+  font-size: var(--font-ui-smaller, 0.8em);
+  font-weight: var(--font-medium, 500);
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-primary);
+  color: var(--text-normal);
+  white-space: nowrap;
+}
+
+.synora-badge--success {
+  color: var(--color-green, var(--text-accent));
+  border-color: var(--color-green, var(--text-accent));
+}
+
+.synora-badge--warning {
+  color: var(--text-warning);
+  border-color: var(--text-warning);
+}
+
+.synora-badge--error {
+  color: var(--text-error);
+  border-color: var(--text-error);
+}
+
+.synora-badge--accent {
+  color: var(--text-accent);
+  border-color: var(--text-accent);
+}
+
+.synora-badge--muted {
+  color: var(--text-muted);
+}
+
+/* QR code enrollment presentation */
+.synora-pairing-host {
+  width: 100%;
+  margin-top: var(--size-4-2, 8px);
 }
 
 .synora-pairing-card {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
-  align-items: center;
+  gap: var(--size-4-4, 18px);
+  align-items: flex-start;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  padding: var(--size-4-4, 16px);
+  margin-bottom: var(--size-4-3, 14px);
+  background-color: var(--background-secondary);
+  box-sizing: border-box;
+  width: 100%;
 }
 
-.synora-qr-box {
-  background: #ffffff;
-  padding: 8px;
-  border-radius: 6px;
-  display: inline-flex;
+.synora-qr-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  margin: 0 auto;
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+/* Pure white container with zero rounded corners/gradients/shadows on the QR itself */
+.synora-qr-box {
+  background-color: #ffffff;
+  padding: 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 0;
+  box-shadow: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  max-width: 100%;
 }
 
 .synora-qr-svg {
   display: block;
-  max-width: 100%;
+  width: min(248px, 100%);
   height: auto;
+  aspect-ratio: 1 / 1;
+  shape-rendering: crispEdges;
+  image-rendering: pixelated;
+}
+
+.synora-qr-frame--expired .synora-qr-box {
+  opacity: 0.35;
+}
+
+.synora-qr-expired-badge {
+  margin-top: var(--size-4-2, 8px);
+  padding: 4px 10px;
+  border-radius: var(--radius-s, 4px);
+  border: 1px solid var(--text-error);
+  background-color: var(--background-primary);
+  color: var(--text-error);
+  font-size: var(--font-ui-small, 0.86em);
+  font-weight: var(--font-semibold, 600);
+  text-align: center;
 }
 
 .synora-pairing-info {
-  flex: 1 1 220px;
+  flex: 1 1 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2, 8px);
+}
+
+.synora-pairing-code-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .synora-pairing-code {
   display: inline-block;
+  align-self: flex-start;
+  font-family: var(--font-monospace);
   font-size: 1.15em;
-  font-weight: 600;
+  font-weight: var(--font-semibold, 600);
   letter-spacing: 0.08em;
   padding: 6px 10px;
-  margin: 4px 0 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-s, 6px);
+  border: 1px solid var(--background-modifier-border);
   background-color: var(--background-primary);
+  color: var(--text-normal);
+  user-select: all;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
+.synora-pairing-expiry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.synora-pairing-countdown {
+  font-weight: var(--font-semibold, 600);
+  font-size: var(--font-ui-medium, 0.95em);
+  color: var(--text-normal);
+}
+
+.synora-pairing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2, 8px);
+  margin-top: 4px;
+}
+
+.synora-pairing-actions button {
+  min-height: var(--input-height, 36px);
+}
+
+/* Diagnostics & camera video */
 .synora-diag-log {
   font-size: 11px;
   max-height: 220px;
   overflow: auto;
   padding: 10px;
-  border-radius: 6px;
+  border-radius: var(--radius-s, 6px);
   border: 1px solid var(--background-modifier-border);
   background-color: var(--background-secondary);
   white-space: pre-wrap;
@@ -101,30 +269,15 @@
 .synora-qr-video {
   width: 100%;
   max-width: 360px;
-  border-radius: 8px;
-  background: #000000;
+  border-radius: var(--radius-m, 8px);
+  background-color: var(--background-primary-alt, var(--background-primary));
+  border: 1px solid var(--background-modifier-border);
   margin-bottom: 12px;
   display: block;
 }
 
-.synora-hidden {
-  display: none;
-}
-
-.synora-setting-block {
-  display: block;
-  border-top: none;
-  padding-left: 0;
-  padding-right: 0;
-}
-
-.synora-setting-block .setting-item-info {
-  display: none;
-}
-
-/* Redesigned native Pair Existing Vault card */
+/* Pair existing vault & Create vault forms */
 .synora-pair-card {
-  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--size-4-3, 14px);
@@ -136,7 +289,6 @@
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
-  overflow-x: hidden;
 }
 
 .synora-pair-intro {
@@ -153,6 +305,7 @@
   gap: 5px;
   min-width: 0;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .synora-field-label {
@@ -166,10 +319,12 @@
   font-size: var(--font-ui-smaller, 0.84em);
   color: var(--text-muted);
   line-height: 1.4;
+  margin: 0;
   overflow-wrap: anywhere;
 }
 
-.synora-code-row {
+.synora-code-row,
+.synora-password-row {
   display: flex;
   flex-direction: row;
   align-items: stretch;
@@ -188,19 +343,21 @@
   flex: 1 1 auto;
 }
 
-.synora-scan-btn-wrap {
+.synora-scan-btn-wrap,
+.synora-password-toggle-wrap {
   flex: 0 0 auto;
   display: flex;
 }
 
 .synora-input,
 .synora-pair-card input[type="text"],
-.synora-pair-card input[type="url"] {
+.synora-pair-card input[type="url"],
+.synora-pair-card input[type="password"],
+.synora-password-row input {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
   min-height: var(--input-height, 36px);
-  text-overflow: clip;
 }
 
 .synora-input--code {
@@ -213,10 +370,11 @@
 }
 
 .synora-input--invalid {
-  border-color: var(--text-error);
+  border-color: var(--text-error) !important;
 }
 
-.synora-pair-btn {
+.synora-pair-btn,
+.synora-password-toggle-btn {
   min-height: var(--input-height, 36px);
   padding-inline: var(--size-4-3, 14px);
   white-space: nowrap;
@@ -230,6 +388,7 @@
   color: var(--text-accent);
   line-height: 1.35;
   margin-top: 2px;
+  overflow-wrap: anywhere;
 }
 
 .synora-inline-error {
@@ -240,6 +399,49 @@
   background-color: var(--background-primary);
   font-size: var(--font-ui-small, 0.88em);
   line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.synora-inline-warning {
+  padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
+  border-radius: var(--radius-s, 6px);
+  border: 1px solid var(--text-warning);
+  color: var(--text-warning);
+  background-color: var(--background-primary);
+  font-size: var(--font-ui-small, 0.88em);
+  line-height: 1.4;
+  margin-bottom: var(--size-4-2, 8px);
+}
+
+/* Inline E2EE unlock panel */
+.synora-e2ee-unlock-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2, 8px);
+  padding: var(--size-4-3, 12px);
+  border-radius: var(--radius-s, 6px);
+  border: 1px solid var(--text-accent);
+  background-color: var(--background-primary);
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.synora-e2ee-badge {
+  font-size: var(--font-ui-small, 0.88em);
+  font-weight: var(--font-semibold, 600);
+  color: var(--text-accent);
+  line-height: 1.35;
+}
+
+.synora-e2ee-alt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2, 8px);
+  margin-top: 2px;
+}
+
+.synora-e2ee-create-options {
+  width: 100%;
 }
 
 .synora-pair-divider {
@@ -263,27 +465,93 @@
   color: var(--text-muted);
 }
 
-@container (max-width: 480px) {
-  .synora-code-row {
-    flex-direction: column;
-  }
-
-  .synora-scan-btn-wrap,
-  .synora-pair-btn {
-    width: 100%;
-    min-height: 42px;
-  }
-
-  .synora-pair-actions {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-
-  .synora-pair-footer-note {
-    text-align: center;
-  }
+/* Registered devices cards */
+.synora-devices-host {
+  width: 100%;
+  margin-top: var(--size-4-2, 8px);
 }
 
+.synora-device-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2, 10px);
+  width: 100%;
+}
+
+.synora-device-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2, 8px);
+  padding: var(--size-4-3, 12px) var(--size-4-4, 14px);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m, 8px);
+  background-color: var(--background-secondary);
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.synora-device-card--revoked {
+  opacity: 0.72;
+}
+
+.synora-device-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2, 8px);
+}
+
+.synora-device-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.synora-device-name {
+  font-weight: var(--font-semibold, 600);
+  color: var(--text-normal);
+  overflow-wrap: anywhere;
+}
+
+.synora-device-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.synora-device-meta {
+  font-size: var(--font-ui-smaller, 0.84em);
+  color: var(--text-muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.synora-device-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2, 8px);
+  justify-content: flex-end;
+}
+
+.synora-empty-state {
+  padding: var(--size-4-3, 12px);
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: var(--radius-s, 6px);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.synora-device-error-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--size-4-2, 8px);
+}
+
+/* Mobile & narrow viewport responsiveness */
 @media (max-width: 600px) {
   .synora-mode-tabs {
     flex-direction: column;
@@ -292,10 +560,11 @@
   .synora-mode-tabs button {
     flex: none;
     width: 100%;
-    min-height: 42px;
+    min-height: 44px;
   }
 
-  .synora-pair-card {
+  .synora-pair-card,
+  .synora-pairing-card {
     padding: var(--size-4-3, 12px);
     padding-bottom: max(var(--size-4-3, 12px), env(safe-area-inset-bottom));
   }
@@ -307,6 +576,12 @@
   .synora-scan-btn-wrap,
   .synora-pair-btn {
     width: 100%;
+    min-height: 44px;
+  }
+
+  .synora-pairing-actions button,
+  .synora-device-actions button {
+    flex: 1 1 140px;
     min-height: 42px;
   }
 
@@ -335,14 +610,21 @@
 }
 
 .is-mobile .synora-scan-btn-wrap,
-.is-mobile .synora-pair-btn {
-  width: 100%;
+.is-mobile .synora-pair-btn,
+.is-mobile .synora-password-toggle-btn {
   min-height: 44px;
 }
 
+.is-mobile .synora-scan-btn-wrap,
+.is-mobile .synora-pair-btn {
+  width: 100%;
+}
+
 .is-mobile .synora-pair-card input[type="text"],
-.is-mobile .synora-pair-card input[type="url"] {
-  min-height: 42px;
+.is-mobile .synora-pair-card input[type="url"],
+.is-mobile .synora-pair-card input[type="password"],
+.is-mobile .synora-password-row input {
+  min-height: 44px;
 }
 
 .is-mobile .synora-pair-actions {

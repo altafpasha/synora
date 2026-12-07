@@ -201,12 +201,38 @@ describe("Synora deployment modes, WebSocket, and Lite -> Standard migration", (
     });
     assert.equal(pairStart.statusCode, 201);
 
+    const pairVal = await app.inject({
+      method: "POST",
+      url: "/api/pair/validate",
+      payload: { pairingCode: pairStart.json().pairingCode },
+    });
+    assert.equal(pairVal.statusCode, 200);
+    assert.equal(pairVal.json().valid, true);
+    assert.equal(pairVal.json().vault.name, "Standard Vault");
+
     const pairDone = await app.inject({
       method: "POST",
       url: "/api/pair/complete",
       payload: { pairingCode: pairStart.json().pairingCode, deviceName: "Phone", platform: "ios" },
     });
     assert.equal(pairDone.statusCode, 201);
+
+    // Reusing consumed code must return 409
+    const pairReuse = await app.inject({
+      method: "POST",
+      url: "/api/pair/validate",
+      payload: { pairingCode: pairStart.json().pairingCode },
+    });
+    assert.equal(pairReuse.statusCode, 409);
+
+    // Verify GET /api/devices/keys works in CouchDB Standard Mode
+    const getKeys = await app.inject({
+      method: "GET",
+      url: "/api/devices/keys",
+      headers: { authorization: `Bearer ${pairDone.json().deviceToken}` },
+    });
+    assert.equal(getKeys.statusCode, 200);
+    assert.equal(getKeys.json().devices.length, 2);
 
     const status = await app.inject({
       method: "GET",

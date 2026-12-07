@@ -875,6 +875,67 @@ export async function buildApp(options) {
     });
   });
 
+  function sendPairingFailure(reply, result, rateKey) {
+    if (result.reason === "not_found") {
+      rateLimiter.recordFailure(rateKey);
+      return reply.code(401).send({ error: "invalid_pairing_code", message: "Invalid pairing code." });
+    }
+    if (result.reason === "used") {
+      return reply.code(409).send({
+        error: "pairing_code_used",
+        message: "This pairing code has already been used.",
+      });
+    }
+    if (result.reason === "revoked") {
+      return reply.code(401).send({
+        error: "pairing_revoked",
+        message: "This pairing code is no longer valid.",
+      });
+    }
+    if (result.reason === "expired") {
+      return reply.code(410).send({
+        error: "pairing_code_expired",
+        message: "This pairing code has expired.",
+      });
+    }
+    return reply.code(404).send({ error: "vault_not_found", message: "Vault no longer exists." });
+  }
+
+  app.post("/api/pair/validate", async (request, reply) => {
+    const rateKey = request.ip || "unknown";
+    if (!rateLimiter.isAllowed(rateKey)) {
+      return reply.code(429).send({
+        error: "rate_limited",
+        message: "Too many failed pairing attempts. Please wait and try again.",
+      });
+    }
+
+    const body = /** @type {Record<string, unknown>} */ (
+      request.body && typeof request.body === "object" ? request.body : {}
+    );
+    if (typeof body.pairingCode !== "string" || !body.pairingCode.trim()) {
+      return reply.code(400).send({ error: "invalid_request", message: "pairingCode is required." });
+    }
+
+    const normalizedCode = normalizePairingCode(body.pairingCode);
+    if (normalizedCode.length < 8) {
+      rateLimiter.recordFailure(rateKey);
+      return reply.code(401).send({ error: "invalid_pairing_code", message: "Invalid pairing code." });
+    }
+
+    const codeHash = sha256Hex(normalizedCode);
+    const result = await store.validatePairing({ codeHash, nowMs: now() });
+    if (!result.ok) {
+      return sendPairingFailure(reply, result, rateKey);
+    }
+
+    return {
+      valid: true,
+      expiresAt: result.pairing.expiresAt,
+      vault: toVaultDto(result.vault),
+    };
+  });
+
   app.post("/api/pair/complete", async (request, reply) => {
     const rateKey = request.ip || "unknown";
     if (!rateLimiter.isAllowed(rateKey)) {
@@ -942,29 +1003,7 @@ export async function buildApp(options) {
           detail: result.reason,
         });
       }
-      if (result.reason === "not_found") {
-        rateLimiter.recordFailure(rateKey);
-        return reply.code(401).send({ error: "invalid_pairing_code", message: "Invalid pairing code." });
-      }
-      if (result.reason === "used") {
-        return reply.code(409).send({
-          error: "pairing_code_used",
-          message: "This pairing code has already been used.",
-        });
-      }
-      if (result.reason === "revoked") {
-        return reply.code(401).send({
-          error: "pairing_revoked",
-          message: "This pairing code is no longer valid.",
-        });
-      }
-      if (result.reason === "expired") {
-        return reply.code(410).send({
-          error: "pairing_code_expired",
-          message: "This pairing code has expired.",
-        });
-      }
-      return reply.code(404).send({ error: "vault_not_found", message: "Vault no longer exists." });
+      return sendPairingFailure(reply, result, rateKey);
     }
 
     await recordAudit(result.vault.id, "pairing_completed", {
@@ -1197,6 +1236,16 @@ export async function buildApp(options) {
     const target = await store.getDeviceById(deviceId);
     if (!target || target.vaultId !== auth.vault.id) {
       return reply.code(404).send({ error: "device_not_found", message: "Device not found in this vault." });
+    }
+    if (
+      auth.vault.e2ee?.version === 2 &&
+      !auth.device.keyVerifiedAt &&
+      target.id !== auth.device.id
+    ) {
+      return reply.code(403).send({
+        error: "device_unverified",
+        message: "Only a verified device may revoke other devices.",
+      });
     }
 
     const updated = await store.revokeDeviceAndPairings(target.id, new Date(now()).toISOString());

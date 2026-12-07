@@ -1,5 +1,6 @@
 import {
   createPqcVaultCryptoAdapter,
+  unwrapKeyringWithRecovery,
   type E2eeV2Config,
   type VaultKeyring,
 } from "./pqc.ts";
@@ -275,4 +276,47 @@ export async function createAdapterFromVaultKeyring(
     legacyAdapter = createVaultCryptoAdapter(legacyKeys);
   }
   return createPqcVaultCryptoAdapter(keyring, legacyAdapter);
+}
+
+export type LocalVaultUnlockResult =
+  | {
+      version: 1;
+      masterKeyB64: string;
+      cryptoAdapter: VaultCryptoAdapter;
+    }
+  | {
+      version: 2;
+      keyring: VaultKeyring;
+      cryptoAdapter: VaultCryptoAdapter;
+    };
+
+/**
+ * Locally derive and verify vault encryption keys from a user passphrase or recovery key
+ * against the server-stored non-secret vault E2EE metadata (never sending the passphrase).
+ */
+export async function unlockLocalVaultKeys(
+  passphrase: string,
+  config: AnyE2eeConfig,
+): Promise<LocalVaultUnlockResult> {
+  if (!passphrase || !passphrase.trim()) {
+    throw new Error("Enter your vault encryption passphrase.");
+  }
+
+  if (config.version === 2) {
+    const keyring = await unwrapKeyringWithRecovery(config, passphrase);
+    const cryptoAdapter = await createAdapterFromVaultKeyring(keyring);
+    return {
+      version: 2,
+      keyring,
+      cryptoAdapter,
+    };
+  }
+
+  const { keys, masterKeyB64 } = await unlockE2eeWithPassphrase(passphrase, config);
+  const cryptoAdapter = createVaultCryptoAdapter(keys);
+  return {
+    version: 1,
+    masterKeyB64,
+    cryptoAdapter,
+  };
 }

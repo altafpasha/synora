@@ -8,7 +8,7 @@ import {
   type SettingDefinitionItem,
   type SettingGroup,
 } from "obsidian";
-import type { AuditEventInfo, DeviceInfo, PairingStartResponse } from "./api";
+import type { AuditEventInfo, DeviceInfo, PairingStartResponse, VaultInfo } from "./api";
 import type SynoraPlugin from "./main";
 import {
   ConfirmActionModal,
@@ -18,9 +18,14 @@ import {
   QrScanModal,
   RecoveryKeyDisplayModal,
   RotateVaultKeysModal,
+  createPasswordInputWithToggle,
 } from "./modals";
 import { normalizeAndValidateServerUrl, parsePairingInput } from "./pairing";
-import { applyPairingInputUpdate, validatePairingSubmission } from "./pairing-form";
+import {
+  applyPairingInputUpdate,
+  validatePairingSubmission,
+  validatePassphraseInput,
+} from "./pairing-form";
 import { renderPairingCard } from "./pairing-view";
 import {
   formatFingerprintCode,
@@ -76,11 +81,49 @@ export const DEFAULT_SETTINGS: SynoraSettings = {
 
 type SetupMode = "pair" | "create";
 
+const PLATFORM_LABELS: Record<string, string> = {
+  desktop: "Desktop",
+  android: "Android",
+  ios: "iOS",
+  unknown: "Unknown",
+};
+
+const ONLINE_THRESHOLD_MS = 5 * 60 * 1000;
+
+export function formatRelativeLastSeen(lastSeenAt: string | null, nowMs = Date.now()): {
+  label: string;
+  isOnline: boolean;
+} {
+  if (!lastSeenAt) {
+    return { label: "Never seen", isOnline: false };
+  }
+  const ts = Date.parse(lastSeenAt);
+  if (Number.isNaN(ts)) {
+    return { label: lastSeenAt, isOnline: false };
+  }
+  const diffMs = Math.max(0, nowMs - ts);
+  const isOnline = diffMs <= ONLINE_THRESHOLD_MS;
+  if (diffMs < 60_000) {
+    return { label: "Just now", isOnline: true };
+  }
+  const minutes = Math.floor(diffMs / 60_000);
+  if (minutes < 60) {
+    return { label: `${minutes}m ago`, isOnline };
+  }
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return { label: `${hours}h ago`, isOnline: false };
+  }
+  const days = Math.floor(hours / 24);
+  return { label: `${days}d ago`, isOnline: false };
+}
+
 export class SynoraSettingTab extends PluginSettingTab {
   plugin: SynoraPlugin;
   private setupMode: SetupMode = "pair";
   private activePairing: PairingStartResponse | null = null;
   private cleanupPairingTimer: (() => void) | null = null;
+  private unsubscribeUi: (() => void) | null = null;
 
   constructor(app: App, plugin: SynoraPlugin) {
     super(app, plugin);
@@ -90,7 +133,16 @@ export class SynoraSettingTab extends PluginSettingTab {
   hide(): void {
     this.cleanupPairingTimer?.();
     this.cleanupPairingTimer = null;
+    this.unsubscribeUi?.();
+    this.unsubscribeUi = null;
     super.hide();
+  }
+
+  private ensureUiSubscription(): void {
+    if (this.unsubscribeUi) return;
+    this.unsubscribeUi = this.plugin.onUiStateChange(() => {
+      this.rerender();
+    });
   }
 
   private getConfigDirPattern(): string {
@@ -151,6 +203,7 @@ export class SynoraSettingTab extends PluginSettingTab {
   }
 
   getSettingDefinitions(): SettingDefinitionItem[] {
+    this.ensureUiSubscription();
     const defaultConfigDir = this.getConfigDirPattern();
 
     return [
@@ -168,42 +221,10 @@ export class SynoraSettingTab extends PluginSettingTab {
                 cls: "synora-setting-note",
               });
               if (!this.plugin.isConnected()) {
-                this.renderSetupModeTabs(host);
+                this.renderSetupWorkspace(host);
               } else {
                 this.renderVaultSummaryCard(host);
               }
-            },
-          },
-        ],
-      },
-      {
-        type: "group",
-        id: "synora-setup-pair",
-        heading: "Pair this device",
-        visible: () => !this.plugin.isConnected() && this.setupMode === "pair",
-        items: [
-          {
-            name: "Pair existing vault",
-            aliases: ["QR code", "pairing code", "server URL"],
-            render: (setting) => {
-              const host = this.makeBlockHost(setting);
-              this.renderPairDeviceForm(host, false);
-            },
-          },
-        ],
-      },
-      {
-        type: "group",
-        id: "synora-setup-create",
-        heading: "Create a new vault connection",
-        visible: () => !this.plugin.isConnected() && this.setupMode === "create",
-        items: [
-          {
-            name: "Create new vault",
-            aliases: ["setup key", "encryption passphrase", "E2EE"],
-            render: (setting) => {
-              const host = this.makeBlockHost(setting);
-              this.renderCreateVaultForm(host, false);
             },
           },
         ],
@@ -215,7 +236,7 @@ export class SynoraSettingTab extends PluginSettingTab {
         items: [
           {
             name: "Unlock vault encryption",
-            desc: "Syncing is paused until you enter the vault passphrase on this device.",
+            desc: "Syncing is paused until you enter the vault passphrase or approve this device.",
             visible: () => this.plugin.isConnected() && this.plugin.isE2eeLocked(),
             render: (setting) => {
               this.configureUnlockSetting(setting);
@@ -252,11 +273,11 @@ export class SynoraSettingTab extends PluginSettingTab {
       {
         type: "group",
         id: "synora-quantum-encryption",
-        heading: "Quantum-Safe Encryption",
+        heading: "Encryption & Key Exchange",
         visible: () => this.plugin.isConnected(),
         items: [
           {
-            name: "Quantum-Safe overview",
+            name: "Encryption overview",
             searchable: false,
             render: (setting) => {
               const host = this.makeBlockHost(setting);
@@ -284,7 +305,7 @@ export class SynoraSettingTab extends PluginSettingTab {
           },
           {
             name: "Key rotation & recovery setup",
-            desc: "Rotate the vault epoch key (excluding revoked devices) or update your Argon2id recovery key.",
+            desc: "Rotate the vault epoch key (excluding revoked devices) or update your Argon2id passphrase/recovery key.",
             visible: () =>
               this.plugin.isConnected() &&
               !this.plugin.isE2eeLocked() &&
@@ -350,7 +371,7 @@ export class SynoraSettingTab extends PluginSettingTab {
         items: [
           {
             name: "Devices in this vault",
-            desc: "Approve paired devices with hybrid key exchange or revoke lost/compromised devices.",
+            desc: "Inspect device status, approve paired devices, or revoke lost/compromised devices.",
             render: (setting, group) => {
               this.configureDevicesSection(setting, group);
             },
@@ -391,6 +412,7 @@ export class SynoraSettingTab extends PluginSettingTab {
   }
 
   display(): void {
+    this.ensureUiSubscription();
     this.cleanupPairingTimer?.();
     this.cleanupPairingTimer = null;
 
@@ -405,39 +427,54 @@ export class SynoraSettingTab extends PluginSettingTab {
     if (this.plugin.isConnected()) {
       this.renderConnectedView(containerEl);
     } else {
-      this.renderDisconnectedView(containerEl);
+      this.renderSetupWorkspace(containerEl);
     }
   }
 
-  private renderSetupModeTabs(containerEl: HTMLElement): void {
+  /**
+   * Self-contained setup workspace used identically by both `getSettingDefinitions` and `display`,
+   * switching between Pair and Create panels directly in DOM so Android/iOS WebViews never lose fields.
+   */
+  private renderSetupWorkspace(containerEl: HTMLElement): void {
     const modeRow = containerEl.createDiv({ cls: "synora-mode-tabs" });
     const pairTab = modeRow.createEl("button", {
       text: "Pair existing vault (QR / code)",
       cls: this.setupMode === "pair" ? "mod-cta" : "",
     });
+    pairTab.type = "button";
+
     const createTab = modeRow.createEl("button", {
       text: "Create new vault (First device)",
       cls: this.setupMode === "create" ? "mod-cta" : "",
     });
+    createTab.type = "button";
+
+    const panelHost = containerEl.createDiv({ cls: "synora-setup-panel" });
+
+    const renderActivePanel = () => {
+      pairTab.toggleClass("mod-cta", this.setupMode === "pair");
+      createTab.toggleClass("mod-cta", this.setupMode === "create");
+      panelHost.empty();
+      if (this.setupMode === "pair") {
+        this.renderPairDeviceForm(panelHost, true);
+      } else {
+        this.renderCreateVaultForm(panelHost, true);
+      }
+    };
 
     pairTab.addEventListener("click", () => {
+      if (this.setupMode === "pair") return;
       this.setupMode = "pair";
-      this.rerender();
+      renderActivePanel();
     });
+
     createTab.addEventListener("click", () => {
+      if (this.setupMode === "create") return;
       this.setupMode = "create";
-      this.rerender();
+      renderActivePanel();
     });
-  }
 
-  private renderDisconnectedView(containerEl: HTMLElement): void {
-    this.renderSetupModeTabs(containerEl);
-
-    if (this.setupMode === "pair") {
-      this.renderPairDeviceForm(containerEl, true);
-    } else {
-      this.renderCreateVaultForm(containerEl, true);
-    }
+    renderActivePanel();
   }
 
   private renderPairDeviceForm(containerEl: HTMLElement, includeHeading: boolean): void {
@@ -454,6 +491,8 @@ export class SynoraSettingTab extends PluginSettingTab {
     let serverUrl = this.plugin.settings.serverUrl;
     let pairingInput = "";
     let deviceName = this.plugin.getDefaultDeviceName();
+    let passphrase = "";
+    let inspectedVault: VaultInfo | null = null;
     let isSubmitting = false;
 
     const codeId = "synora-pair-code-input";
@@ -462,17 +501,18 @@ export class SynoraSettingTab extends PluginSettingTab {
     const urlDescId = "synora-pair-url-desc";
     const deviceId = "synora-pair-device-input";
     const deviceDescId = "synora-pair-device-desc";
+    const passphraseId = "synora-pair-passphrase-input";
 
-    // 1. Pairing code + Scan QR code row
+    // 1. Pairing code / URI + Scan QR code
     const codeGroup = card.createDiv({ cls: "synora-field-group" });
     const codeLabel = codeGroup.createEl("label", {
-      text: "Pairing code",
+      text: "Pairing code or link",
       cls: "synora-field-label",
     });
     codeLabel.setAttr("for", codeId);
     const codeDesc = codeGroup.createDiv({ cls: "synora-field-desc" });
     codeDesc.id = codeDescId;
-    codeDesc.setText("Enter a 12-character code or paste an obsidian://synora-pair link.");
+    codeDesc.setText("Enter a 12-character code (XXXX-XXXX-XXXX) or paste an obsidian://synora-pair link.");
 
     const codeRow = codeGroup.createDiv({ cls: "synora-code-row" });
     const codeInputWrap = codeRow.createDiv({ cls: "synora-input-wrap synora-input-wrap--grow" });
@@ -488,6 +528,7 @@ export class SynoraSettingTab extends PluginSettingTab {
     const scanButton = new ButtonComponent(scanBtnWrap)
       .setButtonText("Scan QR code")
       .setTooltip("Scan a QR code with your camera or choose a QR image");
+    scanButton.buttonEl.type = "button";
     scanButton.buttonEl.addClass("synora-pair-btn");
 
     const codeHintEl = codeGroup.createDiv({ cls: "synora-field-hint" });
@@ -505,7 +546,7 @@ export class SynoraSettingTab extends PluginSettingTab {
     urlLabel.setAttr("for", urlId);
     const urlDesc = urlGroup.createDiv({ cls: "synora-field-desc" });
     urlDesc.id = urlDescId;
-    urlDesc.setText("HTTPS address of your Synora server (filled automatically from QR links).");
+    urlDesc.setText("HTTPS address of your Synora server (auto-filled when scanning a QR code).");
 
     const urlInputWrap = urlGroup.createDiv({ cls: "synora-input-wrap" });
     const urlField = new TextComponent(urlInputWrap);
@@ -527,7 +568,7 @@ export class SynoraSettingTab extends PluginSettingTab {
     deviceLabel.setAttr("for", deviceId);
     const deviceDesc = deviceGroup.createDiv({ cls: "synora-field-desc" });
     deviceDesc.id = deviceDescId;
-    deviceDesc.setText("Helps you recognize this device when approving keys or revoking access.");
+    deviceDesc.setText("Helps identify this device in Registered devices.");
 
     const deviceInputWrap = deviceGroup.createDiv({ cls: "synora-input-wrap" });
     const deviceField = new TextComponent(deviceInputWrap);
@@ -535,6 +576,19 @@ export class SynoraSettingTab extends PluginSettingTab {
     deviceField.inputEl.addClass("synora-input");
     deviceField.inputEl.setAttr("aria-describedby", deviceDescId);
     deviceField.setPlaceholder("My device").setValue(deviceName);
+
+    // 4. Inline Encryption Unlock section (shown when server confirms vault E2EE is enabled)
+    const e2eePanel = card.createDiv({ cls: "synora-e2ee-unlock-panel" });
+    e2eePanel.hidden = true;
+
+    const e2eeBadge = e2eePanel.createDiv({ cls: "synora-e2ee-badge" });
+    const e2eeDesc = e2eePanel.createEl("p", { cls: "synora-field-desc" });
+
+    const passLabel = e2eePanel.createEl("label", {
+      text: "Vault encryption passphrase",
+      cls: "synora-field-label",
+    });
+    passLabel.setAttr("for", passphraseId);
 
     const errorBanner = card.createDiv({ cls: "synora-inline-error" });
     errorBanner.setAttr("role", "alert");
@@ -548,16 +602,64 @@ export class SynoraSettingTab extends PluginSettingTab {
       codeField.inputEl.removeClass("synora-input--invalid");
       urlField.inputEl.removeClass("synora-input--invalid");
       deviceField.inputEl.removeClass("synora-input--invalid");
+      passControl.inputEl.removeClass("synora-input--invalid");
+    };
+
+    const passControl = createPasswordInputWithToggle(e2eePanel, {
+      id: passphraseId,
+      placeholder: "Enter vault passphrase or SYNR-... recovery key",
+      onChange: (value) => {
+        clearInlineError();
+        passphrase = value;
+      },
+      onSubmit: () => {
+        void submitPairing(false);
+      },
+    });
+
+    const trustedApproveBtnWrap = e2eePanel.createDiv({ cls: "synora-e2ee-alt-actions" });
+    const trustedApproveBtn = new ButtonComponent(trustedApproveBtnWrap)
+      .setButtonText("Approve via trusted device instead")
+      .onClick(() => {
+        void submitPairing(true);
+      });
+    trustedApproveBtn.buttonEl.type = "button";
+
+    const showE2eePanelForVault = (vault: VaultInfo) => {
+      inspectedVault = vault;
+      const isV2 = vault.e2ee?.version === 2;
+      e2eeBadge.setText(
+        isV2
+          ? `End-to-end encryption enabled · Vault "${vault.name}" (Quantum-Safe v2)`
+          : `End-to-end encryption enabled · Vault "${vault.name}" (v1)`,
+      );
+      e2eeDesc.setText(
+        "This vault is encrypted. Enter the exact same vault passphrase (or SYNR-... recovery key) used on your first device. Your passphrase is validated locally and never sent to the server.",
+      );
+      trustedApproveBtnWrap.hidden = !isV2;
+      e2eePanel.hidden = false;
+    };
+
+    const resetInspectedVault = () => {
+      inspectedVault = null;
+      passphrase = "";
+      passControl.inputEl.value = "";
+      e2eePanel.hidden = true;
     };
 
     const handlePairingPayloadChange = (raw: string, fromQrScan = false) => {
       clearInlineError();
+      const prevCode = parsePairingInput(pairingInput)?.pairingCode ?? "";
       const res = applyPairingInputUpdate(
         { pairingInput, serverUrl, deviceName },
         raw,
       );
       pairingInput = res.nextState.pairingInput;
       serverUrl = res.nextState.serverUrl;
+      const nextCode = parsePairingInput(pairingInput)?.pairingCode ?? "";
+      if (nextCode !== prevCode) {
+        resetInspectedVault();
+      }
 
       if (fromQrScan) {
         codeField.setValue(pairingInput);
@@ -568,13 +670,40 @@ export class SynoraSettingTab extends PluginSettingTab {
           ? `Detected server URL for vault "${res.detectedVaultName}".`
           : "Detected server URL from pairing link.";
         codeHintEl.setText(vaultMsg);
+        codeHintEl.removeClass("synora-text-error");
         codeHintEl.hidden = false;
       } else if (!pairingInput) {
         codeHintEl.hidden = true;
         codeHintEl.setText("");
       }
-      if (fromQrScan) {
-        new Notice("Pairing QR code scanned. Click 'Pair device' to connect.");
+
+      if (res.isExpired) {
+        codeHintEl.setText("This QR code has expired. Regenerate a new QR code on your other device.");
+        codeHintEl.addClass("synora-text-error");
+        codeHintEl.hidden = false;
+      }
+
+      if (fromQrScan && !res.isExpired) {
+        new Notice("Pairing QR code scanned. Checking vault encryption...");
+        void preflightVaultInspection();
+      }
+    };
+
+    const preflightVaultInspection = async () => {
+      const check = validatePairingSubmission({ pairingInput, serverUrl, deviceName });
+      if (!check.ok) return;
+      try {
+        const res = await this.plugin.inspectPairingSession(check.serverUrl, check.pairingCode);
+        if (res.vault.e2ee?.enabled) {
+          showE2eePanelForVault(res.vault);
+          passControl.inputEl.focus();
+        } else {
+          resetInspectedVault();
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : "Could not validate pairing code.";
+        errorBanner.setText(msg);
+        errorBanner.hidden = false;
       }
     };
 
@@ -593,6 +722,7 @@ export class SynoraSettingTab extends PluginSettingTab {
     urlField.onChange((value) => {
       clearInlineError();
       serverUrl = value.trim();
+      resetInspectedVault();
     });
 
     deviceField.onChange((value) => {
@@ -609,7 +739,7 @@ export class SynoraSettingTab extends PluginSettingTab {
 
     card.createDiv({ cls: "synora-pair-divider" }).setAttr("role", "separator");
 
-    // 4. Primary Action Row
+    // 5. Primary Action Row
     const actionsRow = card.createDiv({ cls: "synora-pair-actions" });
     const footerNote = actionsRow.createSpan({ cls: "synora-pair-footer-note" });
     footerNote.setText("First device? Switch to Create new vault above.");
@@ -617,9 +747,23 @@ export class SynoraSettingTab extends PluginSettingTab {
     const pairButton = new ButtonComponent(actionsRow)
       .setButtonText("Pair device")
       .setCta();
+    pairButton.buttonEl.type = "button";
     pairButton.buttonEl.addClass("synora-pair-btn", "synora-pair-btn--primary");
 
-    const submitPairing = async () => {
+    const setBusy = (busy: boolean) => {
+      isSubmitting = busy;
+      card.setAttr("aria-busy", busy ? "true" : "false");
+      pairButton.setButtonText(busy ? "Pairing..." : inspectedVault?.e2ee?.enabled ? "Verify & pair device" : "Pair device");
+      pairButton.setDisabled(busy);
+      scanButton.setDisabled(busy);
+      codeField.setDisabled(busy);
+      urlField.setDisabled(busy);
+      deviceField.setDisabled(busy);
+      passControl.setDisabled(busy);
+      trustedApproveBtn.setDisabled(busy);
+    };
+
+    const submitPairing = async (allowTrustedApprovalPending = false) => {
       if (isSubmitting) return;
       clearInlineError();
 
@@ -646,45 +790,77 @@ export class SynoraSettingTab extends PluginSettingTab {
         return;
       }
 
-      isSubmitting = true;
-      pairButton.setButtonText("Pairing...");
-      pairButton.setDisabled(true);
-      scanButton.setDisabled(true);
-      codeField.setDisabled(true);
-      urlField.setDisabled(true);
-      deviceField.setDisabled(true);
-      card.setAttr("aria-busy", "true");
+      if (inspectedVault?.e2ee?.enabled && !allowTrustedApprovalPending) {
+        const passCheck = validatePassphraseInput(passphrase);
+        if (!passCheck.ok) {
+          errorBanner.setText(passCheck.error);
+          errorBanner.hidden = false;
+          passControl.inputEl.addClass("synora-input--invalid");
+          passControl.inputEl.focus();
+          return;
+        }
+      }
 
+      setBusy(true);
       try {
-        const ok = await this.plugin.completePairingFlow({
+        const outcome = await this.plugin.completePairingFlow({
           serverUrl: result.serverUrl,
           pairingCode: result.pairingCode,
           deviceName: result.deviceName,
+          passphrase: allowTrustedApprovalPending ? undefined : passphrase || undefined,
+          allowTrustedApprovalPending,
         });
-        if (ok) {
+
+        if (outcome.status === "needs_passphrase") {
+          showE2eePanelForVault(outcome.vault);
+          pairButton.setButtonText("Verify & pair device");
+          new Notice(`Vault "${outcome.vault.name}" uses E2EE. Enter the vault passphrase below.`);
+          passControl.inputEl.focus();
+          return;
+        }
+
+        if (outcome.status === "invalid_passphrase") {
+          showE2eePanelForVault(outcome.vault);
+          errorBanner.setText(outcome.error);
+          errorBanner.hidden = false;
+          passControl.inputEl.addClass("synora-input--invalid");
+          passControl.inputEl.focus();
+          return;
+        }
+
+        if (outcome.status === "failed") {
+          errorBanner.setText(outcome.error);
+          errorBanner.hidden = false;
+          return;
+        }
+
+        if (outcome.status === "pending_approval") {
+          this.rerender();
+          new PqcDeviceUnlockModal(this.app, this.plugin, () => this.rerender()).open();
+          return;
+        }
+
+        if (outcome.status === "connected") {
+          passphrase = "";
           this.rerender();
         }
       } finally {
-        isSubmitting = false;
-        card.removeAttribute("aria-busy");
-        pairButton.setButtonText("Pair device");
-        pairButton.setDisabled(false);
-        scanButton.setDisabled(false);
-        codeField.setDisabled(false);
-        urlField.setDisabled(false);
-        deviceField.setDisabled(false);
+        setBusy(false);
+        if (inspectedVault?.e2ee?.enabled) {
+          pairButton.setButtonText("Verify & pair device");
+        }
       }
     };
 
     pairButton.onClick(() => {
-      void submitPairing();
+      void submitPairing(false);
     });
 
     for (const inputEl of [codeField.inputEl, urlField.inputEl, deviceField.inputEl]) {
       inputEl.addEventListener("keydown", (event: KeyboardEvent) => {
         if (event.key === "Enter") {
           event.preventDefault();
-          void submitPairing();
+          void submitPairing(false);
         }
       });
     }
@@ -694,9 +870,11 @@ export class SynoraSettingTab extends PluginSettingTab {
     if (includeHeading) {
       new Setting(containerEl).setName("Create a new vault connection").setHeading();
     }
-    containerEl.createEl("p", {
+
+    const card = containerEl.createDiv({ cls: "synora-pair-card" });
+    card.createEl("p", {
       text: "Use the URL and one-time connection key printed by the Synora VPS installer. The setup key is used once to register this vault and is never saved.",
-      cls: "synora-setting-note",
+      cls: "synora-pair-intro",
     });
 
     let serverUrl = this.plugin.settings.serverUrl;
@@ -707,54 +885,58 @@ export class SynoraSettingTab extends PluginSettingTab {
     let pqcEnabled = this.plugin.settings.pqcEnabled;
     let passphrase = "";
 
-    new Setting(containerEl)
-      .setName("Server URL")
-      .setDesc("Your HTTPS address, for example https://sync.example.com")
-      .addText((text) =>
-        text
-          .setPlaceholder("https://sync.example.com")
-          .setValue(serverUrl)
-          .onChange((value) => {
-            serverUrl = value.trim();
-          }),
-      );
+    const urlGroup = card.createDiv({ cls: "synora-field-group" });
+    urlGroup.createEl("label", { text: "Server URL", cls: "synora-field-label" }).setAttr("for", "synora-create-url");
+    urlGroup.createDiv({ text: "Your HTTPS address, for example https://sync.example.com", cls: "synora-field-desc" });
+    const urlField = new TextComponent(urlGroup.createDiv({ cls: "synora-input-wrap" }));
+    urlField.inputEl.id = "synora-create-url";
+    urlField.inputEl.type = "url";
+    urlField.inputEl.addClass("synora-input");
+    urlField.setPlaceholder("https://sync.example.com").setValue(serverUrl).onChange((value) => {
+      serverUrl = value.trim();
+    });
 
-    new Setting(containerEl)
-      .setName("Server setup key")
-      .setDesc("Printed once by installer/install.sh. Not stored after setup.")
-      .addText((text) => {
-        text.inputEl.type = "password";
-        text.setPlaceholder("Paste your setup key").onChange((value) => {
-          setupKey = value.trim();
-        });
-      });
+    const keyGroup = card.createDiv({ cls: "synora-field-group" });
+    keyGroup.createEl("label", { text: "Server setup key", cls: "synora-field-label" }).setAttr("for", "synora-create-setupkey");
+    keyGroup.createDiv({ text: "Printed once by installer/install.sh. Not stored after setup.", cls: "synora-field-desc" });
+    createPasswordInputWithToggle(keyGroup, {
+      id: "synora-create-setupkey",
+      placeholder: "Paste your setup key",
+      onChange: (value) => {
+        setupKey = value.trim();
+      },
+    });
 
-    new Setting(containerEl)
-      .setName("Vault name")
-      .addText((text) =>
-        text.setValue(vaultName).onChange((value) => {
-          vaultName = value.trim();
-        }),
-      );
+    const vaultGroup = card.createDiv({ cls: "synora-field-group" });
+    vaultGroup.createEl("label", { text: "Vault name", cls: "synora-field-label" }).setAttr("for", "synora-create-vaultname");
+    const vaultField = new TextComponent(vaultGroup.createDiv({ cls: "synora-input-wrap" }));
+    vaultField.inputEl.id = "synora-create-vaultname";
+    vaultField.inputEl.addClass("synora-input");
+    vaultField.setValue(vaultName).onChange((value) => {
+      vaultName = value.trim();
+    });
 
-    new Setting(containerEl)
-      .setName("This device name")
-      .addText((text) =>
-        text.setValue(deviceName).onChange((value) => {
-          deviceName = value.trim();
-        }),
-      );
+    const devGroup = card.createDiv({ cls: "synora-field-group" });
+    devGroup.createEl("label", { text: "This device name", cls: "synora-field-label" }).setAttr("for", "synora-create-devicename");
+    const devField = new TextComponent(devGroup.createDiv({ cls: "synora-input-wrap" }));
+    devField.inputEl.id = "synora-create-devicename";
+    devField.inputEl.addClass("synora-input");
+    devField.setValue(deviceName).onChange((value) => {
+      deviceName = value.trim();
+    });
 
-    new Setting(containerEl)
+    const e2eeOptionsHost = card.createDiv({ cls: "synora-e2ee-create-options" });
+    new Setting(e2eeOptionsHost)
       .setName("Enable end-to-end encryption (recommended)")
       .setDesc("Encrypt notes, attachments, and filenames locally with AES-256-GCM before upload.")
       .addToggle((toggle) =>
         toggle.setValue(enableEncryption).onChange((v) => {
           enableEncryption = v;
+          passGroup.hidden = !v;
         }),
       );
 
-    new Setting(containerEl)
+    new Setting(e2eeOptionsHost)
       .setName("Enable hybrid post-quantum key exchange")
       .setDesc("Use ML-KEM-768 (FIPS 203) + X25519 hybrid key establishment across your devices.")
       .addToggle((toggle) =>
@@ -763,72 +945,90 @@ export class SynoraSettingTab extends PluginSettingTab {
         }),
       );
 
-    new Setting(containerEl)
-      .setName("Recovery passphrase (optional)")
-      .setDesc(
-        "Leave empty to auto-generate a 140-bit SYNR-... recovery key, or enter a passphrase (8+ chars) derived via Argon2id.",
-      )
-      .addText((text) => {
-        text.inputEl.type = "password";
-        text.setPlaceholder("Leave empty to auto-generate recovery key").onChange((value) => {
-          passphrase = value;
+    const passGroup = card.createDiv({ cls: "synora-field-group" });
+    passGroup.hidden = !enableEncryption;
+    passGroup.createEl("label", { text: "Vault encryption passphrase", cls: "synora-field-label" }).setAttr("for", "synora-create-passphrase");
+    passGroup.createDiv({
+      text: "Enter a strong passphrase (8+ chars) to unlock additional devices, or leave blank to auto-generate a 140-bit SYNR-... recovery key. Derived locally via Argon2id.",
+      cls: "synora-field-desc",
+    });
+    createPasswordInputWithToggle(passGroup, {
+      id: "synora-create-passphrase",
+      placeholder: "8+ characters (or leave blank to auto-generate key)",
+      onChange: (value) => {
+        passphrase = value;
+      },
+    });
+
+    const actionsRow = card.createDiv({ cls: "synora-pair-actions" });
+    actionsRow.createSpan({
+      text: "Already created a vault? Switch to Pair existing vault above.",
+      cls: "synora-pair-footer-note",
+    });
+    const createBtn = new ButtonComponent(actionsRow)
+      .setButtonText("Create vault & connect")
+      .setCta();
+    createBtn.buttonEl.type = "button";
+    createBtn.buttonEl.addClass("synora-pair-btn", "synora-pair-btn--primary");
+    createBtn.onClick(async () => {
+      const urlCheck = normalizeAndValidateServerUrl(serverUrl);
+      if (!urlCheck.ok) {
+        new Notice(urlCheck.error);
+        return;
+      }
+      if (!setupKey) {
+        new Notice("Enter your Synora server setup key.");
+        return;
+      }
+      if (!vaultName || !deviceName) {
+        new Notice("Vault name and device name are required.");
+        return;
+      }
+      if (enableEncryption && passphrase && passphrase.length < 8) {
+        new Notice("Vault encryption passphrase must be at least 8 characters.");
+        return;
+      }
+
+      createBtn.setButtonText("Creating...");
+      createBtn.setDisabled(true);
+      try {
+        const ok = await this.plugin.createVaultConnection({
+          serverUrl: urlCheck.url,
+          setupKey,
+          vaultName,
+          deviceName,
+          enableEncryption,
+          pqcEnabled,
+          passphrase: passphrase || undefined,
         });
-      });
-
-    new Setting(containerEl).addButton((button) =>
-      button
-        .setButtonText("Create vault & connect")
-        .setCta()
-        .onClick(async () => {
-          const urlCheck = normalizeAndValidateServerUrl(serverUrl);
-          if (!urlCheck.ok) {
-            new Notice(urlCheck.error);
-            return;
-          }
-          if (!setupKey) {
-            new Notice("Enter your Synora server setup key.");
-            return;
-          }
-          if (!vaultName || !deviceName) {
-            new Notice("Vault name and device name are required.");
-            return;
-          }
-          if (enableEncryption && passphrase && passphrase.length < 8) {
-            new Notice("Recovery passphrase must be at least 8 characters.");
-            return;
-          }
-
-          button.setButtonText("Creating...");
-          button.setDisabled(true);
-          try {
-            const ok = await this.plugin.createVaultConnection({
-              serverUrl: urlCheck.url,
-              setupKey,
-              vaultName,
-              deviceName,
-              enableEncryption,
-              pqcEnabled,
-              passphrase: passphrase || undefined,
-            });
-            if (ok) {
-              setupKey = "";
-              passphrase = "";
-              this.rerender();
-            }
-          } finally {
-            button.setButtonText("Create vault & connect");
-            button.setDisabled(false);
-          }
-        }),
-    );
+        if (ok) {
+          setupKey = "";
+          passphrase = "";
+          this.rerender();
+        }
+      } finally {
+        createBtn.setButtonText("Create vault & connect");
+        createBtn.setDisabled(false);
+      }
+    });
   }
 
   private renderVaultSummaryCard(containerEl: HTMLElement): void {
     const summary = containerEl.createDiv({ cls: "synora-summary-card" });
-    summary.createDiv({
+    const header = summary.createDiv({ cls: "synora-summary-header" });
+    header.createDiv({
       text: `Vault: ${this.plugin.settings.vaultName}`,
       cls: "synora-summary-title",
     });
+
+    const phaseLabel = this.plugin.getSyncPhaseLabel();
+    const badgeCls = this.plugin.isE2eeLocked()
+      ? "synora-badge synora-badge--warning"
+      : this.plugin.settings.syncState.lastSyncError
+        ? "synora-badge synora-badge--error"
+        : "synora-badge synora-badge--success";
+    header.createSpan({ text: phaseLabel, cls: badgeCls });
+
     summary.createDiv({
       text: `Server: ${this.plugin.settings.serverUrl}`,
       cls: "synora-setting-note",
@@ -843,13 +1043,13 @@ export class SynoraSettingTab extends PluginSettingTab {
       ? "Off"
       : this.plugin.isE2eeLocked()
         ? e2ee.version === 2
-          ? "Quantum-Safe v2 (Locked — approval or recovery required)"
-          : "Legacy v1 (Locked — enter passphrase)"
+          ? "Locked (passphrase or approval required)"
+          : "Locked (enter passphrase)"
         : e2ee.version === 2
           ? e2ee.pqcEnabled
-            ? `Quantum-Safe Hybrid Active (ML-KEM-768 + X25519 · Epoch ${e2ee.epoch})`
-            : `AES-256-GCM Active (X25519 · Epoch ${e2ee.epoch})`
-          : "Legacy v1 Active (PBKDF2 + AES-256-GCM)";
+            ? `Active · ML-KEM-768 + X25519 Hybrid (Epoch ${e2ee.epoch})`
+            : `Active · AES-256-GCM + X25519 (Epoch ${e2ee.epoch})`
+          : "Active · Legacy v1 (PBKDF2 + AES-256-GCM)";
     summary.createDiv({
       text: `Encryption status: ${e2eeStatus}`,
       cls: this.plugin.isE2eeLocked() ? "synora-text-warning" : "synora-setting-note",
@@ -860,11 +1060,6 @@ export class SynoraSettingTab extends PluginSettingTab {
     const lastSyncText = this.plugin.settings.syncState.lastSyncAt
       ? new Date(this.plugin.settings.syncState.lastSyncAt).toLocaleString()
       : "Never";
-
-    summary.createDiv({
-      text: `Sync status: ${this.plugin.getSyncPhaseLabel()}`,
-      cls: this.plugin.settings.syncState.lastSyncError ? "synora-text-error" : "synora-setting-note",
-    });
 
     if (this.plugin.settings.syncState.lastSyncError) {
       summary.createDiv({
@@ -901,17 +1096,17 @@ export class SynoraSettingTab extends PluginSettingTab {
     setting
       .addText((text) => {
         text.inputEl.type = "password";
-        text.setPlaceholder("Optional passphrase (8+ chars) or blank").onChange((value) => {
+        text.setPlaceholder("Passphrase (8+ chars) or blank").onChange((value) => {
           newPassphrase = value;
         });
       })
       .addButton((button) =>
         button
-          .setButtonText("Enable Quantum-Safe E2EE")
+          .setButtonText("Enable E2EE")
           .setCta()
           .onClick(async () => {
             if (newPassphrase && newPassphrase.length < 8) {
-              new Notice("Recovery passphrase must be at least 8 characters (or leave blank to auto-generate).");
+              new Notice("Vault passphrase must be at least 8 characters (or leave blank to auto-generate).");
               return;
             }
             button.setDisabled(true);
@@ -927,7 +1122,7 @@ export class SynoraSettingTab extends PluginSettingTab {
                 if (!hadCustom) {
                   new RecoveryKeyDisplayModal(
                     this.app,
-                    "Save your Quantum-Safe recovery key",
+                    "Save your vault recovery key",
                     recoveryKey,
                   ).open();
                 }
@@ -941,7 +1136,7 @@ export class SynoraSettingTab extends PluginSettingTab {
 
   private renderQuantumSafeSummary(containerEl: HTMLElement): void {
     containerEl.createEl("p", {
-      text: "Protect your Obsidian vault with end-to-end encryption and next-generation cryptographic technology designed to prepare for the quantum computing era.",
+      text: "Client-side zero-knowledge encryption protects note contents, attachments, and filenames before upload.",
       cls: "synora-setting-note",
     });
 
@@ -955,21 +1150,21 @@ export class SynoraSettingTab extends PluginSettingTab {
     if (e2ee?.enabled) {
       if (e2ee.version === 2) {
         statusLine = this.plugin.isE2eeLocked()
-          ? `Locked — waiting for trusted approval or recovery key (Epoch ${e2ee.epoch})`
+          ? `Locked — passphrase or trusted approval required (Epoch ${e2ee.epoch})`
           : `Active — Encrypted locally before upload (Epoch ${e2ee.epoch})`;
         algLine = e2ee.pqcEnabled
-          ? "ML-KEM-768 (FIPS 203) · X25519 · AES-256-GCM (SYN2) · HKDF-SHA-256 · Argon2id"
-          : "X25519 · AES-256-GCM (SYN2) · HKDF-SHA-256 · Argon2id";
+          ? "ML-KEM-768 (FIPS 203) · X25519 · AES-256-GCM (SYN2) · HKDF-SHA256 · Argon2id"
+          : "X25519 · AES-256-GCM (SYN2) · HKDF-SHA256 · Argon2id";
       } else {
         statusLine = this.plugin.isE2eeLocked()
           ? "Legacy v1 (Locked)"
-          : "Legacy v1 Active (Upgrade to Quantum-Safe v2 available)";
+          : "Legacy v1 Active (Upgrade to v2 available)";
         algLine = "PBKDF2-SHA256 · HKDF-SHA256 · AES-256-GCM (SYN1) · HMAC-SHA256";
       }
     }
 
     card.createDiv({ text: `Status: ${statusLine}`, cls: "synora-summary-title" });
-    card.createDiv({ text: `Active algorithms: ${algLine}`, cls: "synora-setting-note" });
+    card.createDiv({ text: `Algorithms: ${algLine}`, cls: "synora-setting-note" });
     if (fp) {
       card.createDiv({
         text: `This device verification code: ${formatFingerprintCode(fp)}`,
@@ -978,12 +1173,12 @@ export class SynoraSettingTab extends PluginSettingTab {
     }
     if (e2ee?.version === 2 && e2ee.recoveryWrap?.hint) {
       card.createDiv({
-        text: `Recovery key status: Configured (${e2ee.recoveryWrap.hint})`,
+        text: `Recovery status: Configured (${e2ee.recoveryWrap.hint})`,
         cls: "synora-setting-note",
       });
     }
     card.createDiv({
-      text: "Security notice: Private keys and recovery secrets never leave your device. The server still sees operational metadata (vault/device IDs, timestamps, ciphertext sizes, and blinded paths).",
+      text: "Security notice: Private keys and passphrases never leave your device. The server still sees operational metadata (vault/device IDs, timestamps, ciphertext sizes, and HMAC-blinded path hashes).",
       cls: "synora-setting-note",
     });
   }
@@ -993,17 +1188,17 @@ export class SynoraSettingTab extends PluginSettingTab {
     setting
       .addText((text) => {
         text.inputEl.type = "password";
-        text.setPlaceholder("Optional recovery passphrase").onChange((v) => {
+        text.setPlaceholder("Optional passphrase (8+ chars)").onChange((v) => {
           recoveryPass = v;
         });
       })
       .addButton((btn) =>
         btn
-          .setButtonText("Upgrade to Quantum-Safe v2")
+          .setButtonText("Upgrade to v2")
           .setCta()
           .onClick(async () => {
             if (recoveryPass && recoveryPass.length < 8) {
-              new Notice("Recovery passphrase must be at least 8 characters (or leave blank).");
+              new Notice("Passphrase must be at least 8 characters (or leave blank).");
               return;
             }
             btn.setDisabled(true);
@@ -1019,7 +1214,7 @@ export class SynoraSettingTab extends PluginSettingTab {
                 if (!hadCustom) {
                   new RecoveryKeyDisplayModal(
                     this.app,
-                    "Upgraded to Quantum-Safe — save your recovery key",
+                    "Upgraded to v2 — save your recovery key",
                     generated,
                   ).open();
                 }
@@ -1114,7 +1309,21 @@ export class SynoraSettingTab extends PluginSettingTab {
     hostParent: HTMLElement | SettingGroup,
   ): () => void {
     const parentEl = "listEl" in hostParent ? hostParent.listEl : hostParent;
-    let pairingHost: HTMLElement;
+    const pairingHost = parentEl.createDiv({ cls: "synora-pairing-host" });
+
+    const renderActive = (pairing: PairingStartResponse) => {
+      this.cleanupPairingTimer?.();
+      this.cleanupPairingTimer = renderPairingCard(pairingHost, {
+        serverUrl: this.plugin.settings.serverUrl,
+        pairing,
+        deviceName: this.plugin.settings.deviceName || this.plugin.getDefaultDeviceName(),
+        onRegenerate: async () => {
+          const next = await this.plugin.startPairingSession();
+          this.activePairing = next;
+          return next;
+        },
+      });
+    };
 
     setting.addButton((button) =>
       button
@@ -1126,14 +1335,12 @@ export class SynoraSettingTab extends PluginSettingTab {
           try {
             const pairing = await this.plugin.startPairingSession();
             this.activePairing = pairing;
-            this.cleanupPairingTimer?.();
-            this.cleanupPairingTimer = renderPairingCard(
-              pairingHost,
-              this.plugin.settings.serverUrl,
-              pairing,
-            );
+            renderActive(pairing);
+            new Notice("Generated a 5-minute pairing QR code.");
           } catch (error) {
             const message = error instanceof Error ? error.message : "Could not generate pairing code.";
+            pairingHost.empty();
+            pairingHost.createEl("p", { text: message, cls: "synora-inline-error" });
             new Notice(message);
           } finally {
             button.setButtonText(this.activePairing ? "Regenerate QR code" : "Generate QR code");
@@ -1142,13 +1349,8 @@ export class SynoraSettingTab extends PluginSettingTab {
         }),
     );
 
-    pairingHost = parentEl.createDiv();
     if (this.activePairing) {
-      this.cleanupPairingTimer = renderPairingCard(
-        pairingHost,
-        this.plugin.settings.serverUrl,
-        this.activePairing,
-      );
+      renderActive(this.activePairing);
     }
 
     return () => {
@@ -1162,11 +1364,18 @@ export class SynoraSettingTab extends PluginSettingTab {
     hostParent: HTMLElement | SettingGroup,
   ): void {
     const parentEl = "listEl" in hostParent ? hostParent.listEl : hostParent;
-    const deviceListHost = parentEl.createDiv();
+    const deviceListHost = parentEl.createDiv({ cls: "synora-devices-host" });
 
     setting.addButton((button) =>
       button.setButtonText("Refresh").onClick(async () => {
-        await this.loadDeviceList(deviceListHost);
+        button.setDisabled(true);
+        button.setButtonText("Refreshing...");
+        try {
+          await this.loadDeviceList(deviceListHost);
+        } finally {
+          button.setDisabled(false);
+          button.setButtonText("Refresh");
+        }
       }),
     );
 
@@ -1244,7 +1453,7 @@ export class SynoraSettingTab extends PluginSettingTab {
       .setDesc("Verify HTTPS reachability and confirm this device credential is active.");
     this.configureConnectionSetting(connectionSetting);
 
-    new Setting(containerEl).setName("Quantum-Safe Encryption").setHeading();
+    new Setting(containerEl).setName("Encryption & Key Exchange").setHeading();
     this.renderQuantumSafeSummary(containerEl);
 
     new Setting(containerEl)
@@ -1267,7 +1476,7 @@ export class SynoraSettingTab extends PluginSettingTab {
     if (!this.plugin.isE2eeLocked() && this.plugin.settings.vaultE2ee?.version === 2) {
       const rotateSetting = new Setting(containerEl)
         .setName("Key rotation & recovery setup")
-        .setDesc("Rotate the vault epoch key (excluding revoked devices) or update your Argon2id recovery key.");
+        .setDesc("Rotate the vault epoch key (excluding revoked devices) or update your Argon2id passphrase/recovery key.");
       this.configureKeyRotationSetting(rotateSetting);
     }
 
@@ -1310,7 +1519,7 @@ export class SynoraSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("Registered devices").setHeading();
     const devicesSetting = new Setting(containerEl)
       .setName("Devices in this vault")
-      .setDesc("Approve paired devices with hybrid key exchange or revoke lost/compromised devices.");
+      .setDesc("Inspect device status, approve paired devices, or revoke lost/compromised devices.");
     this.configureDevicesSection(devicesSetting, containerEl);
 
     new Setting(containerEl).setName("Security & audit log").setHeading();
@@ -1366,7 +1575,7 @@ export class SynoraSettingTab extends PluginSettingTab {
   private async loadDeviceList(container: HTMLElement): Promise<void> {
     container.empty();
     const loading = container.createEl("p", {
-      text: "Loading devices...",
+      text: "Loading registered devices...",
       cls: "synora-setting-note",
     });
 
@@ -1375,16 +1584,39 @@ export class SynoraSettingTab extends PluginSettingTab {
       loading.remove();
 
       if (response.devices.length === 0) {
-        container.createEl("p", { text: "No devices registered yet.", cls: "synora-setting-note" });
+        container.createDiv({
+          text: "No devices registered in this vault yet.",
+          cls: "synora-empty-state",
+        });
         return;
       }
 
+      const currentDevice = response.devices.find((d) => d.isCurrent);
+      const isV2Vault = response.vault.e2ee?.version === 2;
+      const currentCanManageOthers =
+        !isV2Vault || Boolean(currentDevice && !currentDevice.revokedAt && currentDevice.keyVerifiedAt);
+
+      if (isV2Vault && !currentCanManageOthers) {
+        const warn = container.createDiv({ cls: "synora-inline-warning" });
+        warn.setText(
+          "This device is pending verification. Unlock with your vault passphrase or approve it from a verified device before managing other devices.",
+        );
+      }
+
+      const listEl = container.createDiv({ cls: "synora-device-list" });
       for (const device of response.devices) {
-        this.renderDeviceRow(container, device, () => this.loadDeviceList(container));
+        this.renderDeviceCard(listEl, device, currentCanManageOthers, () => this.loadDeviceList(container));
       }
     } catch (error) {
-      loading.setText(error instanceof Error ? error.message : "Could not load devices.");
-      loading.addClass("synora-text-error");
+      loading.remove();
+      const errBox = container.createDiv({ cls: "synora-device-error-box" });
+      errBox.createEl("p", {
+        text: error instanceof Error ? error.message : "Could not load registered devices.",
+        cls: "synora-inline-error",
+      });
+      new ButtonComponent(errBox)
+        .setButtonText("Retry")
+        .onClick(() => void this.loadDeviceList(container));
     }
   }
 
@@ -1419,72 +1651,122 @@ export class SynoraSettingTab extends PluginSettingTab {
     new Setting(container).setName(ev.eventType).setDesc(`${when}${detail}`);
   }
 
-  private renderDeviceRow(
+  private renderDeviceCard(
     container: HTMLElement,
     device: DeviceInfo,
+    currentCanManageOthers: boolean,
     reloadList: () => Promise<void>,
   ): void {
-    const label = device.isCurrent ? `${device.name} (This device)` : device.name;
-    const fpCode = device.publicKeys?.fingerprint
-      ? ` · Code: ${formatFingerprintCode(device.publicKeys.fingerprint)}`
-      : "";
-    const verifyLabel = device.keyVerifiedAt ? "Verified" : "Pending verification";
-    const statusText = device.revokedAt
-      ? `Revoked (${new Date(device.revokedAt).toLocaleString()})`
-      : `${verifyLabel} · ${device.platform}${fpCode}`;
+    const card = container.createDiv({
+      cls: device.revokedAt ? "synora-device-card synora-device-card--revoked" : "synora-device-card",
+    });
 
-    const setting = new Setting(container).setName(label).setDesc(statusText);
+    const topRow = card.createDiv({ cls: "synora-device-header" });
+    const titleGroup = topRow.createDiv({ cls: "synora-device-title-group" });
+    titleGroup.createSpan({ text: device.name, cls: "synora-device-name" });
+    if (device.isCurrent) {
+      titleGroup.createSpan({ text: "This device", cls: "synora-badge synora-badge--accent" });
+    }
+
+    const badges = topRow.createDiv({ cls: "synora-device-badges" });
+    const platformLabel = PLATFORM_LABELS[device.platform] ?? "Unknown";
+    badges.createSpan({ text: platformLabel, cls: "synora-badge synora-badge--muted" });
+
+    const lastSeen = formatRelativeLastSeen(device.lastSeenAt);
+    if (device.revokedAt) {
+      badges.createSpan({ text: "Revoked", cls: "synora-badge synora-badge--error" });
+    } else if (this.plugin.settings.vaultE2ee?.version === 2) {
+      if (device.keyVerifiedAt) {
+        badges.createSpan({ text: "Verified", cls: "synora-badge synora-badge--success" });
+      } else {
+        badges.createSpan({ text: "Pending approval", cls: "synora-badge synora-badge--warning" });
+      }
+      badges.createSpan({
+        text: lastSeen.isOnline ? "Online" : "Offline",
+        cls: lastSeen.isOnline ? "synora-badge synora-badge--success" : "synora-badge synora-badge--muted",
+      });
+    } else {
+      badges.createSpan({
+        text: lastSeen.isOnline ? "Online" : "Offline",
+        cls: lastSeen.isOnline ? "synora-badge synora-badge--success" : "synora-badge synora-badge--muted",
+      });
+    }
+
+    const metaEl = card.createDiv({ cls: "synora-device-meta" });
+    const createdStr = new Date(device.createdAt).toLocaleString();
+    const lastSeenStr = device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : "Never";
+    const metaParts = [
+      `Last seen: ${lastSeen.label} (${lastSeenStr})`,
+      `Registered: ${createdStr}`,
+    ];
+    if (device.revokedAt) {
+      metaParts.push(`Revoked: ${new Date(device.revokedAt).toLocaleString()}`);
+    }
+    if (device.publicKeys?.fingerprint) {
+      metaParts.push(`Key code: ${formatFingerprintCode(device.publicKeys.fingerprint)}`);
+    }
+    metaEl.setText(metaParts.join(" · "));
+
+    const actions = card.createDiv({ cls: "synora-device-actions" });
+
     if (
       !device.revokedAt &&
       !device.isCurrent &&
       !device.keyVerifiedAt &&
       this.plugin.settings.vaultE2ee?.version === 2 &&
-      !this.plugin.isE2eeLocked()
+      !this.plugin.isE2eeLocked() &&
+      currentCanManageOthers
     ) {
-      setting.addButton((button) =>
-        button
-          .setButtonText("Approve & Send Key")
-          .setCta()
-          .onClick(async () => {
-            button.setDisabled(true);
-            try {
-              const ok = await this.plugin.approveAndProvisionDevice(device);
-              if (ok) await reloadList();
-            } finally {
-              button.setDisabled(false);
-            }
-          }),
-      );
+      const approveBtn = new ButtonComponent(actions)
+        .setButtonText("Approve & Send Key")
+        .setCta()
+        .onClick(async () => {
+          approveBtn.setDisabled(true);
+          approveBtn.setButtonText("Approving...");
+          try {
+            const ok = await this.plugin.approveAndProvisionDevice(device);
+            if (ok) await reloadList();
+          } finally {
+            approveBtn.setDisabled(false);
+            approveBtn.setButtonText("Approve & Send Key");
+          }
+        });
+      approveBtn.buttonEl.type = "button";
     }
 
     if (!device.revokedAt) {
-      setting.addButton((button) =>
-        button
-          .setButtonText("Revoke")
-          .setWarning()
-          .onClick(() => {
-            const isV2 = this.plugin.settings.vaultE2ee?.version === 2 && !this.plugin.isE2eeLocked();
-            new ConfirmActionModal(this.app, {
-              title: `Revoke "${device.name}"?`,
-              message: device.isCurrent
-                ? "This will revoke the current device and disconnect it from the server."
-                : isV2
-                  ? "This device will immediately lose server access. Rotate vault keys afterward so future encrypted writes use a new epoch key."
-                  : "This device will immediately lose access to the vault.",
-              confirmText: "Revoke device",
-              isDanger: true,
-              onConfirm: async () => {
-                await this.plugin.revokeDeviceById(device.id, device.isCurrent);
-                if (device.isCurrent) {
-                  this.activePairing = null;
-                  this.rerender();
-                } else {
-                  await reloadList();
-                }
-              },
-            }).open();
-          }),
-      );
+      const canRevoke = device.isCurrent || currentCanManageOthers;
+      const revokeBtn = new ButtonComponent(actions)
+        .setButtonText(device.isCurrent ? "Revoke this device" : "Revoke")
+        .setWarning()
+        .setDisabled(!canRevoke)
+        .onClick(() => {
+          if (!canRevoke) {
+            new Notice("Verify or unlock this device before managing other devices.");
+            return;
+          }
+          const isV2 = this.plugin.settings.vaultE2ee?.version === 2 && !this.plugin.isE2eeLocked();
+          new ConfirmActionModal(this.app, {
+            title: `Revoke "${device.name}"?`,
+            message: device.isCurrent
+              ? "This will revoke the current device and disconnect it from the server."
+              : isV2
+                ? "This device will immediately lose server access. Rotate vault keys afterward so future encrypted writes use a new epoch key."
+                : "This device will immediately lose access to the vault.",
+            confirmText: "Revoke device",
+            isDanger: true,
+            onConfirm: async () => {
+              await this.plugin.revokeDeviceById(device.id, device.isCurrent);
+              if (device.isCurrent) {
+                this.activePairing = null;
+                this.rerender();
+              } else {
+                await reloadList();
+              }
+            },
+          }).open();
+        });
+      revokeBtn.buttonEl.type = "button";
     }
   }
 }
