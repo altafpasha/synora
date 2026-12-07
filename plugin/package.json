@@ -17,7 +17,7 @@
     "uqr": "^0.1.2"
   },
   "devDependencies": {
-    "builtin-modules": "^3.3.0",
+    "builtin-modules": "^5.5.0",
     "esbuild": "^0.24.0",
     "obsidian": "latest",
     "typescript": "^5.7.2"
