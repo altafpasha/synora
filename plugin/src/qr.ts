@@ -65,7 +65,7 @@ export async function renderQrCodeToPngBlob(payload: string, minSizePx = 512): P
   const modulePx = Math.max(8, Math.ceil(minSizePx / dimension));
   const canvasSize = dimension * modulePx;
 
-  const canvas = document.createElement("canvas");
+  const canvas = createEl("canvas");
   canvas.width = canvasSize;
   canvas.height = canvasSize;
   const ctx = canvas.getContext("2d");
@@ -123,12 +123,15 @@ export async function downloadQrCodeImage(
 }
 
 function triggerBlobDownload(blob: Blob, filename: string): void {
+  if (!document.body) return;
   const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.style.display = "none";
-  document.body?.appendChild(link);
+  const link = document.body.createEl("a", {
+    cls: "synora-hidden",
+    attr: {
+      href: url,
+      download: filename,
+    },
+  });
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);

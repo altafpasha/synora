@@ -17,8 +17,20 @@
   color: var(--text-warning);
 }
 
-.synora-hidden {
-  display: none !important;
+.synora-hidden[class],
+.synora-qr-video.synora-hidden,
+input.synora-hidden {
+  display: none;
+}
+
+.setting-item.synora-block-item,
+.is-mobile .setting-item.synora-block-item {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-top: none;
+  padding: var(--size-4-2, 8px) 0;
 }
 
 /* Mode switcher tabs */
@@ -353,8 +365,10 @@
   box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
 }
 
-.synora-input--invalid {
-  border-color: var(--text-error) !important;
+.synora-pair-card .synora-input.synora-input--invalid,
+.synora-password-row .synora-input.synora-input--invalid,
+.synora-input.synora-input--invalid {
+  border-color: var(--text-error);
 }
 
 .synora-pair-btn,
@@ -426,10 +440,31 @@
 
 .synora-e2ee-create-options {
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-3, 12px);
 }
 
-.synora-e2ee-create-options .setting-item {
-  padding-inline: 0;
+.synora-toggle-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-3, 12px);
+  padding: var(--size-4-2, 8px) 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.synora-toggle-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.synora-toggle-control {
+  flex: 0 0 auto;
 }
 
 .synora-pair-divider {

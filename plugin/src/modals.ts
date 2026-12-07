@@ -613,7 +613,7 @@ export class QrScanModal extends Modal {
     videoEl.setAttribute("playsinline", "true");
     videoEl.muted = true;
 
-    const canvas = document.createElement("canvas");
+    const canvas = createEl("canvas");
 
     // Keep file input attached inside contentEl so Android WebViews reliably emit change events.
     const fileInput = contentEl.createEl("input", {

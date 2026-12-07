@@ -48,7 +48,6 @@ import {
 } from "./settings";
 import {
   createAdapterFromVaultKeyring,
-  createE2eeVaultConfig,
   createPqcVaultConfig,
   createVaultCryptoAdapter,
   decapsulateVaultKeyringForDevice,

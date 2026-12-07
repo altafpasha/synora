@@ -108,12 +108,15 @@ describe("Synora pairing form helper", () => {
 
     assert.equal(css.includes("container-type: inline-size"), false);
     assert.equal(css.includes(".setting-item-info"), false);
+    assert.equal(css.includes("!important"), false);
+    assert.equal(qrSrc.includes(".style."), false);
+    assert.equal(qrSrc.includes("document.createElement("), false);
     assert.ok(css.includes("background-color: #ffffff;"));
     assert.ok(css.includes("shape-rendering: crispEdges"));
     assert.ok(qrSrc.includes('"#000000"'));
     assert.ok(qrSrc.includes('"#ffffff"'));
     assert.ok(settingsSrc.includes("renderSetupWorkspace"));
-    assert.equal(settingsSrc.includes("getSettingDefinitions"), false);
+    assert.ok(settingsSrc.includes("getSettingDefinitions(): SettingDefinitionItem[]"));
     assert.ok(settingsSrc.includes("Vault encryption passphrase"));
   });
 });
