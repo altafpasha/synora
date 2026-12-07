@@ -209,7 +209,7 @@ jobs:
             const rootManifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
             const pluginManifest = JSON.parse(fs.readFileSync("plugin/manifest.json", "utf8"));
             if (rootManifest.version !== tag || pluginManifest.version !== tag) {
-              throw new Error(`Tag ${tag} must match manifest versions (${rootManifest.version}, ${pluginManifest.version})`);
+              throw new Error("Tag " + tag + " must match manifest versions (" + rootManifest.version + ", " + pluginManifest.version + ")");
             }
           '
 

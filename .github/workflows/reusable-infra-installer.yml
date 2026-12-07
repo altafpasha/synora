@@ -129,7 +129,8 @@ jobs:
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
           go install mvdan.cc/sh/v3/cmd/shfmt@v3.10.0
-          export PATH="$(go env GOPATH)/bin:$PATH"
+          GOPATH_DIR="$(go env GOPATH)"
+          export PATH="${GOPATH_DIR}/bin:$PATH"
           actionlint
           shfmt -d -i 2 -ci \
             docs/install.sh \
