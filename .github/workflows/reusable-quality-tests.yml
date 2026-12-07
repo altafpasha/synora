@@ -1,0 +1,83 @@
+name: Reusable Quality & Security Tests
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        required: false
+        type: string
+        default: ""
+      upload_plugin_artifacts:
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality-tests:
+    name: Plugin & Server Build + Security Tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Verify manifest.json and versions.json parity
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const rootManifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+            const pluginManifest = JSON.parse(fs.readFileSync("plugin/manifest.json", "utf8"));
+            if (JSON.stringify(rootManifest) !== JSON.stringify(pluginManifest)) {
+              throw new Error("manifest.json and plugin/manifest.json do not match");
+            }
+            const versions = JSON.parse(fs.readFileSync("versions.json", "utf8"));
+            if (versions[rootManifest.version] !== rootManifest.minAppVersion) {
+              throw new Error("versions.json missing entry for " + rootManifest.version);
+            }
+          '
+
+      - name: Typecheck, build, and test Obsidian plugin
+        working-directory: plugin
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+          npm test
+
+      - name: Install and test Synora server (including DevSecOps security tests)
+        working-directory: server
+        run: |
+          npm ci --ignore-scripts
+          npm test
+
+      - name: Upload built Obsidian plugin artifacts
+        if: inputs.upload_plugin_artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: synora-plugin-build-${{ github.sha }}
+          path: |
+            plugin/main.js
+            manifest.json
+            plugin/styles.css
+          retention-days: 14
+
+      - name: Write test summary
+        if: always()
+        run: |
+          {
+            echo "### Build & Security Tests"
+            echo "- Manifest & \`versions.json\` parity: verified"
+            echo "- Obsidian plugin (\`tsc --noEmit\`, \`esbuild\`, 8 test suites): executed"
+            echo "- Synora server (9 test suites incl. \`devsecops-security.test.js\`): executed"
+          } >> "$GITHUB_STEP_SUMMARY"

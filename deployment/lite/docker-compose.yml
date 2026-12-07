@@ -13,6 +13,13 @@ services:
       - ./data/api:/app/data
     expose:
       - "3000"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     mem_limit: 384m
     cpus: "0.75"
     healthcheck:
@@ -25,26 +32,38 @@ services:
       - synora-lite
 
   cloudflared-quick:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.12.0
     profiles: ["quick"]
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "--url", "http://api:3000"]
     depends_on:
       api:
         condition: service_healthy
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     mem_limit: 128m
+    cpus: "0.25"
     networks:
       - synora-lite
 
   cloudflared-named:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.12.0
     profiles: ["named"]
     restart: unless-stopped
     command: ["tunnel", "--no-autoupdate", "run", "--token", "${CLOUDFLARE_TUNNEL_TOKEN}"]
     depends_on:
       api:
         condition: service_healthy
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     mem_limit: 128m
+    cpus: "0.25"
     networks:
       - synora-lite
 

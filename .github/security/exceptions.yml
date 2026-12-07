@@ -1,0 +1,24 @@
+# Formal Security Exception & Waiver Registry
+# Policy:
+# - Critical findings CANNOT be waived.
+# - High findings block releases unless formally approved with owner, justification, compensating controls, and expiry <= 90 days.
+# - Medium/Low findings tracked here must include review dates.
+
+exceptions:
+  - id: "GHSA-67mh-4wv8-2f99"
+    package: "esbuild"
+    ecosystem: "npm"
+    location: "plugin/package-lock.json"
+    installed_version: "0.24.2"
+    severity: "moderate"
+    owner: "@altafpasha"
+    created_at: "2026-12-07"
+    expires_at: "2027-03-07"
+    status: "tracked"
+    justification: >
+      Advisory affects only the local esbuild HTTP dev server CORS handler during development (`npm run dev`).
+      The published Obsidian plugin bundles static production artifacts (`main.js`) with zero esbuild runtime
+      inclusion, and upgrading to esbuild >=0.28 requires major toolchain compatibility verification.
+    compensating_control: >
+      CI builds production artifacts via `npm run build` (`tsc --noEmit && esbuild ... --minify`) without
+      exposing the esbuild dev server. Production runtime dependencies (`npm audit --omit=dev`) have 0 CVEs.

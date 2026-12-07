@@ -1,0 +1,18 @@
+# Trivy configuration for Synora container and IaC security scanning
+scan:
+  scanners:
+    - vuln
+    - misconfig
+    - secret
+  skip-dirs:
+    - "**/node_modules"
+    - "**/.git"
+
+vulnerability:
+  type:
+    - os
+    - library
+  ignore-unfixed: false
+
+misconfiguration:
+  include-non-failures: false
