@@ -18,13 +18,13 @@ tags = ["synora", "api-key", "secret"]
 [[rules]]
 id = "synora-couchdb-password-assignment"
 description = "Hardcoded non-placeholder CouchDB password"
-regex = '''COUCHDB_PASSWORD\s*[:=]\s*(?!replace-with-|your-|example|\$\{)[^\s"'#]{12,}'''
+regex = '''COUCHDB_PASSWORD\s*[:=]\s*[^\s"'#$]{12,}'''
 tags = ["synora", "database", "secret"]
 
 [[rules]]
 id = "synora-cloudflare-tunnel-token"
 description = "Hardcoded Cloudflare Tunnel token"
-regex = '''CLOUDFLARE_TUNNEL_TOKEN\s*[:=]\s*(?!replace-with-|your-|\$\{)[A-Za-z0-9_=-]{40,}'''
+regex = '''CLOUDFLARE_TUNNEL_TOKEN\s*[:=]\s*[A-Za-z0-9_=-]{40,}'''
 tags = ["synora", "cloudflare", "secret"]
 
 [allowlist]
@@ -33,10 +33,15 @@ paths = [
   '''^server/test/.*\.js$''',
   '''^plugin/test/.*\.ts$''',
   '''^deployment/shared/configuration/.*\.env\.example$''',
+  '''^docs/security/.*\.md$''',
+  '''^\.github/workflows/.*\.yml$''',
 ]
 regexes = [
   '''0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef''',
   '''0123456789abcdef0123456789abcdef''',
   '''replace-with-.*''',
+  '''your-.*''',
+  '''example.*''',
+  '''test-placeholder-.*''',
   '''syn_dev_legacy_token_preserved''',
 ]

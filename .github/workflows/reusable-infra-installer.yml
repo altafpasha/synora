@@ -62,17 +62,25 @@ jobs:
           sarif_file: reports/trivy-iac.sarif
           category: trivy-iac
 
-      - name: Run Checkov IaC scan
+      - name: Run Checkov IaC scan (Dockerfile & Compose YAML)
         uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14 # v12
         with:
-          directory: deployment
-          framework: docker_compose,dockerfile
+          directory: .
+          framework: dockerfile,yaml
+          skip_path: node_modules,.git,docs,plugin/test,server/test
           soft_fail: true
           output_format: sarif
-          output_file_path: reports/checkov.sarif
+
+      - name: Move Checkov SARIF report
+        if: always()
+        run: |
+          mkdir -p reports
+          if [ -f results_sarif.sarif ]; then
+            mv results_sarif.sarif reports/checkov.sarif
+          fi
 
       - name: Upload Checkov SARIF
-        if: always()
+        if: always() && hashFiles('reports/checkov.sarif') != ''
         uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
         with:
           sarif_file: reports/checkov.sarif
