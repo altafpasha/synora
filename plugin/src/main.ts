@@ -1,6 +1,7 @@
 import { Notice, Platform, Plugin, TFile, TextFileView } from "obsidian";
 import {
   SynoraApiError,
+  checkServerCompatibility,
   completePairing,
   createSyncTransport,
   createVault,
@@ -429,6 +430,12 @@ export default class SynoraPlugin extends Plugin {
     }
 
     try {
+      const compat = await checkServerCompatibility(urlCheck.url);
+      if (!compat.compatible && compat.message) {
+        new Notice(compat.message, 8000);
+        return false;
+      }
+
       const deviceKeys = this.ensureDeviceKeyPair();
       const wantEncryption = Boolean(params.enableEncryption ?? params.passphrase);
       const usePqc = params.pqcEnabled ?? this.settings.pqcEnabled;
@@ -506,6 +513,10 @@ export default class SynoraPlugin extends Plugin {
       throw new Error(urlCheck.error);
     }
     try {
+      const compat = await checkServerCompatibility(urlCheck.url);
+      if (!compat.compatible && compat.message) {
+        throw new Error(compat.message);
+      }
       return await validatePairing(urlCheck.url, pairingCode);
     } catch (error) {
       throw new Error(this.describeError(error, "Could not validate pairing code with server."));
@@ -520,6 +531,12 @@ export default class SynoraPlugin extends Plugin {
     }
 
     try {
+      const compat = await checkServerCompatibility(urlCheck.url);
+      if (!compat.compatible && compat.message) {
+        new Notice(compat.message, 8000);
+        return { status: "failed", error: compat.message };
+      }
+
       const validation = await validatePairing(urlCheck.url, params.pairingCode);
       const remoteE2ee = validation.vault.e2ee ?? null;
 
@@ -837,6 +854,12 @@ export default class SynoraPlugin extends Plugin {
     if (!urlCheck.ok || !this.settings.deviceToken) return null;
 
     try {
+      const compat = await checkServerCompatibility(urlCheck.url);
+      if (!compat.compatible && compat.message) {
+        new Notice(compat.message, 8000);
+        return null;
+      }
+
       const deviceKeys = this.ensureDeviceKeyPair();
       const created = await createPqcVaultConfig({
         recoverySecret: passphrase || undefined,
@@ -895,6 +918,12 @@ export default class SynoraPlugin extends Plugin {
     if (!urlCheck.ok || !this.settings.deviceToken) return null;
 
     try {
+      const compat = await checkServerCompatibility(urlCheck.url);
+      if (!compat.compatible && compat.message) {
+        new Notice(compat.message, 8000);
+        return null;
+      }
+
       const deviceKeys = this.ensureDeviceKeyPair();
       let config: E2eeV2Config;
       let keyring: VaultKeyring;
@@ -961,6 +990,12 @@ export default class SynoraPlugin extends Plugin {
     }
 
     try {
+      const compat = await checkServerCompatibility(urlCheck.url);
+      if (!compat.compatible && compat.message) {
+        new Notice(compat.message, 8000);
+        return null;
+      }
+
       const deviceKeys = this.ensureDeviceKeyPair();
       const finalRecovery = options.recoverySecret || generateRecoveryKey();
       const usePqc = options.pqcEnabled ?? this.settings.pqcEnabled;
@@ -1017,6 +1052,12 @@ export default class SynoraPlugin extends Plugin {
     }
 
     try {
+      const compat = await checkServerCompatibility(urlCheck.url);
+      if (!compat.compatible && compat.message) {
+        new Notice(compat.message, 8000);
+        return false;
+      }
+
       const deviceKeys = this.ensureDeviceKeyPair();
       if (!targetDevice.publicKeys) {
         await verifyDevice(urlCheck.url, this.settings.deviceToken, targetDevice.id);
@@ -1252,12 +1293,25 @@ export default class SynoraPlugin extends Plugin {
           await this.syncKeyringFromEnvelopes(false);
         }
       }
-      this.renderStatus(this.getSyncPhaseLabel());
+      const serverOutdated =
+        typeof data.apiVersion !== "number" ||
+        data.apiVersion < 2 ||
+        (Array.isArray(data.features) && !data.features.includes("pairing_validate"));
+
+      this.renderStatus(serverOutdated ? "Server upgrade needed" : this.getSyncPhaseLabel());
       if (showNotice) {
-        const vaultPart = data.vault ? ` · Vault "${data.vault.name}"` : "";
-        new Notice(
-          `Connected to ${data.service} (${data.milestone})${vaultPart}. Sync is ${data.syncEnabled ? "enabled" : "disabled"}.`,
-        );
+        if (serverOutdated) {
+          new Notice(
+            "Connected to Synora, but your server is outdated and missing pairing/E2EE routes (POST /api/pair/validate). Run the Synora upgrade script on your VPS.",
+            8000,
+          );
+        } else {
+          const vaultPart = data.vault ? ` · Vault "${data.vault.name}"` : "";
+          const verPart = data.version ? ` v${data.version}` : ` (${data.milestone})`;
+          new Notice(
+            `Connected to ${data.service}${verPart}${vaultPart}. Sync is ${data.syncEnabled ? "enabled" : "disabled"}.`,
+          );
+        }
       }
       return true;
     } catch (error) {

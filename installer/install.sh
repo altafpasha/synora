@@ -82,6 +82,57 @@ ensure_docker_ready() {
   docker compose version >/dev/null
 }
 
+verify_synora_api_routes() {
+  CAPS_ROUTE_OK=0
+  KEYS_ROUTE_OK=0
+  PAIR_VALIDATE_ROUTE_OK=0
+  SERVER_API_VERSION=""
+
+  local caps_out
+  caps_out="$(docker compose exec -T api node -e "
+    Promise.all([
+      fetch('http://127.0.0.1:3000/api/capabilities').then(async r => ({ status: r.status, body: await r.json().catch(() => null) })),
+      fetch('http://127.0.0.1:3000/api/devices/keys').then(r => r.status),
+      fetch('http://127.0.0.1:3000/api/pair/validate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(r => r.status),
+    ]).then(([caps, keysStatus, pairStatus]) => {
+      const features = Array.isArray(caps.body?.features) ? caps.body.features : [];
+      const capsOk = caps.status === 200 && Number(caps.body?.apiVersion || 0) >= 2 && features.includes('pairing_validate') && features.includes('device_keys');
+      console.log([
+        capsOk ? 1 : 0,
+        keysStatus === 401 ? 1 : 0,
+        pairStatus === 400 ? 1 : 0,
+        String(caps.body?.version || '').replace(/[^0-9A-Za-z._-]/g, ''),
+      ].join('|'));
+    }).catch(() => process.exit(1));
+  " 2>/dev/null || true)"
+
+  if [[ -n "$caps_out" ]]; then
+    IFS='|' read -r CAPS_ROUTE_OK KEYS_ROUTE_OK PAIR_VALIDATE_ROUTE_OK SERVER_API_VERSION <<< "$caps_out"
+  fi
+}
+
+print_api_verification_summary() {
+  local deploy_dir="$1"
+  if [[ "${CAPS_ROUTE_OK:-0}" -eq 1 ]]; then
+    echo "API Capabilities (/api/capabilities): active${SERVER_API_VERSION:+ (v${SERVER_API_VERSION})}"
+  else
+    echo "API Capabilities (/api/capabilities): still starting or failed check"
+  fi
+  if [[ "${KEYS_ROUTE_OK:-0}" -eq 1 ]]; then
+    echo "Device Encryption Routes (/api/devices/keys): active"
+  else
+    echo "Device Encryption Routes (/api/devices/keys): still starting or failed check"
+  fi
+  if [[ "${PAIR_VALIDATE_ROUTE_OK:-0}" -eq 1 ]]; then
+    echo "QR Pairing Validation Route (/api/pair/validate): active"
+  else
+    echo "QR Pairing Validation Route (/api/pair/validate): still starting or failed check"
+  fi
+  if [[ "${CAPS_ROUTE_OK:-0}" -ne 1 || "${KEYS_ROUTE_OK:-0}" -ne 1 || "${PAIR_VALIDATE_ROUTE_OK:-0}" -ne 1 ]]; then
+    echo "Warning: One or more pairing/E2EE route checks did not confirm yet. Run 'cd ${deploy_dir} && docker compose logs api' or 'docker compose up -d --build --force-recreate api'."
+  fi
+}
+
 run_in_place_upgrade() {
   local mode="$1"
   local deploy_dir="$2"
@@ -143,10 +194,7 @@ run_in_place_upgrade() {
     sleep 2
   done
 
-  local keys_route_ok=0
-  if docker compose exec -T api node -e "fetch('http://127.0.0.1:3000/api/devices/keys').then(r => process.exit(r.status === 401 ? 0 : 1)).catch(() => process.exit(1))" >/dev/null 2>&1; then
-    keys_route_ok=1
-  fi
+  verify_synora_api_routes
 
   local server_url=""
   if [[ "${COMPOSE_PROFILES:-quick}" == "quick" ]]; then
@@ -166,11 +214,7 @@ run_in_place_upgrade() {
   else
     echo "API Health: starting (check 'cd ${deploy_dir} && docker compose logs api')"
   fi
-  if [[ "$keys_route_ok" -eq 1 ]]; then
-    echo "Quantum-Safe E2EE Routes (/api/devices/keys): active"
-  else
-    echo "Quantum-Safe E2EE Routes (/api/devices/keys): still starting or failed check"
-  fi
+  print_api_verification_summary "$deploy_dir"
   echo "Preserved: .env credentials, vaults, device tokens, E2EE keys, and files."
   exit 0
 }
@@ -461,6 +505,8 @@ if (( TOTAL_RAM_MB < 1800 )); then
 fi
 docker compose up -d --build
 
+verify_synora_api_routes
+
 SERVER_URL="https://${DOMAIN}"
 TUNNEL_STATUS="Connected"
 if [[ "$COMPOSE_PROFILES" == "quick" ]]; then
@@ -501,6 +547,7 @@ else
   echo "- Database: Running (CouchDB)"
 fi
 echo "- Cloudflare Tunnel: ${TUNNEL_STATUS}"
+print_api_verification_summary "$DEPLOY_DIR"
 echo
 echo "Next step:"
 echo "1. On your first device: Open Obsidian -> Settings -> Synora -> Create new vault (First device)"

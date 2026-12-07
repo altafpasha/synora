@@ -5,12 +5,12 @@ set -Eeuo pipefail
 # Official endpoint: https://synora.codesec.me/install.sh
 # Usage:
 #   curl -fsSL https://synora.codesec.me/install.sh | sudo bash
-#   curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --version 0.4.5
+#   curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --version 0.4.8
 
 readonly SYNORA_REPO_OWNER="altafpasha"
 readonly SYNORA_REPO_NAME="synora"
 readonly SYNORA_REPO_URL="https://github.com/${SYNORA_REPO_OWNER}/${SYNORA_REPO_NAME}"
-readonly DEFAULT_SYNORA_VERSION="0.4.5"
+readonly DEFAULT_SYNORA_VERSION="0.4.8"
 readonly DEFAULT_INSTALL_DIR="/opt/synora"
 
 SYNORA_VERSION="${SYNORA_VERSION:-$DEFAULT_SYNORA_VERSION}"

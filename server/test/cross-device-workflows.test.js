@@ -683,4 +683,57 @@ describe("Cross-device Desktop + Android pairing, E2EE, revocation, conflicts & 
     assert.ok(allContentsB.includes("Offline edit A"));
     assert.ok(allContentsB.includes("Offline edit B"));
   });
+
+  it("TEST C/G: Rejects invalid or expired pairing codes via POST /api/pair/validate and exposes server capabilities", async () => {
+    const srvDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-testcg-srv-"));
+    let nowMs = 1_750_000_000_000;
+    const app = await buildApp({
+      apiKey: TEST_API_KEY,
+      dataDir: srvDir,
+      logger: false,
+      now: () => nowMs,
+    });
+    const baseUrl = await app.listen({ host: "127.0.0.1", port: 0 });
+    cleanups.push(async () => {
+      await app.close();
+      await fs.rm(srvDir, { recursive: true, force: true });
+    });
+
+    const caps = await apiJson(baseUrl, "/api/capabilities");
+    assert.equal(caps.status, 200);
+    assert.equal(caps.json.apiVersion, 2);
+    assert.ok(caps.json.features.includes("pairing_validate"));
+    assert.ok(caps.json.features.includes("device_keys"));
+
+    const devA = await apiJson(baseUrl, "/api/vaults", {
+      method: "POST",
+      token: TEST_API_KEY,
+      body: { vaultName: "Validation Vault", deviceName: "Desktop", platform: "desktop" },
+    });
+    assert.equal(devA.status, 201);
+
+    // Wrong pairing code is rejected with structured error
+    const badCode = await apiJson(baseUrl, "/api/pair/validate", {
+      method: "POST",
+      body: { pairingCode: "aaaa-bbbb-cccc" },
+    });
+    assert.equal(badCode.status, 401);
+    assert.equal(badCode.json.error, "invalid_pairing_code");
+
+    // Start short-lived pairing and let it expire
+    const started = await apiJson(baseUrl, "/api/pair/start", {
+      method: "POST",
+      token: devA.json.deviceToken,
+      body: { ttlSeconds: 60 },
+    });
+    assert.equal(started.status, 201);
+
+    nowMs += 61_000;
+    const expiredVal = await apiJson(baseUrl, "/api/pair/validate", {
+      method: "POST",
+      body: { pairingCode: started.json.pairingCode },
+    });
+    assert.equal(expiredVal.status, 410);
+    assert.equal(expiredVal.json.error, "pairing_code_expired");
+  });
 });

@@ -183,7 +183,18 @@ describe("Synora deployment modes, WebSocket, and Lite -> Standard migration", (
 
     const health = await app.inject({ method: "GET", url: "/health" });
     assert.equal(health.statusCode, 200);
-    assert.deepEqual(health.json(), { ok: true, service: "Synora" });
+    const healthJson = health.json();
+    assert.equal(healthJson.ok, true);
+    assert.equal(healthJson.service, "Synora");
+    assert.equal(typeof healthJson.version, "string");
+    assert.equal(healthJson.apiVersion, 2);
+    assert.ok(healthJson.features.includes("pairing_validate"));
+    assert.ok(healthJson.features.includes("device_keys"));
+
+    const caps = await app.inject({ method: "GET", url: "/api/capabilities" });
+    assert.equal(caps.statusCode, 200);
+    assert.equal(caps.json().apiVersion, 2);
+    assert.ok(caps.json().features.includes("pairing_validate"));
 
     const vaultRes = await app.inject({
       method: "POST",
@@ -415,6 +426,8 @@ describe("Synora deployment modes, WebSocket, and Lite -> Standard migration", (
     });
 
     const summary = await migrateStoreData(sourceStore, targetStore);
+    assert.equal(await sourceStore.getSchemaVersion(), 3);
+    assert.equal(await targetStore.getSchemaVersion(), 3);
     await sourceStore.close();
     await targetStore.close();
 
@@ -542,5 +555,99 @@ describe("Synora deployment modes, WebSocket, and Lite -> Standard migration", (
     });
     assert.equal(stdSwapAttempt.statusCode, 409);
     assert.equal(stdSwapAttempt.json().error, "device_keys_already_registered");
+  });
+
+  it("upgrades legacy pre-M7 SQLite database schema to v3 while retaining vaults, devices, and files", async () => {
+    const { DatabaseSync } = await import("node:sqlite");
+    const legacyDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-legacy-db-"));
+    cleanups.push(async () => fs.rm(legacyDir, { recursive: true, force: true }));
+
+    // Simulate an older installation DB before e2ee_json, public_keys_json, key_verified_at, encrypted_meta, or schema_migrations
+    const rawDb = new DatabaseSync(path.join(legacyDir, "synora.db"));
+    rawDb.exec(`
+      CREATE TABLE vaults (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL);
+      CREATE TABLE devices (id TEXT PRIMARY KEY, vault_id TEXT NOT NULL, name TEXT NOT NULL, platform TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, revoked_at TEXT);
+      CREATE TABLE pairings (id TEXT PRIMARY KEY, vault_id TEXT NOT NULL, created_by_device_id TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT, used_by_device_id TEXT, revoked_at TEXT);
+      CREATE TABLE vault_cursors (vault_id TEXT PRIMARY KEY, last_seq INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE files (file_id TEXT PRIMARY KEY, vault_id TEXT NOT NULL, path TEXT NOT NULL, revision INTEGER NOT NULL, seq INTEGER NOT NULL, content_hash TEXT, size INTEGER NOT NULL DEFAULT 0, mtime_ms INTEGER NOT NULL DEFAULT 0, deleted_at TEXT, updated_at TEXT NOT NULL, updated_by_device_id TEXT NOT NULL);
+      CREATE TABLE audit_events (id TEXT PRIMARY KEY, vault_id TEXT NOT NULL, event_type TEXT NOT NULL, actor_device_id TEXT, target_id TEXT, detail TEXT, created_at TEXT NOT NULL);
+    `);
+    rawDb
+      .prepare(`INSERT INTO vaults (id, name, created_at) VALUES (?, ?, ?)`)
+      .run("v-legacy", "Legacy Vault", "2026-01-01T00:00:00.000Z");
+    const { sha256Hex } = await import("../src/crypto.js");
+    const legacyToken = "syn_dev_legacy_token_preserved";
+    rawDb
+      .prepare(
+        `INSERT INTO devices (id, vault_id, name, platform, token_hash, created_at, last_seen_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
+      )
+      .run(
+        "d-legacy",
+        "v-legacy",
+        "Old Mac",
+        "desktop",
+        sha256Hex(legacyToken),
+        "2026-01-01T00:00:00.000Z",
+        "2026-01-01T00:00:00.000Z",
+      );
+    rawDb.prepare(`INSERT INTO vault_cursors (vault_id, last_seq) VALUES (?, ?)`).run("v-legacy", 1);
+    rawDb
+      .prepare(
+        `INSERT INTO files (file_id, vault_id, path, revision, seq, content_hash, size, mtime_ms, deleted_at, updated_at, updated_by_device_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+      )
+      .run(
+        "f-legacy",
+        "v-legacy",
+        "Notes/Welcome.md",
+        1,
+        1,
+        "a".repeat(64),
+        12,
+        1700000000000,
+        "2026-01-01T00:00:00.000Z",
+        "d-legacy",
+      );
+    rawDb.close();
+
+    const upgradedStore = new SqliteStore({ dataDir: legacyDir });
+    const app = await buildApp({ apiKey: TEST_API_KEY, store: upgradedStore, logger: false });
+    cleanups.push(async () => app.close());
+
+    assert.equal(await upgradedStore.getSchemaVersion(), 3);
+
+    // Existing legacy device token continues working after schema migration
+    const statusRes = await app.inject({
+      method: "GET",
+      url: "/api/status",
+      headers: { authorization: `Bearer ${legacyToken}` },
+    });
+    assert.equal(statusRes.statusCode, 200);
+    assert.equal(statusRes.json().vault.name, "Legacy Vault");
+
+    // Existing file metadata stays intact and pairing validation + device key routes work immediately
+    const changesRes = await app.inject({
+      method: "GET",
+      url: "/api/sync/changes?since=0",
+      headers: { authorization: `Bearer ${legacyToken}` },
+    });
+    assert.equal(changesRes.statusCode, 200);
+    assert.equal(changesRes.json().changes.length, 1);
+    assert.equal(changesRes.json().changes[0].path, "Notes/Welcome.md");
+
+    const startRes = await app.inject({
+      method: "POST",
+      url: "/api/pair/start",
+      headers: { authorization: `Bearer ${legacyToken}` },
+      payload: {},
+    });
+    assert.equal(startRes.statusCode, 201);
+
+    const valRes = await app.inject({
+      method: "POST",
+      url: "/api/pair/validate",
+      payload: { pairingCode: startRes.json().pairingCode },
+    });
+    assert.equal(valRes.statusCode, 200);
+    assert.equal(valRes.json().valid, true);
   });
 });

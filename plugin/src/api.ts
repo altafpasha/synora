@@ -1,4 +1,11 @@
 import { requestUrl } from "obsidian";
+import {
+  classifyApiError,
+  evaluateServerCompatibility,
+  parseServerCapabilities,
+  type CompatibilityCheckResult,
+  type ServerCapabilitiesResponse,
+} from "./compatibility";
 import type { DevicePlatform } from "./pairing";
 import type {
   AnyE2eeConfig,
@@ -37,8 +44,13 @@ export interface DeviceInfo {
   keyVerifiedAt?: string | null;
 }
 
+export type { CompatibilityCheckResult, ServerCapabilitiesResponse };
+
 export interface StatusResponse {
   service: string;
+  version?: string;
+  apiVersion?: number;
+  features?: string[];
   milestone: string;
   status: string;
   syncEnabled: boolean;
@@ -122,15 +134,39 @@ async function apiRequest<T>(options: {
 
   const json = response.json as Record<string, unknown> | undefined;
   if (response.status < 200 || response.status >= 300) {
-    const code = typeof json?.error === "string" ? json.error : "server_error";
-    const message =
-      typeof json?.message === "string"
-        ? json.message
-        : `Synora request failed (${response.status}).`;
-    throw new SynoraApiError(response.status, code, message);
+    const classified = classifyApiError(response.status, options.method, options.path, json);
+    throw new SynoraApiError(response.status, classified.code, classified.message);
   }
 
   return response.json as T;
+}
+
+export async function checkServerCompatibility(serverUrl: string): Promise<CompatibilityCheckResult> {
+  const capRes = await requestUrl({
+    url: `${serverUrl}/api/capabilities`,
+    method: "GET",
+    throw: false,
+  });
+
+  if (capRes.status === 200) {
+    return evaluateServerCompatibility(parseServerCapabilities(capRes.json), {
+      statusCode: 200,
+    });
+  }
+
+  if (capRes.status === 404) {
+    const healthRes = await requestUrl({
+      url: `${serverUrl}/health`,
+      method: "GET",
+      throw: false,
+    });
+    return evaluateServerCompatibility(
+      healthRes.status === 200 ? parseServerCapabilities(healthRes.json) : null,
+      { fromHealthFallback: true, statusCode: healthRes.status },
+    );
+  }
+
+  return evaluateServerCompatibility(null, { statusCode: capRes.status });
 }
 
 export function getServerStatus(serverUrl: string, token: string): Promise<StatusResponse> {

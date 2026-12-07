@@ -51,6 +51,43 @@ export class CouchDbStore {
     if (res.status !== 201 && res.status !== 412 && !res.ok) {
       throw new Error(`Failed to initialize CouchDB database (${res.status})`);
     }
+    await this.ensureSchemaVersion();
+  }
+
+  /** @private */
+  async ensureSchemaVersion() {
+    const targetVersion = 3;
+    const nowIso = new Date(this.now()).toISOString();
+    const existing = await this.getDoc("meta:schema");
+    if (existing && Number(existing.version ?? 0) >= targetVersion) {
+      return;
+    }
+    const existingMigrations = Array.isArray(existing?.migrations) ? existing.migrations : [];
+    const seen = new Set(existingMigrations.map((m) => m.version));
+    const migrations = [...existingMigrations];
+    const definitions = [
+      { version: 1, name: "initial_core_schema" },
+      { version: 2, name: "e2ee_pqc_columns_and_envelopes" },
+      { version: 3, name: "pairing_validation_and_recovery_indexes" },
+    ];
+    for (const def of definitions) {
+      if (!seen.has(def.version)) {
+        migrations.push({ ...def, appliedAt: nowIso });
+      }
+    }
+    await this.putDoc({
+      ...(existing ? { _rev: existing._rev } : {}),
+      _id: "meta:schema",
+      type: "schema",
+      version: targetVersion,
+      migrations,
+      updatedAt: nowIso,
+    });
+  }
+
+  async getSchemaVersion() {
+    const doc = await this.getDoc("meta:schema");
+    return Number(doc?.version ?? 0);
   }
 
   async ping() {

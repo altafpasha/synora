@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import Fastify from "fastify";
 import {
   constantTimeEqual,
@@ -19,6 +20,38 @@ const LAST_SEEN_PERSIST_INTERVAL_MS = 60_000;
 const DEFAULT_MAX_FILE_BYTES = 25 * 1024 * 1024;
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/;
 const MAX_ENCRYPTED_META_LEN = 4096;
+
+function loadServerVersion() {
+  try {
+    const raw = readFileSync(new URL("../package.json", import.meta.url), "utf8");
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.version === "string" && parsed.version ? parsed.version : "0.4.8";
+  } catch {
+    return "0.4.8";
+  }
+}
+
+export const SYNORA_SERVER_VERSION = loadServerVersion();
+export const SYNORA_API_VERSION = 2;
+export const SYNORA_MIN_PLUGIN_VERSION = "0.4.6";
+export const SYNORA_SERVER_FEATURES = Object.freeze([
+  "pairing_validate",
+  "pairing_complete",
+  "device_keys",
+  "device_verify",
+  "e2ee_v2_envelopes",
+  "sync_ws",
+]);
+
+function getServerCapabilitiesPayload() {
+  return {
+    service: "Synora",
+    version: SYNORA_SERVER_VERSION,
+    apiVersion: SYNORA_API_VERSION,
+    minPluginVersion: SYNORA_MIN_PLUGIN_VERSION,
+    features: [...SYNORA_SERVER_FEATURES],
+  };
+}
 
 function extractBearerToken(request) {
   const auth = request.headers.authorization;
@@ -516,9 +549,32 @@ export async function buildApp(options) {
   app.get("/health", async (_request, reply) => {
     try {
       await store.ping();
-      return { ok: true, service: "Synora" };
+      return {
+        ok: true,
+        ...getServerCapabilitiesPayload(),
+      };
     } catch {
-      return reply.code(503).send({ ok: false, service: "Synora" });
+      return reply.code(503).send({
+        ok: false,
+        service: "Synora",
+        version: SYNORA_SERVER_VERSION,
+        apiVersion: SYNORA_API_VERSION,
+      });
+    }
+  });
+
+  app.get("/api/capabilities", async (_request, reply) => {
+    try {
+      await store.ping();
+      return {
+        ok: true,
+        ...getServerCapabilitiesPayload(),
+      };
+    } catch {
+      return reply.code(503).send({
+        ok: false,
+        ...getServerCapabilitiesPayload(),
+      });
     }
   });
 
@@ -531,6 +587,9 @@ export async function buildApp(options) {
     if (constantTimeEqual(token, apiKey)) {
       return {
         service: "Synora",
+        version: SYNORA_SERVER_VERSION,
+        apiVersion: SYNORA_API_VERSION,
+        features: [...SYNORA_SERVER_FEATURES],
         milestone: "M7",
         status: "ready",
         syncEnabled: true,
@@ -555,6 +614,9 @@ export async function buildApp(options) {
 
     return {
       service: "Synora",
+      version: SYNORA_SERVER_VERSION,
+      apiVersion: SYNORA_API_VERSION,
+      features: [...SYNORA_SERVER_FEATURES],
       milestone: "M7",
       status: "ready",
       syncEnabled: true,

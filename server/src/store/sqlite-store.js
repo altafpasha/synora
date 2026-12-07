@@ -118,19 +118,51 @@ export class SqliteStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_key_envelopes_recipient ON key_envelopes(vault_id, recipient_device_id, epoch DESC);
+
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        version INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      );
     `);
 
-    // Ensure existing pre-M7/pre-PQC databases gain new nullable columns cleanly.
-    this.ensureColumn("vaults", "e2ee_json", "TEXT");
-    this.ensureColumn("files", "encrypted_meta", "TEXT");
-    this.ensureColumn("devices", "public_keys_json", "TEXT");
-    this.ensureColumn("devices", "key_verified_at", "TEXT");
+    this.applyMigrations();
 
     try {
       await fs.chmod(this.dbPath, 0o600);
     } catch {
       // Ignore chmod failures on filesystems that do not support POSIX modes.
     }
+  }
+
+  /** @private */
+  applyMigrations() {
+    const db = this.requireDb();
+    const recordMigration = db.prepare(
+      `INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)`,
+    );
+    const nowIso = new Date(this.now()).toISOString();
+
+    recordMigration.run(1, "initial_core_schema", nowIso);
+
+    // Ensure existing pre-M7/pre-PQC databases gain new nullable columns cleanly without touching rows.
+    this.ensureColumn("vaults", "e2ee_json", "TEXT");
+    this.ensureColumn("files", "encrypted_meta", "TEXT");
+    this.ensureColumn("devices", "public_keys_json", "TEXT");
+    this.ensureColumn("devices", "key_verified_at", "TEXT");
+    recordMigration.run(2, "e2ee_pqc_columns_and_envelopes", nowIso);
+
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_pairings_vault_expires ON pairings(vault_id, expires_at);
+    `);
+    recordMigration.run(3, "pairing_validation_and_recovery_indexes", nowIso);
+  }
+
+  async getSchemaVersion() {
+    const row = this.requireDb()
+      .prepare(`SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations`)
+      .get();
+    return Number(row?.version ?? 0);
   }
 
   /** @private */
