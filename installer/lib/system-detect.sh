@@ -107,9 +107,11 @@ detect_os_info() {
 
   if [[ "$OS_ID" == "ubuntu" ]] && [[ "$OS_VERSION" == "22.04" || "$OS_VERSION" == "24.04" || "$OS_VERSION" == "26.04" ]]; then
     OS_SUPPORTED=1
+    # shellcheck disable=SC2034
     OS_SUPPORT_REASON="Supported Ubuntu LTS release (${OS_VERSION})"
   else
     OS_SUPPORTED=0
+    # shellcheck disable=SC2034
     OS_SUPPORT_REASON="Synora officially targets Ubuntu 22.04, 24.04, and 26.04 LTS (detected ${OS_ID} ${OS_VERSION})"
   fi
 }
@@ -229,7 +231,9 @@ collect_system_report() {
   TOTAL_RAM_MB=$(( TOTAL_RAM_KB / 1024 ))
   AVAIL_RAM_MB=$(( AVAIL_RAM_KB / 1024 ))
   SWAP_MB=$(( SWAP_KB / 1024 ))
+  # shellcheck disable=SC2034
   TOTAL_RAM_DISPLAY="$(format_ram_display "$TOTAL_RAM_MB")"
+  # shellcheck disable=SC2034
   AVAIL_RAM_DISPLAY="$(format_ram_display "$AVAIL_RAM_MB")"
   SWAP_DISPLAY="$(format_ram_display "$SWAP_MB")"
   CPU_CORES="$(detect_cpu_cores)"

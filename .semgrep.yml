@@ -1,0 +1,58 @@
+rules:
+  - id: synora-no-eval-or-dynamic-function
+    patterns:
+      - pattern-either:
+          - pattern: eval(...)
+          - pattern: new Function(...)
+    message: "Avoid dynamic code evaluation (eval / new Function)."
+    languages: [javascript, typescript]
+    severity: ERROR
+
+  - id: synora-no-innerhtml-assignment
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = $VAL
+          - pattern: $EL.outerHTML = $VAL
+    message: "Avoid raw innerHTML/outerHTML assignment in Obsidian UI; use Obsidian DOM helpers (createEl/empty)."
+    languages: [javascript, typescript]
+    severity: ERROR
+
+  - id: synora-no-disabled-tls-verification
+    patterns:
+      - pattern-either:
+          - pattern: "rejectUnauthorized: false"
+          - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+    message: "Never disable TLS certificate validation."
+    languages: [javascript, typescript]
+    severity: ERROR
+
+  - id: synora-no-plugin-child-process
+    patterns:
+      - pattern-either:
+          - pattern: import ... from "node:child_process"
+          - pattern: import ... from "child_process"
+          - pattern: require("child_process")
+          - pattern: require("node:child_process")
+    paths:
+      include:
+        - plugin/src/**
+    message: "Obsidian plugin source must stay pure cross-platform JS/TS without Node child_process calls."
+    languages: [javascript, typescript]
+    severity: ERROR
+
+  - id: synora-no-weak-random-in-crypto
+    patterns:
+      - pattern: Math.random(...)
+    paths:
+      include:
+        - "**/crypto*.ts"
+        - "**/crypto*.js"
+    message: "Use CSPRNG (crypto.randomBytes / crypto.getRandomValues) in cryptographic modules."
+    languages: [javascript, typescript]
+    severity: ERROR
+
+  - id: synora-no-unquoted-rm-rf
+    pattern: "rm -rf $TARGET"
+    message: "Inspect recursive deletions carefully; verify quoted non-empty path guards."
+    languages: [bash]
+    severity: WARNING

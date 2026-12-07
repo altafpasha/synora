@@ -1,0 +1,47 @@
+title = "Synora Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "synora-device-token"
+description = "Synora bearer device token (syn_dev_...)"
+regex = '''syn_dev_[a-fA-F0-9]{24,}'''
+tags = ["synora", "token", "secret"]
+
+[[rules]]
+id = "synora-api-key-assignment"
+description = "Hardcoded Synora 64-hex setup API key"
+regex = '''(?i)(SYNORA_API_KEY|apiKey)\s*[:=]\s*["']?[a-f0-9]{64}["']?'''
+tags = ["synora", "api-key", "secret"]
+
+[[rules]]
+id = "synora-couchdb-password-assignment"
+description = "Hardcoded non-placeholder CouchDB password"
+regex = '''COUCHDB_PASSWORD\s*[:=]\s*[^\s"'#$]{12,}'''
+tags = ["synora", "database", "secret"]
+
+[[rules]]
+id = "synora-cloudflare-tunnel-token"
+description = "Hardcoded Cloudflare Tunnel token"
+regex = '''CLOUDFLARE_TUNNEL_TOKEN\s*[:=]\s*[A-Za-z0-9_=-]{40,}'''
+tags = ["synora", "cloudflare", "secret"]
+
+[allowlist]
+description = "Allow synthetic deterministic test fixtures and documentation placeholders"
+paths = [
+  '''^server/test/.*\.js$''',
+  '''^plugin/test/.*\.ts$''',
+  '''^deployment/shared/configuration/.*\.env\.example$''',
+  '''^docs/security/.*\.md$''',
+  '''^\.github/workflows/.*\.yml$''',
+]
+regexes = [
+  '''0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef''',
+  '''0123456789abcdef0123456789abcdef''',
+  '''replace-with-.*''',
+  '''your-.*''',
+  '''example.*''',
+  '''test-placeholder-.*''',
+  '''syn_dev_legacy_token_preserved''',
+]

@@ -5,66 +5,62 @@ on:
     branches: ["**"]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  verify:
+  quality-and-tests:
+    uses: ./.github/workflows/reusable-quality-tests.yml
     permissions:
       contents: read
+    with:
+      upload_plugin_artifacts: ${{ github.event_name == 'push' }}
+
+  sast-and-secrets:
+    uses: ./.github/workflows/reusable-sast-secrets.yml
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+
+  infra-and-installer:
+    uses: ./.github/workflows/reusable-infra-installer.yml
+    permissions:
+      contents: read
+      security-events: write
+
+  security-summary:
+    name: DevSecOps Security Summary
+    needs: [quality-and-tests, sast-and-secrets, infra-and-installer]
+    if: always()
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Verify root and plugin manifest parity
+      - name: Publish consolidated security status
+        env:
+          RES_QUALITY: ${{ needs.quality-and-tests.result }}
+          RES_SAST: ${{ needs.sast-and-secrets.result }}
+          RES_INFRA: ${{ needs.infra-and-installer.result }}
         run: |
-          node -e '
-            const fs = require("node:fs");
-            const rootManifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
-            const pluginManifest = JSON.parse(fs.readFileSync("plugin/manifest.json", "utf8"));
-            if (JSON.stringify(rootManifest) !== JSON.stringify(pluginManifest)) {
-              throw new Error("manifest.json and plugin/manifest.json do not match");
-            }
-            const versions = JSON.parse(fs.readFileSync("versions.json", "utf8"));
-            if (versions[rootManifest.version] !== rootManifest.minAppVersion) {
-              throw new Error("versions.json missing entry for " + rootManifest.version);
-            }
-          '
-
-      - name: Build and test Obsidian plugin
-        working-directory: plugin
-        run: |
-          npm ci
-          npm run build
-          npm test
-
-      - name: Upload built Obsidian plugin artifacts
-        if: github.event_name == 'push'
-        uses: actions/upload-artifact@v4
-        with:
-          name: synora-plugin-build-${{ github.sha }}
-          path: |
-            plugin/main.js
-            manifest.json
-            plugin/styles.css
-          retention-days: 14
-
-      - name: Install and test Synora server
-        working-directory: server
-        run: |
-          npm ci
-          npm test
-
-      - name: Validate installer and Docker Compose files
-        run: |
-          bash -n docs/install.sh installer/install.sh installer/pair.sh installer/upgrade-to-standard.sh installer/backup-and-restore.sh installer/lib/system-detect.sh
-          SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com ACME_EMAIL=test@example.com COUCHDB_USER=synora COUCHDB_PASSWORD=testpass CLOUDFLARE_TUNNEL_TOKEN=test-token docker compose -f deployment/lite/docker-compose.yml --profile quick --profile named config --quiet
-          SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com ACME_EMAIL=test@example.com COUCHDB_USER=synora COUCHDB_PASSWORD=testpass CLOUDFLARE_TUNNEL_TOKEN=test-token docker compose -f deployment/standard/docker-compose.yml --profile quick --profile named --profile caddy config --quiet
+          {
+            echo "## Synora DevSecOps Security Summary"
+            echo ""
+            echo "| Gate | Result |"
+            echo "|---|---|"
+            echo "| Build, Unit, Integration & Security Tests | ${RES_QUALITY} |"
+            echo "| SAST (CodeQL, Semgrep), Gitleaks & Dependency Audit (npm + OSV) | ${RES_SAST} |"
+            echo "| Dockerfile (Hadolint), IaC (Trivy/Checkov), Installers & Actions (ShellCheck/actionlint/zizmor) | ${RES_INFRA} |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   tag:
-    needs: verify
+    needs: [quality-and-tests, sast-and-secrets, infra-and-installer]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip ci]')
     runs-on: ubuntu-latest
     permissions:
@@ -72,11 +68,11 @@ jobs:
     outputs:
       tag: ${{ steps.create_tag.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
 
@@ -109,7 +105,7 @@ jobs:
             node -e '
               const fs = require("node:fs");
               const next = process.argv[1];
-              for (const file of ["manifest.json", "plugin/manifest.json", "plugin/package.json"]) {
+              for (const file of ["manifest.json", "plugin/manifest.json", "plugin/package.json", "server/package.json"]) {
                 const obj = JSON.parse(fs.readFileSync(file, "utf8"));
                 obj.version = next;
                 fs.writeFileSync(file, JSON.stringify(obj, null, 2) + "\n");
@@ -120,13 +116,19 @@ jobs:
                 lock.packages[""].version = next;
               }
               fs.writeFileSync("plugin/package-lock.json", JSON.stringify(lock, null, 2) + "\n");
+              const srvLock = JSON.parse(fs.readFileSync("server/package-lock.json", "utf8"));
+              srvLock.version = next;
+              if (srvLock.packages && srvLock.packages[""]) {
+                srvLock.packages[""].version = next;
+              }
+              fs.writeFileSync("server/package-lock.json", JSON.stringify(srvLock, null, 2) + "\n");
               const rootManifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
               const versions = JSON.parse(fs.readFileSync("versions.json", "utf8"));
               versions[next] = rootManifest.minAppVersion;
               fs.writeFileSync("versions.json", JSON.stringify(versions, null, 2) + "\n");
             ' "${TARGET_VERSION}"
 
-            git add manifest.json plugin/manifest.json plugin/package.json plugin/package-lock.json versions.json
+            git add manifest.json plugin/manifest.json plugin/package.json plugin/package-lock.json server/package.json server/package-lock.json versions.json
             git commit -m "chore: bump plugin version to ${TARGET_VERSION} [skip ci]"
             git push origin HEAD:main
           fi
@@ -140,8 +142,11 @@ jobs:
     if: needs.tag.outputs.tag != ''
     permissions:
       contents: write
+      packages: write
       id-token: write
       attestations: write
+      security-events: write
+      actions: read
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.tag.outputs.tag }}

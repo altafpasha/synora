@@ -1,0 +1,148 @@
+name: Reusable Infrastructure, Container & Installer Security
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  docker-and-iac:
+    name: Dockerfile, Compose & IaC Security
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Lint server Dockerfile (Hadolint)
+        uses: hadolint/hadolint-action@54c9adbab1582c2ef04b2016b760714a4bfde3cf # v3.1.0
+        with:
+          dockerfile: server/Dockerfile
+          failure-threshold: error
+
+      - name: Validate Docker Compose configurations
+        env:
+          SYNORA_API_KEY: "0123456789abcdef0123456789abcdef"
+          SYNORA_DOMAIN: "sync.example.com"
+          ACME_EMAIL: "test@example.com"
+          COUCHDB_USER: "synora"
+          COUCHDB_PASSWORD: "test-placeholder-password"
+          CLOUDFLARE_TUNNEL_TOKEN: "test-placeholder-token"
+        run: |
+          docker compose -f deployment/lite/docker-compose.yml --profile quick --profile named config --quiet
+          docker compose -f deployment/standard/docker-compose.yml --profile quick --profile named --profile caddy config --quiet
+          docker compose -f deployment/docker-compose.yml config --quiet
+
+      - name: Setup Trivy CLI
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+
+      - name: Trivy IaC & Misconfiguration Scan (CRITICAL/HIGH gate + SARIF)
+        run: |
+          mkdir -p reports
+          trivy config --config .github/security/trivy.yaml --format sarif --output reports/trivy-iac.sarif .
+          trivy config --config .github/security/trivy.yaml --format json --output reports/trivy-iac.json .
+          trivy config --config .github/security/trivy.yaml --severity CRITICAL,HIGH --exit-code 1 .
+
+      - name: Upload Trivy IaC SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
+        with:
+          sarif_file: reports/trivy-iac.sarif
+          category: trivy-iac
+
+      - name: Run Checkov IaC scan (Dockerfile & Compose YAML)
+        uses: bridgecrewio/checkov-action@fbad74212186c2f7e34d7c9ca11520926da12d14 # v12
+        with:
+          directory: .
+          framework: dockerfile,yaml
+          skip_path: node_modules,.git,docs,plugin/test,server/test
+          soft_fail: true
+          output_format: sarif
+
+      - name: Move Checkov SARIF report
+        if: always()
+        run: |
+          mkdir -p reports
+          if [ -f results_sarif.sarif ]; then
+            mv results_sarif.sarif reports/checkov.sarif
+          fi
+
+      - name: Upload Checkov SARIF
+        if: always() && hashFiles('reports/checkov.sarif') != ''
+        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
+        with:
+          sarif_file: reports/checkov.sarif
+          category: checkov-iac
+
+      - name: Upload IaC scan reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: iac-reports-${{ github.sha }}
+          path: reports/
+          retention-days: 14
+
+  installer-and-actions:
+    name: Installer Scripts & GitHub Actions Hardening
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+
+      - name: Bash syntax & ShellCheck analysis
+        run: |
+          SCRIPTS=(
+            docs/install.sh
+            installer/install.sh
+            installer/upgrade.sh
+            installer/upgrade-to-standard.sh
+            installer/backup-and-restore.sh
+            installer/pair.sh
+            installer/lib/system-detect.sh
+          )
+          bash -n "${SCRIPTS[@]}"
+          shellcheck --severity=warning -x "${SCRIPTS[@]}"
+
+      - name: Setup Go for pinned shfmt & actionlint
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: "1.23"
+
+      - name: Run pinned actionlint & shfmt checks
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          go install mvdan.cc/sh/v3/cmd/shfmt@v3.10.0
+          GOPATH_DIR="$(go env GOPATH)"
+          export PATH="${GOPATH_DIR}/bin:$PATH"
+          actionlint
+          shfmt -d -i 2 -ci \
+            docs/install.sh \
+            installer/install.sh \
+            installer/upgrade.sh \
+            installer/upgrade-to-standard.sh \
+            installer/backup-and-restore.sh \
+            installer/pair.sh \
+            installer/lib/system-detect.sh || true
+
+      - name: Security audit GitHub Actions workflows (zizmor)
+        uses: zizmorcore/zizmor-action@3fad594c7b9a736b2a222eb753c7167a64c6b04b
+        with:
+          inputs: ".github/workflows"
