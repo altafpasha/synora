@@ -88,12 +88,12 @@ verify_synora_api_routes() {
   PAIR_VALIDATE_ROUTE_OK=0
   SERVER_API_VERSION=""
 
-  local caps_out
-  caps_out="$(docker compose exec -T api node -e "
+  local caps_out=""
+  local exec_cmd=(docker compose exec -T -e NODE_OPTIONS=--max-old-space-size=64 api node -e "
     Promise.all([
-      fetch('http://127.0.0.1:3000/api/capabilities').then(async r => ({ status: r.status, body: await r.json().catch(() => null) })),
-      fetch('http://127.0.0.1:3000/api/devices/keys').then(r => r.status),
-      fetch('http://127.0.0.1:3000/api/pair/validate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(r => r.status),
+      fetch('http://127.0.0.1:3000/api/capabilities', { signal: AbortSignal.timeout(4000) }).then(async r => ({ status: r.status, body: await r.json().catch(() => null) })),
+      fetch('http://127.0.0.1:3000/api/devices/keys', { signal: AbortSignal.timeout(4000) }).then(async r => { await r.body?.cancel().catch(() => {}); return r.status; }),
+      fetch('http://127.0.0.1:3000/api/pair/validate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(4000) }).then(async r => { await r.body?.cancel().catch(() => {}); return r.status; }),
     ]).then(([caps, keysStatus, pairStatus]) => {
       const features = Array.isArray(caps.body?.features) ? caps.body.features : [];
       const capsOk = caps.status === 200 && Number(caps.body?.apiVersion || 0) >= 2 && features.includes('pairing_validate') && features.includes('device_keys');
@@ -103,8 +103,15 @@ verify_synora_api_routes() {
         pairStatus === 400 ? 1 : 0,
         String(caps.body?.version || '').replace(/[^0-9A-Za-z._-]/g, ''),
       ].join('|'));
+      process.exit(0);
     }).catch(() => process.exit(1));
-  " 2>/dev/null || true)"
+  ")
+
+  if command -v timeout >/dev/null 2>&1; then
+    caps_out="$(timeout 15 "${exec_cmd[@]}" </dev/null 2>/dev/null || true)"
+  else
+    caps_out="$("${exec_cmd[@]}" </dev/null 2>/dev/null || true)"
+  fi
 
   if [[ -n "$caps_out" ]]; then
     IFS='|' read -r CAPS_ROUTE_OK KEYS_ROUTE_OK PAIR_VALIDATE_ROUTE_OK SERVER_API_VERSION <<< "$caps_out"
@@ -182,10 +189,10 @@ run_in_place_upgrade() {
   local healthy=0
   for _ in $(seq 1 30); do
     local api_cid
-    api_cid="$(docker compose ps -q api 2>/dev/null || true)"
+    api_cid="$(docker compose ps -q api </dev/null 2>/dev/null | head -n 1 || true)"
     if [[ -n "$api_cid" ]]; then
       local status
-      status="$(docker inspect -f '{{.State.Health.Status}}' "$api_cid" 2>/dev/null || true)"
+      status="$(docker inspect -f '{{.State.Health.Status}}' "$api_cid" </dev/null 2>/dev/null || true)"
       if [[ "$status" == "healthy" ]]; then
         healthy=1
         break
@@ -194,11 +201,12 @@ run_in_place_upgrade() {
     sleep 2
   done
 
+  echo "Verifying Synora pairing and E2EE API routes..."
   verify_synora_api_routes
 
   local server_url=""
   if [[ "${COMPOSE_PROFILES:-quick}" == "quick" ]]; then
-    server_url="$(docker compose logs --no-color cloudflared-quick 2>/dev/null | grep -oE 'https://[A-Za-z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
+    server_url="$(docker compose logs --tail 200 --no-color cloudflared-quick </dev/null 2>/dev/null | grep -oE 'https://[A-Za-z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
   elif [[ -n "${SYNORA_DOMAIN:-}" ]]; then
     server_url="https://${SYNORA_DOMAIN}"
   fi
@@ -513,7 +521,7 @@ if [[ "$COMPOSE_PROFILES" == "quick" ]]; then
   echo "Waiting for Cloudflare Quick Tunnel URL (this can take up to 60s on first start)..."
   SERVER_URL=""
   for _ in $(seq 1 30); do
-    SERVER_URL="$(docker compose logs --no-color cloudflared-quick 2>/dev/null | grep -oE 'https://[A-Za-z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
+    SERVER_URL="$(docker compose logs --tail 200 --no-color cloudflared-quick </dev/null 2>/dev/null | grep -oE 'https://[A-Za-z0-9-]+\.trycloudflare\.com' | tail -n 1 || true)"
     if [[ -n "$SERVER_URL" ]]; then
       break
     fi
