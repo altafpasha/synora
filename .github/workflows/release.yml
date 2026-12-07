@@ -4,6 +4,11 @@ on:
   push:
     tags:
       - "[0-9]+.[0-9]+.[0-9]+"
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -13,8 +18,13 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -24,7 +34,7 @@ jobs:
         run: |
           node -e '
             const fs = require("node:fs");
-            const tag = process.env.GITHUB_REF_NAME;
+            const tag = process.env.RELEASE_TAG;
             const rootManifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
             const pluginManifest = JSON.parse(fs.readFileSync("plugin/manifest.json", "utf8"));
             if (rootManifest.version !== tag || pluginManifest.version !== tag) {
@@ -41,8 +51,8 @@ jobs:
 
       - name: Package source archive and SHA256SUMS
         run: |
-          git archive --format=tar.gz --prefix="synora-${GITHUB_REF_NAME}/" -o "synora-${GITHUB_REF_NAME}.tar.gz" HEAD
-          sha256sum "synora-${GITHUB_REF_NAME}.tar.gz" plugin/main.js manifest.json plugin/styles.css > SHA256SUMS
+          git archive --format=tar.gz --prefix="synora-${RELEASE_TAG}/" -o "synora-${RELEASE_TAG}.tar.gz" "${RELEASE_TAG}"
+          sha256sum "synora-${RELEASE_TAG}.tar.gz" plugin/main.js manifest.json plugin/styles.css > SHA256SUMS
 
       - name: Attest Obsidian plugin build artifacts
         uses: actions/attest-build-provenance@v2
@@ -55,10 +65,11 @@ jobs:
       - name: Create GitHub Release with Obsidian plugin assets
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
           generate_release_notes: true
           files: |
             plugin/main.js
             manifest.json
             plugin/styles.css
-            synora-${{ github.ref_name }}.tar.gz
+            synora-${{ env.RELEASE_TAG }}.tar.gz
             SHA256SUMS
