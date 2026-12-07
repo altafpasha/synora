@@ -15,7 +15,13 @@ on:
         required: true
         type: string
 
-permissions: {}
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+  attestations: write
+  security-events: write
+  actions: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -34,6 +40,7 @@ jobs:
     uses: ./.github/workflows/reusable-sast-secrets.yml
     permissions:
       contents: read
+      actions: read
       security-events: write
     with:
       ref: ${{ inputs.tag || github.ref }}

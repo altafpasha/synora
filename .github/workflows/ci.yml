@@ -7,7 +7,8 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -25,6 +26,7 @@ jobs:
     uses: ./.github/workflows/reusable-sast-secrets.yml
     permissions:
       contents: read
+      actions: read
       security-events: write
 
   infra-and-installer:
@@ -144,6 +146,7 @@ jobs:
       id-token: write
       attestations: write
       security-events: write
+      actions: read
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.tag.outputs.tag }}
