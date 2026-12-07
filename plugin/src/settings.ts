@@ -5,8 +5,6 @@ import {
   PluginSettingTab,
   Setting,
   TextComponent,
-  type SettingDefinitionItem,
-  type SettingGroup,
 } from "obsidian";
 import type { AuditEventInfo, DeviceInfo, PairingStartResponse, VaultInfo } from "./api";
 import type SynoraPlugin from "./main";
@@ -151,45 +149,7 @@ export class SynoraSettingTab extends PluginSettingTab {
   }
 
   private rerender(): void {
-    if (typeof this.update === "function") {
-      this.update();
-    } else {
-      this.display();
-    }
-  }
-
-  private makeBlockHost(setting: Setting): HTMLElement {
-    setting.settingEl.empty();
-    setting.settingEl.addClass("synora-setting-block");
-    return setting.settingEl;
-  }
-
-  getControlValue(key: string): unknown {
-    if (key === "syncEnabled") {
-      return this.plugin.settings.syncEnabled;
-    }
-    if (key === "pqcEnabled") {
-      return this.plugin.settings.pqcEnabled;
-    }
-    if (key === "excludePatterns") {
-      return this.plugin.settings.syncState.excludePatterns.join(", ");
-    }
-    return undefined;
-  }
-
-  async setControlValue(key: string, value: unknown): Promise<void> {
-    if (key === "syncEnabled") {
-      await this.plugin.setSyncEnabled(Boolean(value));
-      return;
-    }
-    if (key === "pqcEnabled") {
-      this.plugin.settings.pqcEnabled = Boolean(value);
-      await this.plugin.saveSettings();
-      return;
-    }
-    if (key === "excludePatterns") {
-      await this.saveExcludePatternsInput(String(value ?? ""));
-    }
+    this.display();
   }
 
   private async saveExcludePatternsInput(rawValue: string): Promise<void> {
@@ -200,215 +160,6 @@ export class SynoraSettingTab extends PluginSettingTab {
     this.plugin.settings.syncState.excludePatterns =
       parsed.length > 0 ? parsed : getDefaultExcludePatterns(this.app.vault.configDir);
     await this.plugin.saveSettings();
-  }
-
-  getSettingDefinitions(): SettingDefinitionItem[] {
-    this.ensureUiSubscription();
-    const defaultConfigDir = this.getConfigDirPattern();
-
-    return [
-      {
-        type: "group",
-        id: "synora-intro",
-        items: [
-          {
-            name: "Synora overview",
-            searchable: false,
-            render: (setting) => {
-              const host = this.makeBlockHost(setting);
-              host.createEl("p", {
-                text: "Simple self-hosted sync for Obsidian across desktop, Android, and iOS.",
-                cls: "synora-setting-note",
-              });
-              if (!this.plugin.isConnected()) {
-                this.renderSetupWorkspace(host);
-              } else {
-                this.renderVaultSummaryCard(host);
-              }
-            },
-          },
-        ],
-      },
-      {
-        type: "group",
-        id: "synora-connected-security",
-        visible: () => this.plugin.isConnected(),
-        items: [
-          {
-            name: "Unlock vault encryption",
-            desc: "Syncing is paused until you enter the vault passphrase or approve this device.",
-            visible: () => this.plugin.isConnected() && this.plugin.isE2eeLocked(),
-            render: (setting) => {
-              this.configureUnlockSetting(setting);
-            },
-          },
-          {
-            name: "Enable end-to-end encryption",
-            desc: "Encrypt notes, attachments, and filenames before upload (set before syncing files).",
-            visible: () =>
-              this.plugin.isConnected() &&
-              !this.plugin.settings.vaultE2ee &&
-              Object.keys(this.plugin.settings.syncState.syncedFiles).length === 0,
-            render: (setting) => {
-              this.configureEnableE2eeSetting(setting);
-            },
-          },
-          {
-            name: "Conflict copies detected",
-            desc: "Synora preserved conflicting edits instead of overwriting your notes.",
-            visible: () => this.plugin.isConnected() && this.plugin.findConflictFiles().length > 0,
-            render: (setting) => {
-              this.configureConflictSetting(setting, this.plugin.findConflictFiles().length);
-            },
-          },
-          {
-            name: "Connection",
-            desc: "Verify HTTPS reachability and confirm this device credential is active.",
-            render: (setting) => {
-              this.configureConnectionSetting(setting);
-            },
-          },
-        ],
-      },
-      {
-        type: "group",
-        id: "synora-quantum-encryption",
-        heading: "Encryption & Key Exchange",
-        visible: () => this.plugin.isConnected(),
-        items: [
-          {
-            name: "Encryption overview",
-            searchable: false,
-            render: (setting) => {
-              const host = this.makeBlockHost(setting);
-              this.renderQuantumSafeSummary(host);
-            },
-          },
-          {
-            name: "Enable hybrid post-quantum key exchange",
-            desc: "Use ML-KEM-768 (FIPS 203) + X25519 hybrid encapsulation when provisioning device keys or rotating vault keys.",
-            control: {
-              type: "toggle",
-              key: "pqcEnabled",
-            },
-          },
-          {
-            name: "Upgrade vault to Quantum-Safe v2",
-            desc: "Upgrade legacy v1 encryption to ML-KEM-768 + X25519 + Argon2id recovery while preserving access to existing encrypted notes.",
-            visible: () =>
-              this.plugin.isConnected() &&
-              !this.plugin.isE2eeLocked() &&
-              Boolean(this.plugin.settings.vaultE2ee && this.plugin.settings.vaultE2ee.version !== 2),
-            render: (setting) => {
-              this.configureUpgradeToPqcSetting(setting);
-            },
-          },
-          {
-            name: "Key rotation & recovery setup",
-            desc: "Rotate the vault epoch key (excluding revoked devices) or update your Argon2id passphrase/recovery key.",
-            visible: () =>
-              this.plugin.isConnected() &&
-              !this.plugin.isE2eeLocked() &&
-              this.plugin.settings.vaultE2ee?.version === 2,
-            render: (setting) => {
-              this.configureKeyRotationSetting(setting);
-            },
-          },
-        ],
-      },
-      {
-        type: "group",
-        id: "synora-vault-sync",
-        heading: "Vault synchronization",
-        visible: () => this.plugin.isConnected(),
-        items: [
-          {
-            name: "Automatic sync",
-            desc: "Sync Markdown notes and attachments incrementally; conflicting edits are saved as separate conflict copies. Changes recover automatically when Obsidian returns online or to the foreground.",
-            control: {
-              type: "toggle",
-              key: "syncEnabled",
-            },
-          },
-          {
-            name: "Sync now",
-            desc: "Run an immediate incremental upload and download pass.",
-            render: (setting) => {
-              this.configureSyncNowSetting(setting);
-            },
-          },
-          {
-            name: "Excluded paths",
-            desc: `Comma-separated folders or filenames excluded from sync (${defaultConfigDir} is excluded by default).`,
-            control: {
-              type: "text",
-              key: "excludePatterns",
-              placeholder: `${defaultConfigDir}, .git/, .trash/`,
-            },
-          },
-        ],
-      },
-      {
-        type: "group",
-        id: "synora-pairing",
-        heading: "Pair another device",
-        visible: () => this.plugin.isConnected(),
-        items: [
-          {
-            name: "QR code enrollment",
-            desc: "Generates a single-use, 5-minute pairing code. Never includes permanent secrets or encryption keys.",
-            render: (setting, group) => {
-              return this.configurePairingSection(setting, group);
-            },
-          },
-        ],
-      },
-      {
-        type: "group",
-        id: "synora-devices",
-        heading: "Registered devices",
-        visible: () => this.plugin.isConnected(),
-        items: [
-          {
-            name: "Devices in this vault",
-            desc: "Inspect device status, approve paired devices, or revoke lost/compromised devices.",
-            render: (setting, group) => {
-              this.configureDevicesSection(setting, group);
-            },
-          },
-        ],
-      },
-      {
-        type: "group",
-        id: "synora-audit",
-        heading: "Security & audit log",
-        visible: () => this.plugin.isConnected(),
-        items: [
-          {
-            name: "Recent vault security events",
-            desc: "Shows vault creation, E2EE activation, pairing, and revocation events (no secrets or note contents).",
-            render: (setting, group) => {
-              this.configureAuditSection(setting, group);
-            },
-          },
-        ],
-      },
-      {
-        type: "group",
-        id: "synora-diagnostics",
-        heading: "Sync diagnostics",
-        visible: () => this.plugin.isConnected(),
-        items: [
-          {
-            name: "Recent sync events & queue",
-            desc: "Diagnostic log of file events, queue operations, uploads, and downloads (never includes tokens or note text).",
-            render: (setting, group) => {
-              this.configureDiagnosticsSection(setting, group);
-            },
-          },
-        ],
-      },
-    ];
   }
 
   display(): void {
@@ -432,8 +183,8 @@ export class SynoraSettingTab extends PluginSettingTab {
   }
 
   /**
-   * Self-contained setup workspace used identically by both `getSettingDefinitions` and `display`,
-   * switching between Pair and Create panels directly in DOM so Android/iOS WebViews never lose fields.
+   * Self-contained setup workspace rendered inside `display()`,
+   * switching between Pair and Create panels directly in DOM so Desktop, Android, and iOS WebViews never lose fields.
    */
   private renderSetupWorkspace(containerEl: HTMLElement): void {
     const modeRow = containerEl.createDiv({ cls: "synora-mode-tabs" });
@@ -1306,10 +1057,9 @@ export class SynoraSettingTab extends PluginSettingTab {
 
   private configurePairingSection(
     setting: Setting,
-    hostParent: HTMLElement | SettingGroup,
+    containerEl: HTMLElement,
   ): () => void {
-    const parentEl = "listEl" in hostParent ? hostParent.listEl : hostParent;
-    const pairingHost = parentEl.createDiv({ cls: "synora-pairing-host" });
+    const pairingHost = containerEl.createDiv({ cls: "synora-pairing-host" });
 
     const renderActive = (pairing: PairingStartResponse) => {
       this.cleanupPairingTimer?.();
@@ -1325,13 +1075,19 @@ export class SynoraSettingTab extends PluginSettingTab {
       });
     };
 
-    setting.addButton((button) =>
+    setting.addButton((button) => {
+      button.buttonEl.type = "button";
       button
         .setButtonText(this.activePairing ? "Regenerate QR code" : "Generate QR code")
         .setCta()
         .onClick(async () => {
           button.setButtonText("Generating...");
           button.setDisabled(true);
+          pairingHost.empty();
+          pairingHost.createEl("p", {
+            text: "Generating short-lived 5-minute pairing QR code...",
+            cls: "synora-setting-note",
+          });
           try {
             const pairing = await this.plugin.startPairingSession();
             this.activePairing = pairing;
@@ -1346,8 +1102,8 @@ export class SynoraSettingTab extends PluginSettingTab {
             button.setButtonText(this.activePairing ? "Regenerate QR code" : "Generate QR code");
             button.setDisabled(false);
           }
-        }),
-    );
+        });
+    });
 
     if (this.activePairing) {
       renderActive(this.activePairing);
@@ -1361,12 +1117,12 @@ export class SynoraSettingTab extends PluginSettingTab {
 
   private configureDevicesSection(
     setting: Setting,
-    hostParent: HTMLElement | SettingGroup,
+    containerEl: HTMLElement,
   ): void {
-    const parentEl = "listEl" in hostParent ? hostParent.listEl : hostParent;
-    const deviceListHost = parentEl.createDiv({ cls: "synora-devices-host" });
+    const deviceListHost = containerEl.createDiv({ cls: "synora-devices-host" });
 
-    setting.addButton((button) =>
+    setting.addButton((button) => {
+      button.buttonEl.type = "button";
       button.setButtonText("Refresh").onClick(async () => {
         button.setDisabled(true);
         button.setButtonText("Refreshing...");
@@ -1376,34 +1132,33 @@ export class SynoraSettingTab extends PluginSettingTab {
           button.setDisabled(false);
           button.setButtonText("Refresh");
         }
-      }),
-    );
+      });
+    });
 
     void this.loadDeviceList(deviceListHost);
   }
 
   private configureAuditSection(
     setting: Setting,
-    hostParent: HTMLElement | SettingGroup,
+    containerEl: HTMLElement,
   ): void {
-    const parentEl = "listEl" in hostParent ? hostParent.listEl : hostParent;
-    const auditHost = parentEl.createDiv();
+    const auditHost = containerEl.createDiv();
 
-    setting.addButton((button) =>
+    setting.addButton((button) => {
+      button.buttonEl.type = "button";
       button.setButtonText("Refresh").onClick(async () => {
         await this.loadAuditLog(auditHost);
-      }),
-    );
+      });
+    });
 
     void this.loadAuditLog(auditHost);
   }
 
   private configureDiagnosticsSection(
     setting: Setting,
-    hostParent: HTMLElement | SettingGroup,
+    containerEl: HTMLElement,
   ): void {
-    const parentEl = "listEl" in hostParent ? hostParent.listEl : hostParent;
-    const diagHost = parentEl.createDiv();
+    const diagHost = containerEl.createDiv();
 
     setting
       .addButton((button) =>

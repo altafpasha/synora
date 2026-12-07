@@ -21,22 +21,6 @@
   display: none !important;
 }
 
-/* Override Obsidian desktop & mobile .setting-item flex layout for block containers */
-.setting-item.synora-setting-block,
-.is-mobile .setting-item.synora-setting-block,
-.setting-items > .synora-setting-block {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-  border-top: none;
-  padding: var(--size-4-2, 8px) 0;
-}
-
-.setting-item.synora-setting-block > .setting-item-info {
-  display: none;
-}
-
 /* Mode switcher tabs */
 .synora-mode-tabs {
   display: flex;
@@ -442,6 +426,10 @@
 
 .synora-e2ee-create-options {
   width: 100%;
+}
+
+.synora-e2ee-create-options .setting-item {
+  padding-inline: 0;
 }
 
 .synora-pair-divider {
