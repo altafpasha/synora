@@ -615,46 +615,83 @@ export class QrScanModal extends Modal {
 
     const canvas = createEl("canvas");
 
-    // Keep file input attached inside contentEl so Android WebViews reliably emit change events.
-    const fileInput = contentEl.createEl("input", {
-      type: "file",
-      cls: "synora-hidden",
-      attr: {
-        accept: "image/*",
-        capture: "environment",
-      },
-    });
-    fileInput.addEventListener("change", async () => {
-      const file = fileInput.files?.[0];
-      fileInput.value = "";
+    const handleSelectedFile = async (input: HTMLInputElement) => {
+      const file = input.files?.[0];
+      input.value = "";
       if (!file) return;
+      statusEl.setText("Decoding QR code from image...");
+      statusEl.removeClass("synora-text-error");
       try {
         const decoded = await decodeQrFromImageFile(file);
         if (!decoded) {
-          new Notice("No QR code detected in that image. Try moving closer or pasting the code.");
+          const msg = "No QR code detected in that image. Try cropping closer or pasting the pairing link.";
+          statusEl.setText(msg);
+          statusEl.addClass("synora-text-error");
+          new Notice(msg);
           return;
         }
         const parsed = parsePairingInput(decoded);
         if (!parsed) {
-          new Notice("Scanned QR code is not a valid Synora pairing payload.");
+          const msg = "Scanned QR code is not a valid Synora pairing payload.";
+          statusEl.setText(msg);
+          statusEl.addClass("synora-text-error");
+          new Notice(msg);
           return;
         }
         this.stopCamera();
         this.onScanned(decoded);
         this.close();
       } catch {
-        new Notice("Could not read QR code from that image.");
+        const msg = "Could not read QR code from that image.";
+        statusEl.setText(msg);
+        statusEl.addClass("synora-text-error");
+        new Notice(msg);
       }
+    };
+
+    const uploadCard = contentEl.createDiv({ cls: "synora-summary-card" });
+    uploadCard.createDiv({
+      text: "Upload QR image / screenshot or use camera",
+      cls: "synora-summary-title",
+    });
+    uploadCard.createEl("p", {
+      text: "If Obsidian Mobile blocks live camera access, choose a QR screenshot/image from your device, take a photo with your camera app, or scan the QR with your phone's Camera app / Google Lens.",
+      cls: "synora-field-desc",
     });
 
-    new Setting(contentEl)
-      .setName("Or capture / choose QR image")
-      .setDesc("Use your camera app or select a QR screenshot if live camera preview is unavailable.")
-      .addButton((btn) =>
-        btn.setButtonText("Choose / take photo").onClick(() => {
-          fileInput.click();
-        }),
-      );
+    const uploadActions = uploadCard.createDiv({ cls: "synora-pairing-actions" });
+
+    // Direct user-tapped <label> + transparent <input type="file"> (no display:none, no programmatic .click())
+    const chooseLabel = uploadActions.createEl("label", {
+      cls: "mod-cta synora-file-picker-btn",
+    });
+    chooseLabel.createSpan({ text: "Choose QR image / screenshot" });
+    const galleryInput = chooseLabel.createEl("input", {
+      type: "file",
+      cls: "synora-file-picker-input",
+      attr: {
+        accept: "image/*,.png,.jpg,.jpeg,.webp",
+      },
+    });
+    galleryInput.addEventListener("change", () => {
+      void handleSelectedFile(galleryInput);
+    });
+
+    const photoLabel = uploadActions.createEl("label", {
+      cls: "synora-file-picker-btn synora-file-picker-btn--secondary",
+    });
+    photoLabel.createSpan({ text: "Take photo" });
+    const cameraInput = photoLabel.createEl("input", {
+      type: "file",
+      cls: "synora-file-picker-input",
+      attr: {
+        accept: "image/*",
+        capture: "environment",
+      },
+    });
+    cameraInput.addEventListener("change", () => {
+      void handleSelectedFile(cameraInput);
+    });
 
     let manualPayload = "";
     new Setting(contentEl)
@@ -685,15 +722,22 @@ export class QrScanModal extends Modal {
 
     if (!navigator.mediaDevices?.getUserMedia) {
       videoEl.addClass("synora-hidden");
-      statusEl.setText("Live camera preview is unavailable here. Use 'Choose / take photo' or paste the code below.");
+      statusEl.setText("Live camera preview is unavailable in Obsidian Mobile. Use 'Choose QR image / screenshot', scan with your phone's Camera app, or paste the link below.");
       return;
     }
 
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false,
-      });
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false,
+        });
+      } catch {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        });
+      }
       if (this.closed) {
         this.stopCamera();
         return;
@@ -719,7 +763,7 @@ export class QrScanModal extends Modal {
       }, 160);
     } catch {
       videoEl.addClass("synora-hidden");
-      statusEl.setText("Camera permission denied or unavailable. Use 'Choose / take photo' or paste the pairing code below.");
+      statusEl.setText("Live camera access is blocked by the app or denied. Use 'Choose QR image / screenshot', scan with your phone's Camera app, or paste the pairing link below.");
     }
   }
 

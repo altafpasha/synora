@@ -8,7 +8,7 @@ import {
   normalizeAndValidateServerUrl,
   parsePairingInput,
 } from "../src/pairing.ts";
-import { decodeQrFromRgba } from "../src/qr-scanner.ts";
+import { boostContrastRgba, decodeQrFromRgba } from "../src/qr-scanner.ts";
 import {
   createE2eeVaultConfig,
   createPqcVaultConfig,
@@ -118,5 +118,31 @@ describe("Synora plugin pairing helpers", () => {
       const decoded = decodeQrFromRgba(rgba, size, size);
       assert.equal(decoded, uri);
     }
+  });
+
+  it("recovers low-contrast QR image pixels via contrast normalization", () => {
+    const uri = buildPairingUri({
+      serverUrl: "https://sync.example.com",
+      pairingCode: "7K9M-P2QR-VW4X",
+      expiresAt: "2026-12-04T18:05:00.000Z",
+      vaultName: "sec_brain",
+    });
+    const matrix = createQrMatrix(uri);
+    const scale = 6;
+    const size = matrix.length * scale;
+    const lowContrast = new Uint8ClampedArray(size * size * 4);
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const isModule = matrix[Math.floor(y / scale)][Math.floor(x / scale)];
+        const color = isModule ? 115 : 155; // washed-out screen photo
+        const idx = (y * size + x) * 4;
+        lowContrast[idx] = color;
+        lowContrast[idx + 1] = color;
+        lowContrast[idx + 2] = color;
+        lowContrast[idx + 3] = 255;
+      }
+    }
+    const boosted = boostContrastRgba(lowContrast);
+    assert.equal(decodeQrFromRgba(boosted, size, size), uri);
   });
 });
