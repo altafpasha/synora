@@ -259,6 +259,10 @@ describe("Synora AI Connect — Phase 1 OAuth 2.1 Foundation", () => {
     assert.equal(authGet.statusCode, 200);
     assert.match(authGet.headers["content-type"], /text\/html/);
     assert.equal(authGet.headers["x-frame-options"], "DENY");
+    assert.match(authGet.body, /class="glass-card"/);
+    assert.match(authGet.body, /backdrop-filter:\s*blur/);
+    assert.match(authGet.body, /@media \(max-width: 560px\)/);
+    assert.match(authGet.body, /viewport-fit=cover/);
     const csrfToken = extractCsrfFromHtml(authGet.body);
 
     // Reject form POST with missing/bad CSRF token

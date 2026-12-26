@@ -177,16 +177,28 @@ function renderConsentHtml({
   errorMessage = "",
 }) {
   const redirectOrigin = new URL(redirectUri).origin;
+  const providerLabel =
+    client.provider === "chatgpt"
+      ? "ChatGPT"
+      : client.provider === "claude"
+        ? "Claude"
+        : client.provider === "mcp"
+          ? "MCP Client"
+          : client.provider || "OAuth Client";
+
   const scopeRows = ALL_AI_SCOPES.map((scope) => {
     const def = AI_SCOPE_DEFINITIONS[scope];
     const requested = requestedScopes.includes(scope);
     const checked = !def.isWrite && requested ? "checked" : "";
     const badge = def.isWrite
-      ? '<span class="badge badge-write">Write (requires opt-in)</span>'
-      : '<span class="badge badge-read">Read-only</span>';
+      ? '<span class="pill pill-write">Write &middot; Opt-in</span>'
+      : '<span class="pill pill-read">Read-only</span>';
     return `<label class="check-row">
       <input type="checkbox" name="scopes" value="${escapeHtml(scope)}" ${checked}>
-      <span><strong>${escapeHtml(scope)}</strong> ${badge}<small>${escapeHtml(def.label)}</small></span>
+      <span class="check-copy">
+        <span class="check-title"><code>${escapeHtml(scope)}</code> ${badge}</span>
+        <small>${escapeHtml(def.label)}</small>
+      </span>
     </label>`;
   }).join("");
 
@@ -195,100 +207,471 @@ function renderConsentHtml({
         .map(
           (v, idx) => `<label class="check-row">
         <input type="checkbox" name="vaultIds" value="${escapeHtml(v.id)}" ${idx === 0 ? "checked" : ""}>
-        <span><strong>${escapeHtml(v.name)}</strong> <small>${v.e2ee ? "E2EE Enabled (local executor only)" : "Standard Vault"}</small></span>
+        <span class="check-copy">
+          <span class="check-title"><strong>${escapeHtml(v.name)}</strong> ${v.e2ee ? '<span class="pill pill-lime">E2EE</span>' : '<span class="pill">Standard</span>'}</span>
+          <small>${v.e2ee ? "Zero-knowledge vault &middot; executes locally on Obsidian" : "Standard vault &middot; executes locally on Obsidian"}</small>
+        </span>
       </label>`,
         )
         .join("")
-    : `<p class="muted">No vaults found yet. Create or pair a vault in Obsidian first.</p>`;
+    : `<p class="muted empty-note">No vaults found yet. Create or pair a vault in Obsidian first.</p>`;
 
   const errorBanner = errorMessage
-    ? `<div class="alert alert-error" role="alert">${escapeHtml(errorMessage)}</div>`
+    ? `<div class="alert alert-error" role="alert"><strong>Authorization Error:</strong> ${escapeHtml(errorMessage)}</div>`
     : "";
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Authorize AI Connection — Synora</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Authorize AI Connection &mdash; Synora</title>
   <style>
-    :root { color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; padding: 24px 16px; background: #0f172a; color: #e2e8f0; display: flex; justify-content: center; }
-    .card { width: 100%; max-width: 560px; background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 24px; box-sizing: border-box; }
-    h1 { margin: 0 0 8px; font-size: 1.35rem; }
-    p { margin: 0 0 14px; color: #cbd5e1; line-height: 1.45; font-size: 0.94rem; }
-    .meta { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px; margin-bottom: 16px; font-size: 0.9rem; }
-    .meta div { margin: 4px 0; }
-    .alert { border-radius: 10px; padding: 12px; margin-bottom: 16px; font-size: 0.9rem; line-height: 1.4; }
-    .alert-warn { background: #422006; border: 1px solid #a16207; color: #fde68a; }
-    .alert-error { background: #450a0a; border: 1px solid #b91c1c; color: #fecaca; }
-    fieldset { border: 1px solid #334155; border-radius: 10px; padding: 12px 14px; margin: 0 0 16px; }
-    legend { padding: 0 6px; font-weight: 600; font-size: 0.92rem; }
-    .check-row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
-    .check-row small { display: block; color: #94a3b8; font-size: 0.82rem; margin-top: 2px; }
-    .badge { display: inline-block; font-size: 0.72rem; padding: 1px 6px; border-radius: 999px; margin-left: 6px; }
-    .badge-read { background: #0c4a6e; color: #bae6fd; }
-    .badge-write { background: #7c2d12; color: #fed7aa; }
-    label.field { display: block; margin-bottom: 12px; font-size: 0.9rem; }
-    input[type="text"], input[type="password"] { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; font-size: 0.95rem; }
-    .actions { display: flex; gap: 10px; margin-top: 18px; }
-    button { flex: 1; padding: 11px 16px; border-radius: 8px; border: 0; font-weight: 600; cursor: pointer; font-size: 0.95rem; }
-    .btn-primary { background: #38bdf8; color: #0f172a; }
-    .btn-secondary { background: #334155; color: #e2e8f0; }
-    .muted { color: #94a3b8; font-size: 0.86rem; }
+    :root {
+      color-scheme: dark;
+      --bg-outer: #0d0d0d;
+      --bg-glass: rgba(23, 23, 25, 0.74);
+      --bg-panel: rgba(12, 12, 14, 0.62);
+      --bg-input: rgba(10, 10, 12, 0.85);
+      --lime: #b5ff00;
+      --lime-hover: #c8ff3d;
+      --lime-dim: rgba(181, 255, 0, 0.14);
+      --lime-border: rgba(181, 255, 0, 0.45);
+      --text: #f7f7f5;
+      --text-secondary: #b8b8b2;
+      --text-muted: #84847e;
+      --text-dark: #121212;
+      --border: rgba(255, 255, 255, 0.11);
+      --border-soft: rgba(255, 255, 255, 0.07);
+      --border-dotted: rgba(255, 255, 255, 0.2);
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; min-height: 100%; overflow-x: hidden; }
+    body {
+      font-family: var(--font-sans);
+      color: var(--text);
+      background-color: var(--bg-outer);
+      background-image:
+        radial-gradient(640px circle at 12% 8%, rgba(181, 255, 0, 0.15), transparent 60%),
+        radial-gradient(560px circle at 88% 92%, rgba(56, 189, 248, 0.10), transparent 62%),
+        radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+      background-size: auto, auto, 24px 24px;
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: max(20px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(28px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    }
+    .shell {
+      width: 100%;
+      max-width: 600px;
+      margin: auto 0;
+    }
+    .glass-card {
+      width: 100%;
+      background: var(--bg-glass);
+      backdrop-filter: blur(22px) saturate(145%);
+      -webkit-backdrop-filter: blur(22px) saturate(145%);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 26px;
+      box-shadow:
+        0 26px 64px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    }
+    .brand-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 16px;
+      margin-bottom: 18px;
+      border-bottom: 1px dashed var(--border-dotted);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+    }
+    .brand-logo {
+      width: 30px;
+      height: 30px;
+      flex-shrink: 0;
+      display: block;
+    }
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      line-height: 1.35;
+      white-space: nowrap;
+    }
+    .pill-lime {
+      border-color: var(--lime-border);
+      background: var(--lime-dim);
+      color: var(--lime);
+    }
+    .pill-read {
+      border-color: rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.10);
+      color: #bae6fd;
+    }
+    .pill-write {
+      border-color: rgba(251, 146, 60, 0.40);
+      background: rgba(251, 146, 60, 0.12);
+      color: #fed7aa;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(1.35rem, 4vw, 1.65rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+    .lead {
+      margin: 0 0 18px;
+      color: var(--text-secondary);
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+    .lead strong { color: var(--text); }
+    .meta {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 14px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .meta-item { min-width: 0; }
+    .meta-item--full { grid-column: 1 / -1; }
+    .meta-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+    .meta-value {
+      font-size: 0.85rem;
+      color: var(--text);
+      font-family: var(--font-mono);
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .alert {
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      font-size: 0.88rem;
+      line-height: 1.48;
+      border: 1px solid var(--border);
+    }
+    .alert-warn {
+      background: rgba(181, 255, 0, 0.06);
+      border-color: rgba(181, 255, 0, 0.25);
+      color: #e4e4df;
+    }
+    .alert-warn strong { color: var(--lime); }
+    .alert-error {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(248, 113, 113, 0.45);
+      color: #fecaca;
+    }
+    fieldset {
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin: 0 0 14px;
+      min-width: 0;
+    }
+    legend {
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-weight: 600;
+      font-size: 0.76rem;
+      letter-spacing: 0.02em;
+      color: var(--text);
+    }
+    label.field {
+      display: block;
+      margin-top: 6px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+    input[type="text"],
+    input[type="password"] {
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: 8px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 16px;
+      letter-spacing: 0.02em;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    input[type="text"]:focus,
+    input[type="password"]:focus {
+      outline: none;
+      border-color: var(--lime);
+      box-shadow: 0 0 0 3px rgba(181, 255, 0, 0.16);
+    }
+    input::placeholder { color: var(--text-muted); font-size: 0.9rem; }
+    details.admin-fallback {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border-dotted);
+    }
+    details.admin-fallback summary {
+      cursor: pointer;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      list-style: none;
+      user-select: none;
+    }
+    details.admin-fallback summary:hover { color: var(--text-secondary); }
+    .check-list { display: grid; gap: 8px; margin-top: 6px; }
+    .check-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      padding: 10px 12px;
+      min-height: 46px;
+      border-radius: 12px;
+      border: 1px solid var(--border-soft);
+      background: rgba(255, 255, 255, 0.025);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .check-row:hover {
+      border-color: var(--border);
+      background: rgba(255, 255, 255, 0.045);
+    }
+    .check-row:has(input:checked) {
+      border-color: rgba(181, 255, 0, 0.38);
+      background: rgba(181, 255, 0, 0.06);
+    }
+    .check-row input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin: 2px 0 0;
+      flex-shrink: 0;
+      accent-color: var(--lime);
+      cursor: pointer;
+    }
+    .check-copy { min-width: 0; flex: 1; }
+    .check-title {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.88rem;
+      color: var(--text);
+    }
+    .check-title code {
+      font-family: var(--font-mono);
+      font-size: 0.83rem;
+      font-weight: 600;
+    }
+    .check-row small {
+      display: block;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      line-height: 1.4;
+      margin-top: 3px;
+    }
+    .muted {
+      margin: 4px 0 10px;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+    .empty-note { margin-bottom: 0; }
+    .actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 18px;
+    }
+    button {
+      flex: 1;
+      min-height: 46px;
+      padding: 12px 18px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      font-family: var(--font-sans);
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    button:active { transform: scale(0.99); }
+    .btn-primary {
+      background: var(--lime);
+      color: var(--text-dark);
+      font-weight: 700;
+      box-shadow: 0 10px 26px rgba(181, 255, 0, 0.22);
+    }
+    .btn-primary:hover {
+      background: var(--lime-hover);
+      box-shadow: 0 12px 30px rgba(181, 255, 0, 0.30);
+    }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: var(--border);
+      color: var(--text);
+    }
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+    .footer-note {
+      margin-top: 14px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+    @media (max-width: 560px) {
+      .glass-card {
+        padding: 18px 15px;
+        border-radius: 20px;
+      }
+      .meta {
+        grid-template-columns: 1fr;
+        padding: 12px;
+      }
+      fieldset {
+        padding: 12px;
+        border-radius: 14px;
+      }
+      .actions {
+        flex-direction: column-reverse;
+        gap: 10px;
+      }
+      button { width: 100%; }
+    }
   </style>
 </head>
 <body>
-  <main class="card">
-    <h1>Authorize AI Connection</h1>
-    <p><strong>${escapeHtml(client.name)}</strong> is requesting MCP access to your Synora Obsidian vaults.</p>
-    <div class="meta">
-      <div><strong>Client ID:</strong> <code>${escapeHtml(client.id)}</code></div>
-      <div><strong>Provider:</strong> ${escapeHtml(client.provider)}</div>
-      <div><strong>Redirect Origin:</strong> <code>${escapeHtml(redirectOrigin)}</code></div>
-    </div>
-    <div class="alert alert-warn">
-      <strong>Privacy &amp; E2EE Notice:</strong> Synora keeps encryption keys on your Obsidian device and executes commands locally. However, once authorized, any note content you ask this AI assistant to read or write will be shared with that AI provider.
-    </div>
-    ${errorBanner}
-    <form method="POST" action="/oauth/authorize">
-      <input type="hidden" name="csrfToken" value="${escapeHtml(csrfToken)}">
-      <input type="hidden" name="client_id" value="${escapeHtml(client.id)}">
-      <input type="hidden" name="redirect_uri" value="${escapeHtml(redirectUri)}">
-      <input type="hidden" name="state" value="${escapeHtml(state)}">
-      <input type="hidden" name="code_challenge" value="${escapeHtml(codeChallenge)}">
-      <input type="hidden" name="code_challenge_method" value="${escapeHtml(codeChallengeMethod)}">
-      <input type="hidden" name="response_type" value="code">
-
-      <fieldset>
-        <legend>1. Verify Owner Authorization</legend>
-        <label class="field">
-          AI Approval Code (generated in Obsidian &rarr; Synora &rarr; AI Connections)
-          <input type="text" name="approvalCode" placeholder="AI-XXXX-YYYY-ZZZZ" autocomplete="one-time-code">
-        </label>
-        <label class="field">
-          Or Server Setup Key (for headless/admin authorization)
-          <input type="password" name="adminKey" placeholder="Optional if using an Approval Code" autocomplete="off">
-        </label>
-      </fieldset>
-
-      <fieldset>
-        <legend>2. Select Authorized Vault(s)</legend>
-        <p class="muted">When using an Approval Code, access is strictly scoped to that code's vault.</p>
-        ${vaultRows}
-      </fieldset>
-
-      <fieldset>
-        <legend>3. Permissions (Read-only by default)</legend>
-        ${scopeRows}
-      </fieldset>
-
-      <div class="actions">
-        <button type="submit" name="decision" value="deny" class="btn-secondary">Deny</button>
-        <button type="submit" name="decision" value="approve" class="btn-primary">Authorize Connection</button>
+  <div class="shell">
+    <main class="glass-card">
+      <div class="brand-bar">
+        <div class="brand">
+          <svg class="brand-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Synora logo">
+            <rect x="2" y="2" width="60" height="60" rx="16" fill="#111111" stroke="#2d2d2d" stroke-width="1.5"/>
+            <circle cx="32" cy="32" r="21" stroke="#3a3a3a" stroke-width="1.2" stroke-dasharray="2.5 3.5"/>
+            <circle cx="32" cy="32" r="14" stroke="#f5f5f3" stroke-width="1.4" stroke-opacity="0.72"/>
+            <circle cx="32" cy="32" r="7.5" fill="#B5FF00"/>
+            <circle cx="49" cy="21" r="2.6" fill="#B5FF00"/>
+            <circle cx="15" cy="43" r="2.2" fill="#B5FF00"/>
+          </svg>
+          <span>Synora</span>
+        </div>
+        <div class="pill-row">
+          <span class="pill pill-lime">AI Connect</span>
+          <span class="pill">OAuth 2.1 &middot; PKCE S256</span>
+        </div>
       </div>
-    </form>
-  </main>
+
+      <h1>Authorize AI Connection</h1>
+      <p class="lead"><strong>${escapeHtml(client.name)}</strong> is requesting MCP access to search, read, or edit notes through your local Obsidian executor.</p>
+
+      <div class="meta">
+        <div class="meta-item">
+          <span class="meta-label">Provider</span>
+          <span class="meta-value">${escapeHtml(providerLabel)}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Client ID</span>
+          <span class="meta-value">${escapeHtml(client.id)}</span>
+        </div>
+        <div class="meta-item meta-item--full">
+          <span class="meta-label">Redirect Origin</span>
+          <span class="meta-value">${escapeHtml(redirectOrigin)}</span>
+        </div>
+      </div>
+
+      <div class="alert alert-warn">
+        <strong>Privacy &amp; E2EE Notice:</strong> Synora keeps encryption keys on your Obsidian device and executes commands locally. However, once authorized, any note content you ask this AI assistant to process will be shared with that AI provider.
+      </div>
+      ${errorBanner}
+
+      <form method="POST" action="/oauth/authorize">
+        <input type="hidden" name="csrfToken" value="${escapeHtml(csrfToken)}">
+        <input type="hidden" name="client_id" value="${escapeHtml(client.id)}">
+        <input type="hidden" name="redirect_uri" value="${escapeHtml(redirectUri)}">
+        <input type="hidden" name="state" value="${escapeHtml(state)}">
+        <input type="hidden" name="code_challenge" value="${escapeHtml(codeChallenge)}">
+        <input type="hidden" name="code_challenge_method" value="${escapeHtml(codeChallengeMethod)}">
+        <input type="hidden" name="response_type" value="code">
+
+        <fieldset>
+          <legend>1. Verify Owner Authorization</legend>
+          <label class="field">
+            AI Approval Code (Obsidian &rarr; Synora &rarr; AI Connections)
+            <input type="text" name="approvalCode" placeholder="AI-XXXX-YYYY-ZZZZ" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false">
+          </label>
+          <details class="admin-fallback">
+            <summary>Advanced: Use Server Setup Key instead</summary>
+            <label class="field">
+              Server Setup Key (for headless/admin authorization)
+              <input type="password" name="adminKey" placeholder="Optional if using an Approval Code" autocomplete="off">
+            </label>
+          </details>
+        </fieldset>
+
+        <fieldset>
+          <legend>2. Authorized Vault(s)</legend>
+          <p class="muted">When using an Approval Code, access stays strictly scoped to that code&rsquo;s vault.</p>
+          <div class="check-list">${vaultRows}</div>
+        </fieldset>
+
+        <fieldset>
+          <legend>3. Permissions (Read-only default)</legend>
+          <div class="check-list">${scopeRows}</div>
+        </fieldset>
+
+        <div class="actions">
+          <button type="submit" name="decision" value="deny" class="btn-secondary">Deny</button>
+          <button type="submit" name="decision" value="approve" class="btn-primary">Authorize Connection</button>
+        </div>
+      </form>
+      <p class="footer-note">Zero-knowledge sync &amp; local MCP execution &middot; You can revoke access anytime in Synora settings.</p>
+    </main>
+  </div>
 </body>
 </html>`;
 }
