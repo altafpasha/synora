@@ -56,7 +56,7 @@ export class CouchDbStore {
 
   /** @private */
   async ensureSchemaVersion() {
-    const targetVersion = 4;
+    const targetVersion = 5;
     const nowIso = new Date(this.now()).toISOString();
     const existing = await this.getDoc("meta:schema");
     if (existing && Number(existing.version ?? 0) >= targetVersion) {
@@ -70,6 +70,7 @@ export class CouchDbStore {
       { version: 2, name: "e2ee_pqc_columns_and_envelopes" },
       { version: 3, name: "pairing_validation_and_recovery_indexes" },
       { version: 4, name: "ai_connect_oauth_and_audit" },
+      { version: 5, name: "ai_commands_and_device_capabilities" },
     ];
     for (const def of definitions) {
       if (!seen.has(def.version)) {
@@ -264,6 +265,45 @@ export class CouchDbStore {
       commandId: doc.commandId ?? null,
       detail: doc.detail ?? null,
       createdAt: doc.createdAt,
+    };
+  }
+
+  /** @private */
+  normalizeAiDeviceCapability(doc) {
+    if (!doc) return null;
+    return {
+      deviceId: doc.deviceId,
+      vaultId: doc.vaultId,
+      aiEnabled: Boolean(doc.aiEnabled),
+      e2eeUnlocked: Boolean(doc.e2eeUnlocked),
+      allowWrites: Boolean(doc.allowWrites),
+      foreground: Boolean(doc.foreground),
+      online: Boolean(doc.online),
+      platform: doc.platform || "unknown",
+      updatedAt: doc.updatedAt,
+    };
+  }
+
+  /** @private */
+  normalizeAiCommand(doc) {
+    if (!doc) return null;
+    return {
+      id: doc.id,
+      clientId: doc.clientId,
+      authorizationId: doc.authorizationId,
+      vaultId: doc.vaultId,
+      targetDeviceId: doc.targetDeviceId ?? null,
+      claimedByDeviceId: doc.claimedByDeviceId ?? null,
+      operation: doc.operation,
+      payload: doc.payload && typeof doc.payload === "object" ? doc.payload : {},
+      idempotencyKey: doc.idempotencyKey,
+      status: doc.status,
+      resultSummary: doc.resultSummary ?? null,
+      errorCode: doc.errorCode ?? null,
+      errorMessage: doc.errorMessage ?? null,
+      createdAt: doc.createdAt,
+      expiresAt: doc.expiresAt,
+      updatedAt: doc.updatedAt,
     };
   }
 
@@ -588,6 +628,203 @@ export class CouchDbStore {
       .map((doc) => this.stripMeta(doc))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, limit);
+  }
+
+  // --- AI Device Capabilities & Command Queue ---
+
+  async upsertAiDeviceCapability(cap) {
+    return this.withLock(async () => {
+      const normalized = this.normalizeAiDeviceCapability(cap);
+      const existing = await this.getDoc(`ai_cap:${normalized.deviceId}`);
+      await this.putDoc({
+        ...(existing ? { _rev: existing._rev } : {}),
+        _id: `ai_cap:${normalized.deviceId}`,
+        type: "ai_device_capability",
+        ...normalized,
+      });
+      return normalized;
+    });
+  }
+
+  async setAiDeviceOffline(deviceId, updatedAt) {
+    return this.withLock(async () => {
+      const existing = await this.getDoc(`ai_cap:${deviceId}`);
+      if (!existing) return;
+      existing.online = false;
+      existing.updatedAt = updatedAt;
+      await this.putDoc(existing);
+    });
+  }
+
+  async listAiDeviceCapabilitiesForVault(vaultId) {
+    const docs = await this.listByPrefix("ai_cap:");
+    return docs
+      .map((d) => this.normalizeAiDeviceCapability(this.stripMeta(d)))
+      .filter((c) => c && c.vaultId === vaultId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async createOrGetAiCommand(command) {
+    return this.withLock(async () => {
+      const existingIdx = await this.getDoc(`ai_cmd_idem:${command.clientId}:${command.idempotencyKey}`);
+      if (existingIdx && existingIdx.commandId) {
+        const existingCmd = await this.getDoc(`ai_cmd:${existingIdx.commandId}`);
+        if (existingCmd) {
+          return {
+            created: false,
+            command: this.normalizeAiCommand(this.stripMeta(existingCmd)),
+          };
+        }
+      }
+      const normalized = this.normalizeAiCommand(command);
+      await this.putDoc({
+        _id: `ai_cmd:${normalized.id}`,
+        type: "ai_command",
+        ...normalized,
+      });
+      await this.putDoc({
+        _id: `ai_cmd_idem:${normalized.clientId}:${normalized.idempotencyKey}`,
+        type: "ai_command_idem",
+        commandId: normalized.id,
+      });
+      return { created: true, command: normalized };
+    });
+  }
+
+  async getAiCommandById(commandId) {
+    const doc = await this.getDoc(`ai_cmd:${commandId}`);
+    return doc ? this.normalizeAiCommand(this.stripMeta(doc)) : null;
+  }
+
+  async listAiCommandsForVault(vaultId, limit = 50) {
+    const docs = await this.listByPrefix("ai_cmd:");
+    return docs
+      .map((d) => this.normalizeAiCommand(this.stripMeta(d)))
+      .filter((c) => c && c.vaultId === vaultId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit);
+  }
+
+  async listPendingAiCommandsForVault(vaultId, nowMs) {
+    const docs = await this.listByPrefix("ai_cmd:");
+    return docs
+      .map((d) => this.normalizeAiCommand(this.stripMeta(d)))
+      .filter(
+        (c) =>
+          c &&
+          c.vaultId === vaultId &&
+          (c.status === "queued" || c.status === "dispatched") &&
+          Date.parse(c.expiresAt) > nowMs,
+      )
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  async markAiCommandDispatched(commandId, targetDeviceId, updatedAt) {
+    return this.withLock(async () => {
+      const doc = await this.getDoc(`ai_cmd:${commandId}`);
+      if (!doc) return null;
+      if (doc.status === "queued" || doc.status === "dispatched") {
+        if (doc.status === "queued") doc.status = "dispatched";
+        if (!doc.targetDeviceId) doc.targetDeviceId = targetDeviceId;
+        doc.updatedAt = updatedAt;
+        await this.putDoc(doc);
+      }
+      return this.normalizeAiCommand(this.stripMeta(doc));
+    });
+  }
+
+  async claimAiCommand({ commandId, deviceId, nowMs }) {
+    return this.withLock(async () => {
+      const doc = await this.getDoc(`ai_cmd:${commandId}`);
+      if (!doc) return { ok: false, reason: "not_found" };
+      const nowIso = new Date(nowMs).toISOString();
+      if (nowMs >= Date.parse(doc.expiresAt)) {
+        if (doc.status === "queued" || doc.status === "dispatched") {
+          doc.status = "timed_out";
+          doc.errorCode = "expired";
+          doc.updatedAt = nowIso;
+          await this.putDoc(doc);
+        }
+        return { ok: false, reason: "expired" };
+      }
+      if (doc.status === "cancelled") {
+        return { ok: false, reason: "cancelled" };
+      }
+      if (doc.claimedByDeviceId && doc.claimedByDeviceId !== deviceId) {
+        return { ok: false, reason: "already_claimed" };
+      }
+      if (
+        doc.status !== "queued" &&
+        doc.status !== "dispatched" &&
+        !(doc.status === "executing" && doc.claimedByDeviceId === deviceId)
+      ) {
+        return { ok: false, reason: "invalid_state", status: doc.status };
+      }
+      doc.status = "executing";
+      doc.claimedByDeviceId = deviceId;
+      doc.updatedAt = nowIso;
+      await this.putDoc(doc);
+      return { ok: true, command: this.normalizeAiCommand(this.stripMeta(doc)) };
+    });
+  }
+
+  async finishAiCommand({
+    commandId,
+    deviceId = null,
+    status,
+    resultSummary = null,
+    errorCode = null,
+    errorMessage = null,
+    updatedAt,
+  }) {
+    return this.withLock(async () => {
+      const doc = await this.getDoc(`ai_cmd:${commandId}`);
+      if (!doc) return { ok: false, reason: "not_found" };
+      if (
+        doc.status === "succeeded" ||
+        doc.status === "failed" ||
+        doc.status === "timed_out" ||
+        doc.status === "cancelled"
+      ) {
+        return {
+          ok: false,
+          reason: "already_terminal",
+          command: this.normalizeAiCommand(this.stripMeta(doc)),
+        };
+      }
+      if (deviceId && doc.claimedByDeviceId && doc.claimedByDeviceId !== deviceId) {
+        return { ok: false, reason: "wrong_device" };
+      }
+      doc.status = status;
+      if (!doc.claimedByDeviceId && deviceId) doc.claimedByDeviceId = deviceId;
+      doc.resultSummary = resultSummary;
+      doc.errorCode = errorCode;
+      doc.errorMessage = errorMessage;
+      doc.updatedAt = updatedAt;
+      await this.putDoc(doc);
+      return { ok: true, command: this.normalizeAiCommand(this.stripMeta(doc)) };
+    });
+  }
+
+  async cancelPendingAiCommandsForClient(clientId, updatedAt) {
+    return this.withLock(async () => {
+      const docs = await this.listByPrefix("ai_cmd:");
+      const cancelledIds = [];
+      for (const doc of docs) {
+        if (
+          doc.clientId === clientId &&
+          (doc.status === "queued" || doc.status === "dispatched" || doc.status === "executing")
+        ) {
+          doc.status = "cancelled";
+          doc.errorCode = "client_revoked";
+          doc.errorMessage = "OAuth client revoked";
+          doc.updatedAt = updatedAt;
+          await this.putDoc(doc);
+          cancelledIds.push(doc.id);
+        }
+      }
+      return cancelledIds;
+    });
   }
 
   // --- OAuth 2.1 & AI Connect Storage ---
@@ -917,6 +1154,203 @@ export class CouchDbStore {
       .slice(0, limit);
   }
 
+  // --- AI Device Capabilities & Command Queue ---
+
+  async upsertAiDeviceCapability(cap) {
+    return this.withLock(async () => {
+      const normalized = this.normalizeAiDeviceCapability(cap);
+      const existing = await this.getDoc(`ai_cap:${normalized.deviceId}`);
+      await this.putDoc({
+        ...(existing ? { _rev: existing._rev } : {}),
+        _id: `ai_cap:${normalized.deviceId}`,
+        type: "ai_device_capability",
+        ...normalized,
+      });
+      return normalized;
+    });
+  }
+
+  async setAiDeviceOffline(deviceId, updatedAt) {
+    return this.withLock(async () => {
+      const existing = await this.getDoc(`ai_cap:${deviceId}`);
+      if (!existing) return;
+      existing.online = false;
+      existing.updatedAt = updatedAt;
+      await this.putDoc(existing);
+    });
+  }
+
+  async listAiDeviceCapabilitiesForVault(vaultId) {
+    const docs = await this.listByPrefix("ai_cap:");
+    return docs
+      .map((d) => this.normalizeAiDeviceCapability(this.stripMeta(d)))
+      .filter((c) => c && c.vaultId === vaultId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  async createOrGetAiCommand(command) {
+    return this.withLock(async () => {
+      const existingIdx = await this.getDoc(`ai_cmd_idem:${command.clientId}:${command.idempotencyKey}`);
+      if (existingIdx && existingIdx.commandId) {
+        const existingCmd = await this.getDoc(`ai_cmd:${existingIdx.commandId}`);
+        if (existingCmd) {
+          return {
+            created: false,
+            command: this.normalizeAiCommand(this.stripMeta(existingCmd)),
+          };
+        }
+      }
+      const normalized = this.normalizeAiCommand(command);
+      await this.putDoc({
+        _id: `ai_cmd:${normalized.id}`,
+        type: "ai_command",
+        ...normalized,
+      });
+      await this.putDoc({
+        _id: `ai_cmd_idem:${normalized.clientId}:${normalized.idempotencyKey}`,
+        type: "ai_command_idem",
+        commandId: normalized.id,
+      });
+      return { created: true, command: normalized };
+    });
+  }
+
+  async getAiCommandById(commandId) {
+    const doc = await this.getDoc(`ai_cmd:${commandId}`);
+    return doc ? this.normalizeAiCommand(this.stripMeta(doc)) : null;
+  }
+
+  async listAiCommandsForVault(vaultId, limit = 50) {
+    const docs = await this.listByPrefix("ai_cmd:");
+    return docs
+      .map((d) => this.normalizeAiCommand(this.stripMeta(d)))
+      .filter((c) => c && c.vaultId === vaultId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit);
+  }
+
+  async listPendingAiCommandsForVault(vaultId, nowMs) {
+    const docs = await this.listByPrefix("ai_cmd:");
+    return docs
+      .map((d) => this.normalizeAiCommand(this.stripMeta(d)))
+      .filter(
+        (c) =>
+          c &&
+          c.vaultId === vaultId &&
+          (c.status === "queued" || c.status === "dispatched") &&
+          Date.parse(c.expiresAt) > nowMs,
+      )
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  async markAiCommandDispatched(commandId, targetDeviceId, updatedAt) {
+    return this.withLock(async () => {
+      const doc = await this.getDoc(`ai_cmd:${commandId}`);
+      if (!doc) return null;
+      if (doc.status === "queued" || doc.status === "dispatched") {
+        if (doc.status === "queued") doc.status = "dispatched";
+        if (!doc.targetDeviceId) doc.targetDeviceId = targetDeviceId;
+        doc.updatedAt = updatedAt;
+        await this.putDoc(doc);
+      }
+      return this.normalizeAiCommand(this.stripMeta(doc));
+    });
+  }
+
+  async claimAiCommand({ commandId, deviceId, nowMs }) {
+    return this.withLock(async () => {
+      const doc = await this.getDoc(`ai_cmd:${commandId}`);
+      if (!doc) return { ok: false, reason: "not_found" };
+      const nowIso = new Date(nowMs).toISOString();
+      if (nowMs >= Date.parse(doc.expiresAt)) {
+        if (doc.status === "queued" || doc.status === "dispatched") {
+          doc.status = "timed_out";
+          doc.errorCode = "expired";
+          doc.updatedAt = nowIso;
+          await this.putDoc(doc);
+        }
+        return { ok: false, reason: "expired" };
+      }
+      if (doc.status === "cancelled") {
+        return { ok: false, reason: "cancelled" };
+      }
+      if (doc.claimedByDeviceId && doc.claimedByDeviceId !== deviceId) {
+        return { ok: false, reason: "already_claimed" };
+      }
+      if (
+        doc.status !== "queued" &&
+        doc.status !== "dispatched" &&
+        !(doc.status === "executing" && doc.claimedByDeviceId === deviceId)
+      ) {
+        return { ok: false, reason: "invalid_state", status: doc.status };
+      }
+      doc.status = "executing";
+      doc.claimedByDeviceId = deviceId;
+      doc.updatedAt = nowIso;
+      await this.putDoc(doc);
+      return { ok: true, command: this.normalizeAiCommand(this.stripMeta(doc)) };
+    });
+  }
+
+  async finishAiCommand({
+    commandId,
+    deviceId = null,
+    status,
+    resultSummary = null,
+    errorCode = null,
+    errorMessage = null,
+    updatedAt,
+  }) {
+    return this.withLock(async () => {
+      const doc = await this.getDoc(`ai_cmd:${commandId}`);
+      if (!doc) return { ok: false, reason: "not_found" };
+      if (
+        doc.status === "succeeded" ||
+        doc.status === "failed" ||
+        doc.status === "timed_out" ||
+        doc.status === "cancelled"
+      ) {
+        return {
+          ok: false,
+          reason: "already_terminal",
+          command: this.normalizeAiCommand(this.stripMeta(doc)),
+        };
+      }
+      if (deviceId && doc.claimedByDeviceId && doc.claimedByDeviceId !== deviceId) {
+        return { ok: false, reason: "wrong_device" };
+      }
+      doc.status = status;
+      if (!doc.claimedByDeviceId && deviceId) doc.claimedByDeviceId = deviceId;
+      doc.resultSummary = resultSummary;
+      doc.errorCode = errorCode;
+      doc.errorMessage = errorMessage;
+      doc.updatedAt = updatedAt;
+      await this.putDoc(doc);
+      return { ok: true, command: this.normalizeAiCommand(this.stripMeta(doc)) };
+    });
+  }
+
+  async cancelPendingAiCommandsForClient(clientId, updatedAt) {
+    return this.withLock(async () => {
+      const docs = await this.listByPrefix("ai_cmd:");
+      const cancelledIds = [];
+      for (const doc of docs) {
+        if (
+          doc.clientId === clientId &&
+          (doc.status === "queued" || doc.status === "dispatched" || doc.status === "executing")
+        ) {
+          doc.status = "cancelled";
+          doc.errorCode = "client_revoked";
+          doc.errorMessage = "OAuth client revoked";
+          doc.updatedAt = updatedAt;
+          await this.putDoc(doc);
+          cancelledIds.push(doc.id);
+        }
+      }
+      return cancelledIds;
+    });
+  }
+
   async putBlob(vaultId, sha256, buffer) {
     const docId = `blob:${vaultId}:${sha256}`;
     return this.withLock(async () => {
@@ -1185,6 +1619,12 @@ export class CouchDbStore {
     const aiAuditEvents = (await this.listByPrefix("ai_audit:")).map((d) =>
       this.normalizeAiAudit(this.stripMeta(d)),
     );
+    const aiDeviceCapabilities = (await this.listByPrefix("ai_cap:")).map((d) =>
+      this.normalizeAiDeviceCapability(this.stripMeta(d)),
+    );
+    const aiCommands = (await this.listByPrefix("ai_cmd:")).map((d) =>
+      this.normalizeAiCommand(this.stripMeta(d)),
+    );
     const blobDocs = await this.listByPrefix("blob:");
 
     const blobs = [];
@@ -1221,6 +1661,12 @@ export class CouchDbStore {
         (a, b) => a.createdAt.localeCompare(b.createdAt) || a.tokenHash.localeCompare(b.tokenHash),
       ),
       aiAuditEvents: aiAuditEvents.sort(
+        (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+      ),
+      aiDeviceCapabilities: aiDeviceCapabilities.sort((a, b) =>
+        a.deviceId.localeCompare(b.deviceId),
+      ),
+      aiCommands: aiCommands.sort(
         (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
       ),
       blobs: blobs.sort((a, b) =>
@@ -1303,6 +1749,22 @@ export class CouchDbStore {
       }
       for (const ev of snapshot.aiAuditEvents ?? []) {
         await upsert(`ai_audit:${ev.createdAt}:${ev.id}`, "ai_audit", this.normalizeAiAudit(ev));
+      }
+      for (const cap of snapshot.aiDeviceCapabilities ?? []) {
+        await upsert(
+          `ai_cap:${cap.deviceId}`,
+          "ai_device_capability",
+          this.normalizeAiDeviceCapability(cap),
+        );
+      }
+      for (const cmd of snapshot.aiCommands ?? []) {
+        const normalized = this.normalizeAiCommand(cmd);
+        await upsert(`ai_cmd:${normalized.id}`, "ai_command", normalized);
+        await upsert(
+          `ai_cmd_idem:${normalized.clientId}:${normalized.idempotencyKey}`,
+          "ai_command_idem",
+          { commandId: normalized.id },
+        );
       }
     });
   }

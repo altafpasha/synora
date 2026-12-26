@@ -84,6 +84,18 @@ export async function migrateStoreData(sourceStore, targetStore) {
     verified.aiAuditEvents ?? [],
     (a) => a.id,
   );
+  verifyCollection(
+    "ai_device_capability",
+    source.aiDeviceCapabilities ?? [],
+    verified.aiDeviceCapabilities ?? [],
+    (c) => c.deviceId,
+  );
+  verifyCollection(
+    "ai_command",
+    source.aiCommands ?? [],
+    verified.aiCommands ?? [],
+    (c) => c.id,
+  );
 
   const dstBlobs = new Map(
     (verified.blobs ?? []).map((b) => [`${b.vaultId}:${b.sha256}`, b.data]),

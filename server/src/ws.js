@@ -14,6 +14,7 @@ export async function registerWebsocket(app, ctx) {
 
   /** @type {Map<string, Set<{ socket: any, deviceId: string }>>} */
   const vaultSockets = new Map();
+  let aiHandlers = null;
 
   function addClient(vaultId, deviceId, socket) {
     let set = vaultSockets.get(vaultId);
@@ -27,6 +28,10 @@ export async function registerWebsocket(app, ctx) {
       set?.delete(entry);
       if (set && set.size === 0) {
         vaultSockets.delete(vaultId);
+      }
+      const hasOtherSocket = Array.from(set ?? []).some((e) => e.deviceId === deviceId);
+      if (!hasOtherSocket && aiHandlers?.onDeviceOffline) {
+        void Promise.resolve(aiHandlers.onDeviceOffline(vaultId, deviceId)).catch(() => undefined);
       }
     });
   }
@@ -123,11 +128,71 @@ export async function registerWebsocket(app, ctx) {
 
       if (msg && msg.type === "ping") {
         sendJson({ type: "pong", timestamp: new Date(ctx.now()).toISOString() });
+        return;
+      }
+
+      if (msg && typeof msg.type === "string" && msg.type.startsWith("ai_") && aiHandlers) {
+        const vaultId = authenticated.vault.id;
+        const deviceId = authenticated.device.id;
+        if (msg.type === "ai_device_status" && aiHandlers.onDeviceStatus) {
+          void Promise.resolve(
+            aiHandlers.onDeviceStatus(vaultId, deviceId, {
+              ...msg,
+              platform: msg.platform ?? authenticated.device.platform,
+            }),
+          ).catch(() => undefined);
+          return;
+        }
+        if (msg.type === "ai_command_ack" && aiHandlers.onCommandAck) {
+          void Promise.resolve(aiHandlers.onCommandAck(vaultId, deviceId, msg.commandId)).catch(
+            () => undefined,
+          );
+          return;
+        }
+        if (msg.type === "ai_command_started" && aiHandlers.onCommandStarted) {
+          void Promise.resolve(
+            aiHandlers.onCommandStarted(vaultId, deviceId, msg.commandId),
+          ).catch(() => undefined);
+          return;
+        }
+        if (msg.type === "ai_command_completed" && aiHandlers.onCommandCompleted) {
+          void Promise.resolve(
+            aiHandlers.onCommandCompleted(vaultId, deviceId, msg.commandId, msg.result),
+          ).catch(() => undefined);
+          return;
+        }
+        if (msg.type === "ai_command_failed" && aiHandlers.onCommandFailed) {
+          void Promise.resolve(
+            aiHandlers.onCommandFailed(
+              vaultId,
+              deviceId,
+              msg.commandId,
+              msg.errorCode,
+              msg.errorMessage,
+            ),
+          ).catch(() => undefined);
+        }
       }
     });
   });
 
   return {
+    setAiHandlers(handlers) {
+      aiHandlers = handlers;
+    },
+    sendToDevice(vaultId, deviceId, payload) {
+      const set = vaultSockets.get(vaultId);
+      if (!set) return false;
+      const serialized = JSON.stringify(payload);
+      let delivered = false;
+      for (const entry of set) {
+        if (entry.deviceId === deviceId && entry.socket.readyState === 1) {
+          entry.socket.send(serialized);
+          delivered = true;
+        }
+      }
+      return delivered;
+    },
     broadcastToVault(vaultId, payload) {
       const set = vaultSockets.get(vaultId);
       if (!set) return;

@@ -244,6 +244,46 @@ export class SqliteStore {
       CREATE INDEX IF NOT EXISTS idx_ai_audit_client_created ON ai_audit_events(client_id, created_at DESC);
     `);
     recordMigration.run(4, "ai_connect_oauth_and_audit", nowIso);
+
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS ai_device_capabilities (
+        device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+        vault_id TEXT NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+        ai_enabled INTEGER NOT NULL DEFAULT 0,
+        e2ee_unlocked INTEGER NOT NULL DEFAULT 0,
+        allow_writes INTEGER NOT NULL DEFAULT 0,
+        foreground INTEGER NOT NULL DEFAULT 0,
+        online INTEGER NOT NULL DEFAULT 0,
+        platform TEXT NOT NULL DEFAULT 'unknown',
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_ai_dev_caps_vault ON ai_device_capabilities(vault_id);
+
+      CREATE TABLE IF NOT EXISTS ai_commands (
+        id TEXT PRIMARY KEY,
+        client_id TEXT NOT NULL,
+        authorization_id TEXT NOT NULL,
+        vault_id TEXT NOT NULL REFERENCES vaults(id) ON DELETE CASCADE,
+        target_device_id TEXT,
+        claimed_by_device_id TEXT,
+        operation TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL,
+        status TEXT NOT NULL,
+        result_summary_json TEXT,
+        error_code TEXT,
+        error_message TEXT,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(client_id, idempotency_key)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_ai_commands_vault_status ON ai_commands(vault_id, status);
+      CREATE INDEX IF NOT EXISTS idx_ai_commands_client ON ai_commands(client_id, created_at DESC);
+    `);
+    recordMigration.run(5, "ai_commands_and_device_capabilities", nowIso);
   }
 
   async getSchemaVersion() {
@@ -514,6 +554,56 @@ export class SqliteStore {
       commandId: row.command_id ?? null,
       detail: row.detail ?? null,
       createdAt: row.created_at,
+    };
+  }
+
+  /** @private */
+  parseJsonObject(raw) {
+    if (typeof raw !== "string" || !raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** @private */
+  mapAiDeviceCapability(row) {
+    if (!row) return null;
+    return {
+      deviceId: row.device_id,
+      vaultId: row.vault_id,
+      aiEnabled: Boolean(row.ai_enabled),
+      e2eeUnlocked: Boolean(row.e2ee_unlocked),
+      allowWrites: Boolean(row.allow_writes),
+      foreground: Boolean(row.foreground),
+      online: Boolean(row.online),
+      platform: row.platform,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  /** @private */
+  mapAiCommand(row) {
+    if (!row) return null;
+    return {
+      id: row.id,
+      clientId: row.client_id,
+      authorizationId: row.authorization_id,
+      vaultId: row.vault_id,
+      targetDeviceId: row.target_device_id ?? null,
+      claimedByDeviceId: row.claimed_by_device_id ?? null,
+      operation: row.operation,
+      payload: this.parseJsonObject(row.payload_json) ?? {},
+      idempotencyKey: row.idempotency_key,
+      status: row.status,
+      resultSummary: this.parseJsonObject(row.result_summary_json),
+      errorCode: row.error_code ?? null,
+      errorMessage: row.error_message ?? null,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+      updatedAt: row.updated_at,
     };
   }
 
@@ -1381,6 +1471,275 @@ export class SqliteStore {
     return rows.map((row) => this.mapAiAudit(row));
   }
 
+  // --- AI Device Capabilities & Command Queue ---
+
+  async upsertAiDeviceCapability(cap) {
+    return this.withLock(() => {
+      this.requireDb()
+        .prepare(
+          `INSERT INTO ai_device_capabilities (
+            device_id, vault_id, ai_enabled, e2ee_unlocked, allow_writes, foreground, online, platform, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(device_id) DO UPDATE SET
+            vault_id = excluded.vault_id,
+            ai_enabled = excluded.ai_enabled,
+            e2ee_unlocked = excluded.e2ee_unlocked,
+            allow_writes = excluded.allow_writes,
+            foreground = excluded.foreground,
+            online = excluded.online,
+            platform = excluded.platform,
+            updated_at = excluded.updated_at`,
+        )
+        .run(
+          cap.deviceId,
+          cap.vaultId,
+          cap.aiEnabled ? 1 : 0,
+          cap.e2eeUnlocked ? 1 : 0,
+          cap.allowWrites ? 1 : 0,
+          cap.foreground ? 1 : 0,
+          cap.online ? 1 : 0,
+          cap.platform || "unknown",
+          cap.updatedAt,
+        );
+      return this.mapAiDeviceCapability(
+        this.requireDb()
+          .prepare("SELECT * FROM ai_device_capabilities WHERE device_id = ?")
+          .get(cap.deviceId),
+      );
+    });
+  }
+
+  async setAiDeviceOffline(deviceId, updatedAt) {
+    return this.withLock(() => {
+      this.requireDb()
+        .prepare("UPDATE ai_device_capabilities SET online = 0, updated_at = ? WHERE device_id = ?")
+        .run(updatedAt, deviceId);
+    });
+  }
+
+  async listAiDeviceCapabilitiesForVault(vaultId) {
+    const rows = this.requireDb()
+      .prepare("SELECT * FROM ai_device_capabilities WHERE vault_id = ? ORDER BY updated_at DESC")
+      .all(vaultId);
+    return rows.map((row) => this.mapAiDeviceCapability(row));
+  }
+
+  async createOrGetAiCommand(command) {
+    return this.withLock(() => {
+      const db = this.requireDb();
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const existing = this.mapAiCommand(
+          db
+            .prepare("SELECT * FROM ai_commands WHERE client_id = ? AND idempotency_key = ?")
+            .get(command.clientId, command.idempotencyKey),
+        );
+        if (existing) {
+          db.exec("COMMIT");
+          return { created: false, command: existing };
+        }
+        db.prepare(
+          `INSERT INTO ai_commands (
+            id, client_id, authorization_id, vault_id, target_device_id, claimed_by_device_id,
+            operation, payload_json, idempotency_key, status, result_summary_json,
+            error_code, error_message, created_at, expires_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          command.id,
+          command.clientId,
+          command.authorizationId,
+          command.vaultId,
+          command.targetDeviceId ?? null,
+          command.claimedByDeviceId ?? null,
+          command.operation,
+          JSON.stringify(command.payload ?? {}),
+          command.idempotencyKey,
+          command.status,
+          command.resultSummary ? JSON.stringify(command.resultSummary) : null,
+          command.errorCode ?? null,
+          command.errorMessage ?? null,
+          command.createdAt,
+          command.expiresAt,
+          command.updatedAt,
+        );
+        const inserted = this.mapAiCommand(
+          db.prepare("SELECT * FROM ai_commands WHERE id = ?").get(command.id),
+        );
+        db.exec("COMMIT");
+        return { created: true, command: inserted };
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    });
+  }
+
+  async getAiCommandById(commandId) {
+    const row = this.requireDb()
+      .prepare("SELECT * FROM ai_commands WHERE id = ?")
+      .get(commandId);
+    return this.mapAiCommand(row);
+  }
+
+  async listAiCommandsForVault(vaultId, limit = 50) {
+    const rows = this.requireDb()
+      .prepare("SELECT * FROM ai_commands WHERE vault_id = ? ORDER BY created_at DESC LIMIT ?")
+      .all(vaultId, limit);
+    return rows.map((row) => this.mapAiCommand(row));
+  }
+
+  async listPendingAiCommandsForVault(vaultId, nowMs) {
+    const nowIso = new Date(nowMs).toISOString();
+    const rows = this.requireDb()
+      .prepare(
+        `SELECT * FROM ai_commands
+         WHERE vault_id = ? AND status IN ('queued', 'dispatched') AND expires_at > ?
+         ORDER BY created_at ASC`,
+      )
+      .all(vaultId, nowIso);
+    return rows.map((row) => this.mapAiCommand(row));
+  }
+
+  async markAiCommandDispatched(commandId, targetDeviceId, updatedAt) {
+    return this.withLock(() => {
+      const db = this.requireDb();
+      db.prepare(
+        `UPDATE ai_commands
+         SET status = CASE WHEN status = 'queued' THEN 'dispatched' ELSE status END,
+             target_device_id = COALESCE(target_device_id, ?),
+             updated_at = ?
+         WHERE id = ? AND status IN ('queued', 'dispatched')`,
+      ).run(targetDeviceId, updatedAt, commandId);
+      return this.mapAiCommand(db.prepare("SELECT * FROM ai_commands WHERE id = ?").get(commandId));
+    });
+  }
+
+  async claimAiCommand({ commandId, deviceId, nowMs }) {
+    return this.withLock(() => {
+      const db = this.requireDb();
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const cmd = this.mapAiCommand(
+          db.prepare("SELECT * FROM ai_commands WHERE id = ?").get(commandId),
+        );
+        if (!cmd) {
+          db.exec("COMMIT");
+          return { ok: false, reason: "not_found" };
+        }
+        const nowIso = new Date(nowMs).toISOString();
+        if (nowMs >= Date.parse(cmd.expiresAt)) {
+          if (cmd.status === "queued" || cmd.status === "dispatched") {
+            db.prepare(
+              "UPDATE ai_commands SET status = 'timed_out', error_code = 'expired', updated_at = ? WHERE id = ?",
+            ).run(nowIso, commandId);
+          }
+          db.exec("COMMIT");
+          return { ok: false, reason: "expired" };
+        }
+        if (cmd.status === "cancelled") {
+          db.exec("COMMIT");
+          return { ok: false, reason: "cancelled" };
+        }
+        if (cmd.claimedByDeviceId && cmd.claimedByDeviceId !== deviceId) {
+          db.exec("COMMIT");
+          return { ok: false, reason: "already_claimed" };
+        }
+        if (cmd.status !== "queued" && cmd.status !== "dispatched" && !(cmd.status === "executing" && cmd.claimedByDeviceId === deviceId)) {
+          db.exec("COMMIT");
+          return { ok: false, reason: "invalid_state", status: cmd.status };
+        }
+
+        db.prepare(
+          `UPDATE ai_commands
+           SET status = 'executing', claimed_by_device_id = ?, updated_at = ?
+           WHERE id = ?`,
+        ).run(deviceId, nowIso, commandId);
+        const updated = this.mapAiCommand(
+          db.prepare("SELECT * FROM ai_commands WHERE id = ?").get(commandId),
+        );
+        db.exec("COMMIT");
+        return { ok: true, command: updated };
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    });
+  }
+
+  async finishAiCommand({ commandId, deviceId = null, status, resultSummary = null, errorCode = null, errorMessage = null, updatedAt }) {
+    return this.withLock(() => {
+      const db = this.requireDb();
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const cmd = this.mapAiCommand(
+          db.prepare("SELECT * FROM ai_commands WHERE id = ?").get(commandId),
+        );
+        if (!cmd) {
+          db.exec("COMMIT");
+          return { ok: false, reason: "not_found" };
+        }
+        if (
+          cmd.status === "succeeded" ||
+          cmd.status === "failed" ||
+          cmd.status === "timed_out" ||
+          cmd.status === "cancelled"
+        ) {
+          db.exec("COMMIT");
+          return { ok: false, reason: "already_terminal", command: cmd };
+        }
+        if (deviceId && cmd.claimedByDeviceId && cmd.claimedByDeviceId !== deviceId) {
+          db.exec("COMMIT");
+          return { ok: false, reason: "wrong_device" };
+        }
+
+        db.prepare(
+          `UPDATE ai_commands
+           SET status = ?,
+               claimed_by_device_id = COALESCE(claimed_by_device_id, ?),
+               result_summary_json = ?,
+               error_code = ?,
+               error_message = ?,
+               updated_at = ?
+           WHERE id = ?`,
+        ).run(
+          status,
+          deviceId,
+          resultSummary ? JSON.stringify(resultSummary) : null,
+          errorCode,
+          errorMessage,
+          updatedAt,
+          commandId,
+        );
+        const updated = this.mapAiCommand(
+          db.prepare("SELECT * FROM ai_commands WHERE id = ?").get(commandId),
+        );
+        db.exec("COMMIT");
+        return { ok: true, command: updated };
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    });
+  }
+
+  async cancelPendingAiCommandsForClient(clientId, updatedAt) {
+    return this.withLock(() => {
+      const db = this.requireDb();
+      const rows = db
+        .prepare(
+          `SELECT id FROM ai_commands
+           WHERE client_id = ? AND status IN ('queued', 'dispatched', 'executing')`,
+        )
+        .all(clientId);
+      db.prepare(
+        `UPDATE ai_commands
+         SET status = 'cancelled', error_code = 'client_revoked', error_message = 'OAuth client revoked', updated_at = ?
+         WHERE client_id = ? AND status IN ('queued', 'dispatched', 'executing')`,
+      ).run(updatedAt, clientId);
+      return rows.map((r) => r.id);
+    });
+  }
+
   async putBlob(vaultId, sha256, buffer) {
     const dir = path.join(this.blobsDir, vaultId);
     await fs.mkdir(dir, { recursive: true, mode: 0o700 });
@@ -1706,6 +2065,14 @@ export class SqliteStore {
       .prepare("SELECT * FROM ai_audit_events ORDER BY created_at ASC, id ASC")
       .all()
       .map((r) => this.mapAiAudit(r));
+    const aiDeviceCapabilities = db
+      .prepare("SELECT * FROM ai_device_capabilities ORDER BY device_id ASC")
+      .all()
+      .map((r) => this.mapAiDeviceCapability(r));
+    const aiCommands = db
+      .prepare("SELECT * FROM ai_commands ORDER BY created_at ASC, id ASC")
+      .all()
+      .map((r) => this.mapAiCommand(r));
 
     const blobs = [];
     for (const vault of vaults) {
@@ -1738,6 +2105,8 @@ export class SqliteStore {
       oauthAuthCodes,
       oauthTokens,
       aiAuditEvents,
+      aiDeviceCapabilities,
+      aiCommands,
       blobs,
     };
   }
@@ -1981,6 +2350,53 @@ export class SqliteStore {
             ev.commandId ?? null,
             ev.detail ?? null,
             ev.createdAt,
+          );
+        }
+
+        const insertAiDevCap = db.prepare(
+          `INSERT OR REPLACE INTO ai_device_capabilities (
+            device_id, vault_id, ai_enabled, e2ee_unlocked, allow_writes, foreground, online, platform, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const cap of snapshot.aiDeviceCapabilities ?? []) {
+          insertAiDevCap.run(
+            cap.deviceId,
+            cap.vaultId,
+            cap.aiEnabled ? 1 : 0,
+            cap.e2eeUnlocked ? 1 : 0,
+            cap.allowWrites ? 1 : 0,
+            cap.foreground ? 1 : 0,
+            cap.online ? 1 : 0,
+            cap.platform ?? "unknown",
+            cap.updatedAt,
+          );
+        }
+
+        const insertAiCmd = db.prepare(
+          `INSERT OR REPLACE INTO ai_commands (
+            id, client_id, authorization_id, vault_id, target_device_id, claimed_by_device_id,
+            operation, payload_json, idempotency_key, status, result_summary_json,
+            error_code, error_message, created_at, expires_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        );
+        for (const cmd of snapshot.aiCommands ?? []) {
+          insertAiCmd.run(
+            cmd.id,
+            cmd.clientId,
+            cmd.authorizationId,
+            cmd.vaultId,
+            cmd.targetDeviceId ?? null,
+            cmd.claimedByDeviceId ?? null,
+            cmd.operation,
+            JSON.stringify(cmd.payload ?? {}),
+            cmd.idempotencyKey,
+            cmd.status,
+            cmd.resultSummary ? JSON.stringify(cmd.resultSummary) : null,
+            cmd.errorCode ?? null,
+            cmd.errorMessage ?? null,
+            cmd.createdAt,
+            cmd.expiresAt,
+            cmd.updatedAt,
           );
         }
 
