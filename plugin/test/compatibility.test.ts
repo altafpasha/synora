@@ -77,4 +77,14 @@ describe("Synora plugin/server API compatibility checks", () => {
     assert.equal(res.reason, "server_unavailable");
     assert.match(res.message ?? "", /1033|Cloudflare Tunnel/i);
   });
+
+  it("reports v0.5.0+ requirement when /api/ai/clients returns 404", () => {
+    const aiErr = classifyApiError(404, "GET", "/api/ai/clients", {
+      statusCode: 404,
+      error: "Not Found",
+      message: "Route GET:/api/ai/clients not found",
+    });
+    assert.equal(aiErr.code, "server_upgrade_required");
+    assert.match(aiErr.message, /v0\.5\.0\+/);
+  });
 });

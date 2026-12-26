@@ -28,11 +28,15 @@ const UPGRADE_REQUIRED_PATH_PATTERNS = [
   /^\/api\/devices\/[^/]+\/verify$/,
   /^\/api\/devices\/self\/verify-recovery$/,
   /^\/api\/e2ee\/envelopes(?:\/me)?$/,
+  /^\/api\/ai\/.+$/,
 ];
 
 export function buildServerUpgradeMessage(missingHint?: string, detectedVersion?: string): string {
   const versionInfo = detectedVersion ? ` (detected server v${detectedVersion})` : "";
   const routeInfo = missingHint ? ` Missing capability/route: ${missingHint}.` : "";
+  if (missingHint && /\/api\/ai\/|ai_connect|mcp_gateway|mcp_oauth/i.test(missingHint)) {
+    return `Synora server upgrade required${versionInfo}.${routeInfo} Please upgrade your VPS Synora server to v0.5.0+ (or run install.sh --upgrade --version main) to enable AI Connect.`;
+  }
   return `Synora server upgrade required${versionInfo}.${routeInfo} Please upgrade your VPS Synora server to v0.4.6+ (run the Synora installer --upgrade) so QR pairing and E2EE device keys are enabled.`;
 }
 
