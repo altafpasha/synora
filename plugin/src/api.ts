@@ -112,7 +112,7 @@ export class SynoraApiError extends Error {
 async function apiRequest<T>(options: {
   serverUrl: string;
   path: string;
-  method: "GET" | "POST" | "PUT";
+  method: "GET" | "POST" | "PUT" | "PATCH";
   bearerToken?: string;
   body?: unknown;
 }): Promise<T> {
@@ -400,6 +400,166 @@ export function revokeDevice(
     method: "POST",
     bearerToken: deviceToken,
     body: {},
+  });
+}
+
+// --- Synora AI Connect Management API ---
+
+export type AiProviderId = "chatgpt" | "claude" | "mcp" | "unknown";
+
+export interface AiApprovalCodeResponse {
+  approvalId: string;
+  approvalCode: string;
+  provider: AiProviderId;
+  allowedScopes: string[];
+  expiresAt: string;
+  vault: { id: string; name: string };
+}
+
+export interface AiClientInfo {
+  authorizationId: string;
+  clientId: string;
+  clientName: string;
+  provider: AiProviderId;
+  vaultIds: string[];
+  scopes: string[];
+  createdAt: string;
+  updatedAt: string;
+  revokedAt: string | null;
+}
+
+export interface AiDeviceStatusSummary {
+  vaultId: string;
+  onlineCount: number;
+  readyCount: number;
+  writeReadyCount: number;
+  lockedCount: number;
+  liveDevices: Array<{
+    deviceId: string;
+    aiEnabled: boolean;
+    e2eeUnlocked: boolean;
+    allowWrites: boolean;
+    foreground: boolean;
+    platform: string;
+    updatedAt: string;
+  }>;
+}
+
+export interface AiCommandInfo {
+  id: string;
+  clientId: string;
+  operation: string;
+  status: string;
+  targetDeviceId: string | null;
+  claimedByDeviceId: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+  expiresAt: string;
+  updatedAt: string;
+}
+
+export interface AiAuditEventInfo {
+  id: string;
+  vaultId: string | null;
+  clientId: string | null;
+  eventType: string;
+  actorDeviceId: string | null;
+  commandId: string | null;
+  detail: string | null;
+  createdAt: string;
+}
+
+export function createAiApprovalCode(
+  serverUrl: string,
+  deviceToken: string,
+  params: { provider: AiProviderId; allowedScopes: string[]; allowWrites: boolean },
+): Promise<AiApprovalCodeResponse> {
+  return apiRequest<AiApprovalCodeResponse>({
+    serverUrl,
+    path: "/api/ai/oauth/approval-codes",
+    method: "POST",
+    bearerToken: deviceToken,
+    body: params,
+  });
+}
+
+export function listAiClients(
+  serverUrl: string,
+  deviceToken: string,
+): Promise<{ vaultId: string; clients: AiClientInfo[] }> {
+  return apiRequest<{ vaultId: string; clients: AiClientInfo[] }>({
+    serverUrl,
+    path: "/api/ai/clients",
+    method: "GET",
+    bearerToken: deviceToken,
+  });
+}
+
+export function updateAiClientPermissions(
+  serverUrl: string,
+  deviceToken: string,
+  authorizationId: string,
+  params: { scopes: string[]; allowWrites: boolean },
+): Promise<{ authorization: { id: string; scopes: string[]; updatedAt: string } }> {
+  return apiRequest({
+    serverUrl,
+    path: `/api/ai/clients/${encodeURIComponent(authorizationId)}/permissions`,
+    method: "PATCH",
+    bearerToken: deviceToken,
+    body: params,
+  });
+}
+
+export function revokeAiClient(
+  serverUrl: string,
+  deviceToken: string,
+  clientId: string,
+): Promise<{ ok: boolean; clientId: string; revokedAt: string }> {
+  return apiRequest({
+    serverUrl,
+    path: `/api/ai/clients/${encodeURIComponent(clientId)}/revoke`,
+    method: "POST",
+    bearerToken: deviceToken,
+    body: {},
+  });
+}
+
+export function listAiDevices(
+  serverUrl: string,
+  deviceToken: string,
+): Promise<AiDeviceStatusSummary> {
+  return apiRequest<AiDeviceStatusSummary>({
+    serverUrl,
+    path: "/api/ai/devices",
+    method: "GET",
+    bearerToken: deviceToken,
+  });
+}
+
+export function listAiCommands(
+  serverUrl: string,
+  deviceToken: string,
+  limit = 20,
+): Promise<{ vaultId: string; commands: AiCommandInfo[] }> {
+  return apiRequest({
+    serverUrl,
+    path: `/api/ai/commands?limit=${encodeURIComponent(String(limit))}`,
+    method: "GET",
+    bearerToken: deviceToken,
+  });
+}
+
+export function listAiAuditEvents(
+  serverUrl: string,
+  deviceToken: string,
+  limit = 25,
+): Promise<{ vaultId: string; events: AiAuditEventInfo[] }> {
+  return apiRequest({
+    serverUrl,
+    path: `/api/ai/audit?limit=${encodeURIComponent(String(limit))}`,
+    method: "GET",
+    bearerToken: deviceToken,
   });
 }
 

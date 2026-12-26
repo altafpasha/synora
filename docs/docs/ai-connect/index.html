@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Synora AI Connect (MCP &amp; OAuth 2.1) — Synora Docs</title>
+  <meta name="description" content="Connect ChatGPT, Claude, and compatible remote MCP clients securely to your self-hosted Synora Obsidian vault with OAuth 2.1, PKCE, and E2EE local execution.">
+  <meta name="author" content="Altaf Pasha">
+  <link rel="canonical" href="https://synora.codesec.me/docs/ai-connect/">
+  <link rel="icon" href="../../assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../assets/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
+  <div class="page-shell">
+    <div class="editorial-frame">
+      <header class="site-header">
+        <div class="container header-inner">
+          <a class="brand" href="../../">
+            <img src="../../assets/logo.svg" alt="Synora orbital sync logo" width="30" height="30">
+            <span>Synora</span>
+            <span class="brand-tag">Docs</span>
+          </a>
+          <nav class="nav-links" aria-label="Primary navigation">
+            <a href="../../">Overview</a>
+            <a href="../../docs/" aria-current="page">Docs</a>
+            <a href="../../docs/cloudflare-tunnel/">Cloudflare Tunnel</a>
+            <a href="../../docs/encryption/">E2EE</a>
+            <a href="../../docs/troubleshooting/">Troubleshooting</a>
+            <a class="nav-cta" href="https://github.com/altafpasha/synora" target="_blank" rel="noopener noreferrer">GitHub</a>
+          </nav>
+        </div>
+      </header>
+
+      <main id="main-content" class="container">
+        <div class="docs-shell">
+          <article class="docs-article">
+            <nav class="breadcrumbs" aria-label="Breadcrumb">
+              <a href="../../">Overview</a>
+              <span>/</span>
+              <a href="../../docs/">Docs</a>
+              <span>/</span>
+              <span>AI Connect</span>
+            </nav>
+
+            <h1>Synora AI Connect</h1>
+            <p class="docs-lead">Connect ChatGPT, Claude, and any OAuth 2.1 remote MCP client directly to your Obsidian vault without giving the server your E2EE encryption keys.</p>
+
+            <h2 id="how-it-works">How It Works</h2>
+            <p>Synora exposes an authenticated Streamable HTTP MCP gateway at <code>&lt;your-server-url&gt;/mcp</code> alongside OAuth 2.1 + PKCE (<code>S256</code>) discovery endpoints. Commands are routed over WebSocket to your open, unlocked Obsidian plugin ("Local Executor"), which searches, reads, and writes notes inside your real vault and syncs updates across your devices.</p>
+
+            <h2 id="supported-clients">Supported AI Clients</h2>
+            <ul>
+              <li><strong>ChatGPT:</strong> Remote MCP connector supporting OAuth 2.1 + PKCE <code>S256</code> and Dynamic Client Registration.</li>
+              <li><strong>Claude:</strong> Custom remote MCP connector supporting OAuth 2.1 + PKCE <code>S256</code> and Dynamic Client Registration.</li>
+              <li><strong>Other MCP Clients:</strong> Any MCP client supporting Streamable HTTP (<code>POST /mcp</code>) and RFC 9728 / RFC 8414 OAuth discovery.</li>
+            </ul>
+
+            <h2 id="setup-guide">Quick Setup Guide</h2>
+            <ol>
+              <li>Open <strong>Obsidian → Settings → Synora → AI Connections</strong>.</li>
+              <li>Copy your <strong>MCP Endpoint</strong> (for example <code>https://sync.example.com/mcp</code>).</li>
+              <li>Click <strong>Connect with ChatGPT</strong>, <strong>Connect with Claude</strong>, or <strong>Authorize MCP Client</strong>.</li>
+              <li>Review the vault and permissions (read-only is selected by default; enable write scopes only if you want the AI to create, append, or update notes) and click <strong>Generate OAuth Approval Code</strong>.</li>
+              <li>In ChatGPT, Claude, or your MCP client, add the MCP Endpoint URL. When your browser opens Synora's OAuth consent screen, enter your one-time <code>AI-XXXX-YYYY-ZZZZ</code> approval code and approve.</li>
+            </ol>
+
+            <h2 id="tunnels-and-urls">Tunnels &amp; Custom HTTPS URLs</h2>
+            <ul>
+              <li><strong>Cloudflare Quick Tunnel:</strong> Works immediately with <code>https://&lt;random&gt;.trycloudflare.com/mcp</code>. Note that recreating the Quick Tunnel container changes the hostname, so connected AI clients will need to reconnect with the new URL.</li>
+              <li><strong>Permanent Cloudflare Tunnel:</strong> Recommended for daily AI use; your <code>https://sync.example.com/mcp</code> endpoint stays stable across restarts.</li>
+              <li><strong>Custom HTTPS Server (Caddy / Reverse Proxy):</strong> Works identically at <code>https://&lt;your-domain&gt;/mcp</code>. Optional <code>SYNORA_PUBLIC_URL</code> can be set in <code>.env</code> to pin the public origin.</li>
+            </ul>
+
+            <h2 id="e2ee-and-privacy">E2EE &amp; Privacy</h2>
+            <p>For encrypted vaults, Synora never sends encryption keys to the server, never decrypts notes on the server, and never persists note plaintext in command or audit logs. All search, read, and write operations execute locally on your unlocked Obsidian device. However, once you authorize an AI provider and ask it to read or write a note, the requested plaintext is sent to that AI provider.</p>
+
+            <h2 id="permissions">Vault Permissions &amp; Revocation</h2>
+            <ul>
+              <li><strong>Read-only by default:</strong> <code>ai:vault:read</code>, <code>ai:notes:search</code>, and <code>ai:notes:read</code>.</li>
+              <li><strong>Explicit write opt-in:</strong> <code>ai:notes:create</code>, <code>ai:notes:append</code>, and <code>ai:notes:update</code> require explicit consent both in OAuth authorization and in the device's <strong>Allow AI write operations on this device</strong> toggle.</li>
+              <li><strong>Revoke anytime:</strong> Click <strong>Disconnect</strong> or <strong>Manage access → Revoke Access</strong> in <strong>Synora → AI Connections</strong> to immediately invalidate all OAuth tokens and cancel pending commands.</li>
+            </ul>
+
+            <h2 id="mobile-limitations">Desktop &amp; Mobile Behavior</h2>
+            <p>Desktop (Windows, macOS, Linux), Android, and iOS all use the same outbound WebSocket connection to your Synora server—no local tunnel client is required on your phone or laptop. On Android and iOS, OS background suspension prevents background command execution; keep Obsidian open in the foreground while querying your vault from an AI assistant.</p>
+
+            <h2 id="troubleshooting">Troubleshooting</h2>
+            <ul>
+              <li><strong><code>executor_offline</code>:</strong> Open Obsidian on at least one paired device with <strong>Enable AI local executor</strong> turned on.</li>
+              <li><strong><code>vault_locked</code>:</strong> Unlock your E2EE passphrase or recovery key in Obsidian before sending AI requests.</li>
+              <li><strong><code>insufficient_scope</code> or <code>write_not_permitted</code>:</strong> Enable writes both in the client's OAuth permissions and on your local Obsidian device toggle.</li>
+              <li><strong>Quick Tunnel restarted:</strong> Update your Server URL in Synora settings and re-add the new <code>/mcp</code> URL in your AI client.</li>
+            </ul>
+          </article>
+        </div>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

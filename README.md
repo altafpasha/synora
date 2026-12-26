@@ -242,5 +242,9 @@ SYNORA_API_KEY=0123456789abcdef0123456789abcdef SYNORA_DOMAIN=sync.example.com A
 - [docs/encryption.md](docs/encryption.md) — `SYN2` / `SYN1` specification, hybrid KEM, recovery, and key rotation
 - [docs/security.md](docs/security.md) — threat model, device verification, revocation, and server hardening
 - [docs/SEO-AUDIT-AND-STRATEGY.md](docs/SEO-AUDIT-AND-STRATEGY.md) — SEO/GEO strategy, keyword mapping, social copy, Search Console & validation audit
-- [docs/ROADMAP.md](docs/ROADMAP.md) — milestone status from M1 through M7
+- [docs/ROADMAP.md](docs/ROADMAP.md) — milestone status from M1 through M8
+- [docs/AI_CONNECT_ARCHITECTURE.md](docs/AI_CONNECT_ARCHITECTURE.md) — Synora AI Connect (MCP + OAuth 2.1) architecture & repository audit
+- [docs/AI_CONNECT_SECURITY.md](docs/AI_CONNECT_SECURITY.md) — AI Connect OAuth 2.1, scope isolation, and E2EE privacy model
+- [docs/AI_CONNECT_API.md](docs/AI_CONNECT_API.md) — OAuth, `/mcp` tools, `/api/ai/*`, and WebSocket `ai_*` protocol reference
+- [docs/AI_CONNECT_ROADMAP.md](docs/AI_CONNECT_ROADMAP.md) — AI Connect implementation phases and future extensions
 - [docs/MOBILE_QA.md](docs/MOBILE_QA.md) — physical Android & iOS verification checklist

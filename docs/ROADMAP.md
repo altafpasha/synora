@@ -25,3 +25,9 @@
 - Client-side Web Crypto E2EE (PBKDF2-SHA256 + HKDF-SHA256 + AES-256-GCM + HMAC-SHA256 blinded paths)
 - Vault-scoped audit log (`GET /api/audit`) and UI viewer
 - Setup & pairing rate limiting, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`
+
+## M8 — Synora AI Connect (implemented on `feature/ai-connect`)
+- OAuth 2.1 + PKCE `S256` server, Dynamic Client Registration, single-use AI Approval Codes, refresh token rotation & reuse detection
+- Streamable HTTP MCP Gateway (`/mcp`) with 9 scoped vault/note/status tools (`@modelcontextprotocol/sdk`)
+- Local E2EE-safe Obsidian executor (`plugin/src/ai/`), `Synora -> AI Connections` settings UI, and SQLite/CouchDB migration parity (`schema v5`)
+- See [AI_CONNECT_ARCHITECTURE.md](AI_CONNECT_ARCHITECTURE.md), [AI_CONNECT_SECURITY.md](AI_CONNECT_SECURITY.md), [AI_CONNECT_API.md](AI_CONNECT_API.md), and [AI_CONNECT_ROADMAP.md](AI_CONNECT_ROADMAP.md)

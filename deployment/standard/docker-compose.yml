@@ -8,6 +8,7 @@ services:
       SYNORA_API_KEY: ${SYNORA_API_KEY}
       SYNORA_DB_DRIVER: couchdb
       SYNORA_DATA_DIR: /app/data
+      SYNORA_PUBLIC_URL: ${SYNORA_PUBLIC_URL:-}
       COUCHDB_URL: http://couchdb:5984
       COUCHDB_USER: ${COUCHDB_USER}
       COUCHDB_PASSWORD: ${COUCHDB_PASSWORD}

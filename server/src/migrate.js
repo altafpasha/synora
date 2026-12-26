@@ -48,6 +48,54 @@ export async function migrateStoreData(sourceStore, targetStore) {
     verified.keyEnvelopes ?? [],
     (e) => e.id,
   );
+  verifyCollection(
+    "oauth_client",
+    source.oauthClients ?? [],
+    verified.oauthClients ?? [],
+    (c) => c.id,
+  );
+  verifyCollection(
+    "oauth_approval_session",
+    source.oauthApprovalSessions ?? [],
+    verified.oauthApprovalSessions ?? [],
+    (s) => s.id,
+  );
+  verifyCollection(
+    "oauth_authorization",
+    source.oauthAuthorizations ?? [],
+    verified.oauthAuthorizations ?? [],
+    (a) => a.id,
+  );
+  verifyCollection(
+    "oauth_auth_code",
+    source.oauthAuthCodes ?? [],
+    verified.oauthAuthCodes ?? [],
+    (c) => c.codeHash,
+  );
+  verifyCollection(
+    "oauth_token",
+    source.oauthTokens ?? [],
+    verified.oauthTokens ?? [],
+    (t) => t.tokenHash,
+  );
+  verifyCollection(
+    "ai_audit",
+    source.aiAuditEvents ?? [],
+    verified.aiAuditEvents ?? [],
+    (a) => a.id,
+  );
+  verifyCollection(
+    "ai_device_capability",
+    source.aiDeviceCapabilities ?? [],
+    verified.aiDeviceCapabilities ?? [],
+    (c) => c.deviceId,
+  );
+  verifyCollection(
+    "ai_command",
+    source.aiCommands ?? [],
+    verified.aiCommands ?? [],
+    (c) => c.id,
+  );
 
   const dstBlobs = new Map(
     (verified.blobs ?? []).map((b) => [`${b.vaultId}:${b.sha256}`, b.data]),

@@ -8,6 +8,7 @@ services:
       SYNORA_API_KEY: ${SYNORA_API_KEY}
       SYNORA_DB_DRIVER: sqlite
       SYNORA_DATA_DIR: /app/data
+      SYNORA_PUBLIC_URL: ${SYNORA_PUBLIC_URL:-}
       NODE_OPTIONS: --max-old-space-size=256
     volumes:
       - ./data/api:/app/data

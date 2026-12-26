@@ -52,6 +52,42 @@ export function normalizeAndValidateServerUrl(
   return { ok: true, url: parsed.toString().replace(/\/+$/, "") };
 }
 
+export type ServerUrlKind = "quick_tunnel" | "custom_https" | "loopback" | "invalid";
+
+/**
+ * Classify a configured Synora server URL without coupling core sync/AI logic to Cloudflare.
+ */
+export function detectServerUrlKind(raw: string): ServerUrlKind {
+  const check = normalizeAndValidateServerUrl(raw);
+  if (!check.ok) return "invalid";
+  const parsed = new URL(check.url);
+  if (LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) {
+    return "loopback";
+  }
+  if (parsed.hostname.toLowerCase().endsWith(".trycloudflare.com")) {
+    return "quick_tunnel";
+  }
+  return "custom_https";
+}
+
+/**
+ * Construct the authenticated MCP Streamable HTTP endpoint from the configured Synora server URL.
+ */
+export function buildMcpEndpointUrl(rawServerUrl: string): string | null {
+  const check = normalizeAndValidateServerUrl(rawServerUrl);
+  if (!check.ok) return null;
+  return `${check.url}/mcp`;
+}
+
+/**
+ * Construct the OAuth Protected Resource metadata URL from the configured Synora server URL.
+ */
+export function buildOAuthProtectedResourceUrl(rawServerUrl: string): string | null {
+  const check = normalizeAndValidateServerUrl(rawServerUrl);
+  if (!check.ok) return null;
+  return `${check.url}/.well-known/oauth-protected-resource`;
+}
+
 /**
  * Format a raw pairing code into uppercase groups when 12 alphanumeric chars.
  */
