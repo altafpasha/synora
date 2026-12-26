@@ -1,4 +1,5 @@
-FROM node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+RUN apk upgrade --no-cache
 WORKDIR /app
 COPY package*.json ./
 RUN NODE_OPTIONS="--max-old-space-size=384" npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
