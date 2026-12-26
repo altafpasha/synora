@@ -35,8 +35,8 @@ import {
 
 const VALID_PROVIDERS = new Set(["chatgpt", "claude", "mcp", "unknown"]);
 const VALID_AUTH_METHODS = new Set(["none", "client_secret_post", "client_secret_basic"]);
-const CSRF_TTL_MS = 10 * 60 * 1000;
-const MAX_CSRF_SESSIONS = 1000;
+const CSRF_TTL_MS = 30 * 60 * 1000;
+const MAX_CSRF_SESSIONS = 2000;
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -309,48 +309,86 @@ function renderConsentHtml({
 export function registerOAuthRoutes(app, ctx) {
   const { store, apiKey, now, publicUrl, rateLimiter, requireDeviceAuth, recordAudit, commandRouter } = ctx;
 
-  /** @type {Map<string, { clientId: string, redirectUri: string, state: string, codeChallenge: string, expiresAt: number }>} */
-  const csrfSessions = new Map();
+  const csrfSecretSeed =
+    typeof apiKey === "string" && apiKey.length > 0
+      ? apiKey
+      : crypto.randomBytes(32).toString("hex");
+  const csrfHmacKey = crypto.createHmac("sha256", "synora-oauth-csrf-v1").update(csrfSecretSeed).digest();
+  /** @type {Set<string>} */
+  const spentCsrfNonces = new Set();
 
-  function pruneCsrfSessions() {
-    const current = now();
-    for (const [token, sess] of csrfSessions.entries()) {
-      if (current >= sess.expiresAt) {
-        csrfSessions.delete(token);
-      }
+  function computeCsrfBindingHash({ clientId, redirectUri, state, codeChallenge }) {
+    return sha256Hex(JSON.stringify([clientId, redirectUri, state, codeChallenge])).slice(0, 32);
+  }
+
+  function signCsrfPayload(payload) {
+    return crypto.createHmac("sha256", csrfHmacKey).update(payload).digest("base64url");
+  }
+
+  function issueCsrfSession(binding) {
+    const expMs = now() + CSRF_TTL_MS;
+    const nonce = crypto.randomBytes(12).toString("base64url");
+    const bindingHash = computeCsrfBindingHash(binding);
+    const payload = `${expMs}.${nonce}.${bindingHash}`;
+    const sig = signCsrfPayload(payload);
+    return `v1.${payload}.${sig}`;
+  }
+
+  function verifyCsrfSession(token, binding) {
+    if (typeof token !== "string" || !token) return { ok: false, nonce: null };
+    const parts = token.split(".");
+    if (parts.length !== 5 || parts[0] !== "v1") return { ok: false, nonce: null };
+    const expMs = Number(parts[1]);
+    const nonce = parts[2];
+    const bindingHash = parts[3];
+    const sig = parts[4];
+    if (!Number.isFinite(expMs) || !nonce || !bindingHash || !sig) {
+      return { ok: false, nonce: null };
     }
-    if (csrfSessions.size > MAX_CSRF_SESSIONS) {
-      const oldestKey = csrfSessions.keys().next().value;
-      if (oldestKey) csrfSessions.delete(oldestKey);
+    const payload = `${parts[1]}.${nonce}.${bindingHash}`;
+    const expectedSig = signCsrfPayload(payload);
+    if (!constantTimeEqual(sig, expectedSig)) return { ok: false, nonce: null };
+    if (now() >= expMs) return { ok: false, nonce: null };
+    if (!constantTimeEqual(bindingHash, computeCsrfBindingHash(binding))) {
+      return { ok: false, nonce: null };
+    }
+    if (spentCsrfNonces.has(nonce)) return { ok: false, nonce: null };
+    return { ok: true, nonce };
+  }
+
+  function markCsrfNonceSpent(nonce) {
+    if (!nonce) return;
+    spentCsrfNonces.add(nonce);
+    if (spentCsrfNonces.size > MAX_CSRF_SESSIONS) {
+      const oldestKey = spentCsrfNonces.values().next().value;
+      if (oldestKey) spentCsrfNonces.delete(oldestKey);
     }
   }
 
-  function issueCsrfSession({ clientId, redirectUri, state, codeChallenge }) {
-    pruneCsrfSessions();
-    const token = crypto.randomBytes(24).toString("base64url");
-    csrfSessions.set(token, {
-      clientId,
-      redirectUri,
-      state,
-      codeChallenge,
-      expiresAt: now() + CSRF_TTL_MS,
+  async function sendConsentPage(reply, statusCode, params) {
+    const vaults = await store.listVaults();
+    const csrfToken = issueCsrfSession({
+      clientId: params.client.id,
+      redirectUri: params.redirectUri,
+      state: params.state,
+      codeChallenge: params.codeChallenge,
     });
-    return token;
-  }
-
-  function consumeCsrfSession(token, { clientId, redirectUri, state, codeChallenge }) {
-    pruneCsrfSessions();
-    if (typeof token !== "string" || !token) return false;
-    const sess = csrfSessions.get(token);
-    if (!sess) return false;
-    csrfSessions.delete(token);
-    if (now() >= sess.expiresAt) return false;
-    return (
-      sess.clientId === clientId &&
-      sess.redirectUri === redirectUri &&
-      sess.state === state &&
-      sess.codeChallenge === codeChallenge
-    );
+    reply.code(statusCode);
+    reply.header("Cache-Control", "no-store");
+    reply.header("X-Frame-Options", "DENY");
+    reply.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'");
+    reply.type("text/html; charset=utf-8");
+    return renderConsentHtml({
+      client: params.client,
+      redirectUri: params.redirectUri,
+      state: params.state,
+      codeChallenge: params.codeChallenge,
+      codeChallengeMethod: params.codeChallengeMethod,
+      requestedScopes: params.requestedScopes,
+      vaults,
+      csrfToken,
+      errorMessage: params.errorMessage || "",
+    });
   }
 
   async function recordAiAudit(event) {
@@ -553,28 +591,13 @@ export function registerOAuthRoutes(app, ctx) {
       return reply.code(400).send({ error: validation.error, error_description: validation.message });
     }
 
-    const vaults = await store.listVaults();
-    const csrfToken = issueCsrfSession({
-      clientId: validation.client.id,
-      redirectUri: validation.redirectUri,
-      state: validation.state,
-      codeChallenge: validation.codeChallenge,
-    });
-
-    reply.header("Cache-Control", "no-store");
-    reply.header("X-Frame-Options", "DENY");
-    reply.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'");
-    reply.type("text/html; charset=utf-8");
-
-    return renderConsentHtml({
+    return sendConsentPage(reply, 200, {
       client: validation.client,
       redirectUri: validation.redirectUri,
       state: validation.state,
       codeChallenge: validation.codeChallenge,
       codeChallengeMethod: validation.codeChallengeMethod,
       requestedScopes: validation.requestedScopes,
-      vaults,
-      csrfToken,
     });
   });
 
@@ -604,23 +627,45 @@ export function registerOAuthRoutes(app, ctx) {
       return reply.code(400).send({ error: validation.error, error_description: validation.message });
     }
 
+    async function sendConsentError(statusCode, errorCode, errorDescription) {
+      if (isForm && !wantsJson) {
+        return sendConsentPage(reply, statusCode, {
+          client: validation.client,
+          redirectUri: validation.redirectUri,
+          state: validation.state,
+          codeChallenge: validation.codeChallenge,
+          codeChallengeMethod: validation.codeChallengeMethod,
+          requestedScopes: validation.requestedScopes,
+          errorMessage: errorDescription,
+        });
+      }
+      return reply.code(statusCode).send({
+        error: errorCode,
+        error_description: errorDescription,
+      });
+    }
+
+    let csrfNonce = null;
     if (isForm || body.csrfToken !== undefined) {
-      const csrfOk = consumeCsrfSession(body.csrfToken, {
+      const csrfCheck = verifyCsrfSession(body.csrfToken, {
         clientId: validation.client.id,
         redirectUri: validation.redirectUri,
         state: validation.state,
         codeChallenge: validation.codeChallenge,
       });
-      if (!csrfOk) {
-        return reply.code(403).send({
-          error: "invalid_csrf_token",
-          error_description: "Authorization session expired or failed CSRF validation.",
-        });
+      if (!csrfCheck.ok) {
+        return sendConsentError(
+          403,
+          "invalid_csrf_token",
+          "Authorization session expired or failed CSRF validation. Please review permissions and submit again.",
+        );
       }
+      csrfNonce = csrfCheck.nonce;
     }
 
     const decision = typeof body.decision === "string" ? body.decision : "approve";
     if (decision === "deny") {
+      markCsrfNonceSpent(csrfNonce);
       const redirectUrl = new URL(validation.redirectUri);
       redirectUrl.searchParams.set("error", "access_denied");
       redirectUrl.searchParams.set("state", validation.state);
@@ -637,10 +682,11 @@ export function registerOAuthRoutes(app, ctx) {
         ? parseRequestedScopes(rawScopes)
         : { ok: true, scopes: intersectScopes(validation.requestedScopes, [...READ_ONLY_AI_SCOPES]) };
     if (!scopeCheck.ok || scopeCheck.scopes.length === 0) {
-      return reply.code(400).send({
-        error: "invalid_scope",
-        error_description: scopeCheck.ok ? "At least one valid scope must be selected." : scopeCheck.message,
-      });
+      return sendConsentError(
+        400,
+        "invalid_scope",
+        scopeCheck.ok ? "At least one valid scope must be selected." : scopeCheck.message,
+      );
     }
 
     const approvalCode = typeof body.approvalCode === "string" ? body.approvalCode.trim() : "";
@@ -654,10 +700,7 @@ export function registerOAuthRoutes(app, ctx) {
       const normalized = normalizeApprovalCode(approvalCode);
       if (normalized.length < 8) {
         rateLimiter.recordFailure(rateKey);
-        return reply.code(401).send({
-          error: "invalid_approval_code",
-          error_description: "Invalid AI approval code.",
-        });
+        return sendConsentError(401, "invalid_approval_code", "Invalid AI approval code.");
       }
       const redeemed = await store.redeemOAuthApprovalSession({
         codeHash: sha256Hex(normalized),
@@ -665,10 +708,11 @@ export function registerOAuthRoutes(app, ctx) {
       });
       if (!redeemed.ok) {
         rateLimiter.recordFailure(rateKey);
-        return reply.code(401).send({
-          error: "invalid_approval_code",
-          error_description: `AI approval code ${redeemed.reason}.`,
-        });
+        return sendConsentError(
+          401,
+          "invalid_approval_code",
+          `AI approval code ${redeemed.reason}. Generate a fresh code in Obsidian → Synora → AI Connections.`,
+        );
       }
       grantedVaultIds = [redeemed.vault.id];
       grantedScopes = intersectScopes(scopeCheck.scopes, redeemed.session.allowedScopes);
@@ -676,19 +720,17 @@ export function registerOAuthRoutes(app, ctx) {
         grantedScopes = intersectScopes([...READ_ONLY_AI_SCOPES], redeemed.session.allowedScopes);
       }
       if (grantedScopes.length === 0) {
-        return reply.code(400).send({
-          error: "invalid_scope",
-          error_description: "No requested scopes are permitted by this approval code.",
-        });
+        return sendConsentError(
+          400,
+          "invalid_scope",
+          "No requested scopes are permitted by this approval code.",
+        );
       }
       grantedByDeviceId = redeemed.session.createdByDeviceId;
     } else if (adminKey) {
       if (!constantTimeEqual(adminKey, apiKey)) {
         rateLimiter.recordFailure(rateKey);
-        return reply.code(401).send({
-          error: "unauthorized",
-          error_description: "Invalid server setup key.",
-        });
+        return sendConsentError(401, "unauthorized", "Invalid server setup key.");
       }
       const rawVaultIds = Array.isArray(body.vaultIds)
         ? body.vaultIds
@@ -697,28 +739,21 @@ export function registerOAuthRoutes(app, ctx) {
           : [];
       const uniqueVaultIds = [...new Set(rawVaultIds.filter((v) => typeof v === "string" && v.trim()))];
       if (uniqueVaultIds.length === 0) {
-        return reply.code(400).send({
-          error: "invalid_request",
-          error_description: "At least one vaultId must be selected.",
-        });
+        return sendConsentError(400, "invalid_request", "At least one vaultId must be selected.");
       }
       for (const vid of uniqueVaultIds) {
         const vault = await store.getVaultById(vid);
         if (!vault) {
-          return reply.code(404).send({
-            error: "vault_not_found",
-            error_description: `Vault ${vid} does not exist.`,
-          });
+          return sendConsentError(404, "vault_not_found", `Vault ${vid} does not exist.`);
         }
       }
       grantedVaultIds = uniqueVaultIds;
     } else {
       rateLimiter.recordFailure(rateKey);
-      return reply.code(401).send({
-        error: "unauthorized",
-        error_description: "Provide an AI Approval Code or Server Setup Key.",
-      });
+      return sendConsentError(401, "unauthorized", "Provide an AI Approval Code or Server Setup Key.");
     }
+
+    markCsrfNonceSpent(csrfNonce);
 
     const currentMs = now();
     const createdAt = new Date(currentMs).toISOString();

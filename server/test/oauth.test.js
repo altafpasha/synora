@@ -613,4 +613,119 @@ describe("Synora AI Connect — Phase 1 OAuth 2.1 Foundation", () => {
     );
     assert.equal(authRevoked.ok, false);
   });
+
+  it("keeps CSRF tokens resilient across failed attempts, browser Back retries, and server restarts", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-oauth-csrf-"));
+    cleanups.push(() => fs.rm(dir, { recursive: true, force: true }));
+
+    let currentApp = await buildApp({
+      apiKey: TEST_API_KEY,
+      dataDir: dir,
+      logger: false,
+    });
+
+    const { deviceToken } = await createVault(currentApp, "CSRF Vault");
+
+    const regRes = await currentApp.inject({
+      method: "POST",
+      url: "/oauth/register",
+      payload: {
+        client_name: "ChatGPT",
+        redirect_uris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+        token_endpoint_auth_method: "none",
+      },
+    });
+    assert.equal(regRes.statusCode, 201);
+    const client = regRes.json();
+
+    const pkce = createPkcePair();
+    const redirectUri = "https://chatgpt.com/connector_platform_oauth_redirect";
+    const state = "resilient-csrf-state";
+    const getConsent = await currentApp.inject({
+      method: "GET",
+      url: `/oauth/authorize?client_id=${encodeURIComponent(client.client_id)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&code_challenge=${encodeURIComponent(pkce.challenge)}&code_challenge_method=S256&state=${encodeURIComponent(state)}`,
+    });
+    assert.equal(getConsent.statusCode, 200);
+    const originalCsrf = extractCsrfFromHtml(getConsent.body);
+
+    // 1. User submits before generating an approval code -> renders HTML error banner, keeps CSRF usable
+    const badSubmit = await currentApp.inject({
+      method: "POST",
+      url: "/oauth/authorize",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: new URLSearchParams({
+        csrfToken: originalCsrf,
+        client_id: client.client_id,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        code_challenge: pkce.challenge,
+        code_challenge_method: "S256",
+        state,
+        approvalCode: "BAD-CODE-999",
+        decision: "approve",
+      }).toString(),
+    });
+    assert.equal(badSubmit.statusCode, 401);
+    assert.match(badSubmit.headers["content-type"], /text\/html/);
+    assert.match(badSubmit.body, /alert-error/);
+    extractCsrfFromHtml(badSubmit.body);
+
+    // 2. Restart server while the user still has the original browser tab open, then generate approval code
+    await currentApp.close();
+    currentApp = await buildApp({
+      apiKey: TEST_API_KEY,
+      dataDir: dir,
+      logger: false,
+    });
+    cleanups.push(() => currentApp.close());
+
+    const approvalRes = await currentApp.inject({
+      method: "POST",
+      url: "/api/ai/oauth/approval-codes",
+      headers: { authorization: `Bearer ${deviceToken}` },
+      payload: { provider: "chatgpt" },
+    });
+    assert.equal(approvalRes.statusCode, 201);
+    const { approvalCode } = approvalRes.json();
+
+    // 3. User hits Back (submitting originalCsrf) after generating approval code -> succeeds with 302
+    const retryPost = await currentApp.inject({
+      method: "POST",
+      url: "/oauth/authorize",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: new URLSearchParams({
+        csrfToken: originalCsrf,
+        client_id: client.client_id,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        code_challenge: pkce.challenge,
+        code_challenge_method: "S256",
+        state,
+        approvalCode,
+        decision: "approve",
+      }).toString(),
+    });
+    assert.equal(retryPost.statusCode, 302);
+    const redirected = new URL(retryPost.headers.location);
+    assert.ok(redirected.searchParams.get("code")?.startsWith("syn_code_"));
+
+    // 4. Replaying the already-completed CSRF token must fail with 403
+    const replayPost = await currentApp.inject({
+      method: "POST",
+      url: "/oauth/authorize",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      payload: new URLSearchParams({
+        csrfToken: originalCsrf,
+        client_id: client.client_id,
+        redirect_uri: redirectUri,
+        response_type: "code",
+        code_challenge: pkce.challenge,
+        code_challenge_method: "S256",
+        state,
+        approvalCode,
+        decision: "approve",
+      }).toString(),
+    });
+    assert.equal(replayPost.statusCode, 403);
+  });
 });
