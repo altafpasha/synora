@@ -105,7 +105,20 @@ export function registerMcpGateway(app, ctx) {
         }
       });
       const bodyText = await webResponse.text();
-      return reply.send(bodyText);
+      if (!bodyText) {
+        return reply.send();
+      }
+      let parsedPayload;
+      try {
+        parsedPayload = JSON.parse(bodyText);
+      } catch {
+        return reply.code(502).type("application/json; charset=utf-8").send({
+          jsonrpc: "2.0",
+          error: { code: -32000, message: "Invalid JSON response from MCP transport." },
+          id: null,
+        });
+      }
+      return reply.type("application/json; charset=utf-8").send(parsedPayload);
     } finally {
       await transport.close().catch(() => undefined);
       await mcpServer.close().catch(() => undefined);
