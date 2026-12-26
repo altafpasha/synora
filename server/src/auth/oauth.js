@@ -307,7 +307,7 @@ function renderConsentHtml({
  * }} ctx
  */
 export function registerOAuthRoutes(app, ctx) {
-  const { store, apiKey, now, publicUrl, rateLimiter, requireDeviceAuth, recordAudit } = ctx;
+  const { store, apiKey, now, publicUrl, rateLimiter, requireDeviceAuth, recordAudit, commandRouter } = ctx;
 
   /** @type {Map<string, { clientId: string, redirectUri: string, state: string, codeChallenge: string, expiresAt: number }>} */
   const csrfSessions = new Map();
@@ -1202,6 +1202,9 @@ export function registerOAuthRoutes(app, ctx) {
     const revokedAt = new Date(now()).toISOString();
     for (const authz of matching) {
       await store.revokeOAuthAuthorization(authz.id, revokedAt);
+    }
+    if (commandRouter) {
+      await commandRouter.cancelClientCommands(clientId);
     }
 
     await recordAudit(auth.vault.id, "ai_client_revoked", {

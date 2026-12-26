@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import Fastify from "fastify";
+import { AiCommandRouter } from "./ai/command-router.js";
+import { AiDeviceRegistry } from "./ai/device-registry.js";
 import { registerOAuthRoutes } from "./auth/oauth.js";
+import { registerMcpGateway } from "./mcp/transport.js";
 import {
   constantTimeEqual,
   generateDeviceToken,
@@ -43,6 +46,8 @@ export const SYNORA_SERVER_FEATURES = Object.freeze([
   "e2ee_v2_envelopes",
   "sync_ws",
   "mcp_oauth",
+  "mcp_gateway",
+  "ai_connect",
 ]);
 
 function getServerCapabilitiesPayload() {
@@ -405,6 +410,8 @@ function toVaultDto(vault) {
  *   apiKey: string,
  *   dataDir: string,
  *   publicUrl?: string,
+ *   aiCommandTimeoutMs?: number,
+ *   mcpRateLimitMax?: number,
  *   dbDriver?: "sqlite" | "couchdb",
  *   couchdbUrl?: string,
  *   couchdbUser?: string,
@@ -491,7 +498,7 @@ export async function buildApp(options) {
   app.addHook("onSend", async (request, reply, payload) => {
     reply.header("X-Content-Type-Options", "nosniff");
     reply.header("Referrer-Policy", "no-referrer");
-    if (request.url.startsWith("/api/") || request.url.startsWith("/oauth/")) {
+    if (request.url.startsWith("/api/") || request.url.startsWith("/oauth/") || request.url.startsWith("/mcp")) {
       reply.header("Cache-Control", "no-store");
     }
     return payload;
@@ -515,6 +522,47 @@ export async function buildApp(options) {
   });
 
   const wsHub = await registerWebsocket(app, { store, now });
+
+  const deviceRegistry = new AiDeviceRegistry({ store, now });
+  const commandRouter = new AiCommandRouter({
+    store,
+    wsHub,
+    deviceRegistry,
+    now,
+    defaultTimeoutMs: options.aiCommandTimeoutMs,
+  });
+
+  wsHub.setAiHandlers({
+    async onDeviceStatus(vaultId, deviceId, status) {
+      await deviceRegistry.updateDeviceStatus(vaultId, deviceId, status);
+      await commandRouter.flushPendingForDevice(vaultId, deviceId);
+    },
+    async onDeviceOffline(vaultId, deviceId) {
+      await commandRouter.handleDeviceDisconnect(vaultId, deviceId);
+    },
+    async onCommandAck(vaultId, deviceId, commandId) {
+      await commandRouter.handleAck(vaultId, deviceId, commandId);
+    },
+    async onCommandStarted(vaultId, deviceId, commandId) {
+      await commandRouter.handleStarted(vaultId, deviceId, commandId);
+    },
+    async onCommandCompleted(vaultId, deviceId, commandId, result) {
+      await commandRouter.handleCompleted(vaultId, deviceId, commandId, result);
+    },
+    async onCommandFailed(vaultId, deviceId, commandId, errorCode, errorMessage) {
+      await commandRouter.handleFailed(vaultId, deviceId, commandId, errorCode, errorMessage);
+    },
+  });
+
+  app.addHook("onClose", async () => {
+    commandRouter.close();
+  });
+
+  const mcpRateLimiter = new PairingRateLimiter({
+    maxAttempts: options.mcpRateLimitMax ?? 120,
+    windowMs: 60_000,
+    now,
+  });
 
   const rateLimiter = new PairingRateLimiter({
     maxAttempts: options.pairRateLimitMax ?? 15,
@@ -1628,6 +1676,51 @@ export async function buildApp(options) {
     rateLimiter,
     requireDeviceAuth,
     recordAudit,
+    commandRouter,
+  });
+
+  registerMcpGateway(app, {
+    serverVersion: SYNORA_SERVER_VERSION,
+    store,
+    deviceRegistry,
+    commandRouter,
+    now,
+    publicUrl: options.publicUrl,
+    rateLimiter: mcpRateLimiter,
+    commandTimeoutMs: options.aiCommandTimeoutMs,
+  });
+
+  app.get("/api/ai/devices", async (request, reply) => {
+    const auth = await requireDeviceAuth(request, reply);
+    if (!auth) return;
+    return deviceRegistry.getVaultExecutorSummary(auth.vault.id);
+  });
+
+  app.get("/api/ai/commands", async (request, reply) => {
+    const auth = await requireDeviceAuth(request, reply);
+    if (!auth) return;
+    const query = /** @type {Record<string, unknown>} */ (request.query ?? {});
+    const limit = query.limit !== undefined ? Number(query.limit) : 30;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return reply.code(400).send({ error: "invalid_request", message: "limit must be between 1 and 100." });
+    }
+    const commands = await store.listAiCommandsForVault(auth.vault.id, limit);
+    return {
+      vaultId: auth.vault.id,
+      commands: commands.map((c) => ({
+        id: c.id,
+        clientId: c.clientId,
+        operation: c.operation,
+        status: c.status,
+        targetDeviceId: c.targetDeviceId,
+        claimedByDeviceId: c.claimedByDeviceId,
+        errorCode: c.errorCode,
+        errorMessage: c.errorMessage,
+        createdAt: c.createdAt,
+        expiresAt: c.expiresAt,
+        updatedAt: c.updatedAt,
+      })),
+    };
   });
 
   return app;
