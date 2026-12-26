@@ -8,6 +8,7 @@ import {
   ToggleComponent,
   type SettingDefinitionItem,
 } from "obsidian";
+import { renderAiConnectionsSection } from "./ai/ai-settings";
 import type { AuditEventInfo, DeviceInfo, PairingStartResponse, VaultInfo } from "./api";
 import type SynoraPlugin from "./main";
 import {
@@ -393,6 +394,22 @@ export class SynoraSettingTab extends PluginSettingTab {
                   this.pairingHostEl = null;
                 }
               };
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "synora-ai-connections",
+        heading: "AI Connections",
+        visible: () => this.plugin.isConnected(),
+        items: [
+          {
+            name: "AI Connections",
+            searchable: false,
+            render: (setting) => {
+              const host = this.makeBlockHost(setting);
+              renderAiConnectionsSection(this.app, this.plugin, host);
             },
           },
         ],
@@ -1628,6 +1645,10 @@ export class SynoraSettingTab extends PluginSettingTab {
       .setName("QR code enrollment")
       .setDesc("Generates a single-use, 5-minute pairing code. Never includes permanent secrets or encryption keys.");
     this.configurePairingSection(pairingSetting, containerEl);
+
+    new Setting(containerEl).setName("AI Connections").setHeading();
+    const aiHost = containerEl.createDiv({ cls: "synora-ai-host" });
+    renderAiConnectionsSection(this.app, this.plugin, aiHost);
 
     new Setting(containerEl).setName("Registered devices").setHeading();
     const devicesSetting = new Setting(containerEl)

@@ -687,3 +687,112 @@ input.synora-hidden {
   flex-direction: column-reverse;
   align-items: stretch;
 }
+
+/* --- Synora AI Connect UI --- */
+
+.synora-ai-root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.synora-ai-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+  font-size: 0.88em;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.synora-ai-providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.synora-ai-provider-card {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--background-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.synora-ai-provider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.synora-badge-ok {
+  font-size: 0.78em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.16);
+  color: var(--text-success, #22c55e);
+  font-weight: 600;
+}
+
+.synora-badge-muted {
+  font-size: 0.78em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+.synora-ai-client-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 8px;
+}
+
+.synora-ai-client-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.synora-ai-disclosure {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--text-warning, #d97706);
+  background: rgba(217, 119, 6, 0.1);
+  font-size: 0.86em;
+  line-height: 1.4;
+  margin-bottom: 10px;
+}
+
+.synora-ai-copy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 6px 0 10px;
+}
+
+.synora-ai-copy-row code {
+  word-break: break-all;
+}
+
+.synora-ai-write-group {
+  border-left: 2px solid var(--text-warning, #d97706);
+  padding-left: 10px;
+  margin-top: 6px;
+}
+
+.is-mobile .synora-ai-providers {
+  grid-template-columns: 1fr;
+}
+
+.is-mobile .synora-ai-copy-row button {
+  min-height: 44px;
+  width: 100%;
+}
