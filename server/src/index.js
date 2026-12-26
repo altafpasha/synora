@@ -3,12 +3,14 @@ import { buildApp } from "./app.js";
 
 const apiKey = process.env.SYNORA_API_KEY || "";
 const dataDir = process.env.SYNORA_DATA_DIR || path.resolve(process.cwd(), "data");
+const publicUrl = process.env.SYNORA_PUBLIC_URL || "";
 const dbDriver = process.env.SYNORA_DB_DRIVER === "couchdb" ? "couchdb" : "sqlite";
 const port = Number(process.env.PORT || 3000);
 
 const app = await buildApp({
   apiKey,
   dataDir,
+  publicUrl,
   dbDriver,
   couchdbUrl: process.env.COUCHDB_URL,
   couchdbUser: process.env.COUCHDB_USER,

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import Fastify from "fastify";
+import { registerOAuthRoutes } from "./auth/oauth.js";
 import {
   constantTimeEqual,
   generateDeviceToken,
@@ -41,6 +42,7 @@ export const SYNORA_SERVER_FEATURES = Object.freeze([
   "device_verify",
   "e2ee_v2_envelopes",
   "sync_ws",
+  "mcp_oauth",
 ]);
 
 function getServerCapabilitiesPayload() {
@@ -402,6 +404,7 @@ function toVaultDto(vault) {
  * @param {{
  *   apiKey: string,
  *   dataDir: string,
+ *   publicUrl?: string,
  *   dbDriver?: "sqlite" | "couchdb",
  *   couchdbUrl?: string,
  *   couchdbUser?: string,
@@ -435,6 +438,16 @@ export async function buildApp(options) {
               "*.deviceToken",
               "*.pairingCode",
               "*.apiKey",
+              "*.clientSecret",
+              "*.client_secret",
+              "*.accessToken",
+              "*.access_token",
+              "*.refreshToken",
+              "*.refresh_token",
+              "*.codeVerifier",
+              "*.code_verifier",
+              "*.approvalCode",
+              "*.adminKey",
             ],
             censor: "[REDACTED]",
           },
@@ -456,10 +469,29 @@ export async function buildApp(options) {
     },
   );
 
+  app.addContentTypeParser(
+    "application/x-www-form-urlencoded",
+    { parseAs: "string", bodyLimit: 64 * 1024 },
+    (_request, body, done) => {
+      const params = new URLSearchParams(body);
+      /** @type {Record<string, string | string[]>} */
+      const parsed = {};
+      for (const [key, value] of params.entries()) {
+        if (Object.hasOwn(parsed, key)) {
+          const existing = parsed[key];
+          parsed[key] = Array.isArray(existing) ? [...existing, value] : [existing, value];
+        } else {
+          parsed[key] = value;
+        }
+      }
+      done(null, parsed);
+    },
+  );
+
   app.addHook("onSend", async (request, reply, payload) => {
     reply.header("X-Content-Type-Options", "nosniff");
     reply.header("Referrer-Policy", "no-referrer");
-    if (request.url.startsWith("/api/")) {
+    if (request.url.startsWith("/api/") || request.url.startsWith("/oauth/")) {
       reply.header("Cache-Control", "no-store");
     }
     return payload;
@@ -1586,6 +1618,16 @@ export async function buildApp(options) {
       file: outcome.file,
       convergent: Boolean(outcome.convergent),
     });
+  });
+
+  registerOAuthRoutes(app, {
+    store,
+    apiKey,
+    now,
+    publicUrl: options.publicUrl,
+    rateLimiter,
+    requireDeviceAuth,
+    recordAudit,
   });
 
   return app;

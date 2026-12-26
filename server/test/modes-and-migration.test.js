@@ -426,8 +426,8 @@ describe("Synora deployment modes, WebSocket, and Lite -> Standard migration", (
     });
 
     const summary = await migrateStoreData(sourceStore, targetStore);
-    assert.equal(await sourceStore.getSchemaVersion(), 3);
-    assert.equal(await targetStore.getSchemaVersion(), 3);
+    assert.equal(await sourceStore.getSchemaVersion(), 4);
+    assert.equal(await targetStore.getSchemaVersion(), 4);
     await sourceStore.close();
     await targetStore.close();
 
@@ -613,7 +613,7 @@ describe("Synora deployment modes, WebSocket, and Lite -> Standard migration", (
     const app = await buildApp({ apiKey: TEST_API_KEY, store: upgradedStore, logger: false });
     cleanups.push(async () => app.close());
 
-    assert.equal(await upgradedStore.getSchemaVersion(), 3);
+    assert.equal(await upgradedStore.getSchemaVersion(), 4);
 
     // Existing legacy device token continues working after schema migration
     const statusRes = await app.inject({
