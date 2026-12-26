@@ -264,6 +264,10 @@ describe("Synora AI Connect — Phase 1 OAuth 2.1 Foundation", () => {
     assert.match(authGet.body, /@media \(max-width: 560px\)/);
     assert.match(authGet.body, /viewport-fit=cover/);
     assert.match(authGet.headers["content-security-policy"], /script-src 'sha256-[^']+'/);
+    assert.match(
+      authGet.headers["content-security-policy"],
+      /form-action 'self' https:\/\/chatgpt\.com/,
+    );
     const csrfToken = extractCsrfFromHtml(authGet.body);
 
     // Reject form POST with missing/bad CSRF token

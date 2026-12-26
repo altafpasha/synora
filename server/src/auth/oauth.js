@@ -38,7 +38,7 @@ const VALID_AUTH_METHODS = new Set(["none", "client_secret_post", "client_secret
 const CSRF_TTL_MS = 30 * 60 * 1000;
 const MAX_CSRF_SESSIONS = 2000;
 const CONSENT_SUBMIT_SCRIPT =
-  "document.querySelector('form')?.addEventListener('submit',function(e){if(this.dataset.submitting){e.preventDefault();return;}this.dataset.submitting='1';var s=e.submitter;if(s&&s.name){var h=document.createElement('input');h.type='hidden';h.name=s.name;h.value=s.value;this.appendChild(h);}document.querySelectorAll('.actions button').forEach(function(b){b.disabled=true;});if(s){s.textContent=s.value==='deny'?'Denying...':'Authorizing...';}});";
+  "(function(){var f=document.querySelector('form');if(!f)return;window.addEventListener('pageshow',function(){delete f.dataset.submitting;f.querySelectorAll('input[data-dyn-decision]').forEach(function(n){n.remove();});document.querySelectorAll('.actions button').forEach(function(b){b.disabled=false;b.textContent=b.value==='deny'?'Deny':'Authorize Connection';});});f.addEventListener('submit',function(e){if(this.dataset.submitting){e.preventDefault();return;}this.dataset.submitting='1';var s=e.submitter;if(s&&s.name){var h=document.createElement('input');h.type='hidden';h.name=s.name;h.value=s.value;h.setAttribute('data-dyn-decision','1');this.appendChild(h);}document.querySelectorAll('.actions button').forEach(function(b){b.disabled=true;});if(s){s.textContent=s.value==='deny'?'Denying...':'Authorizing...';}});})();";
 const CONSENT_SUBMIT_SCRIPT_HASH = crypto
   .createHash("sha256")
   .update(CONSENT_SUBMIT_SCRIPT, "utf8")
@@ -766,12 +766,19 @@ export function registerOAuthRoutes(app, ctx) {
       state: params.state,
       codeChallenge: params.codeChallenge,
     });
+    const rawRedirectOrigin = new URL(params.redirectUri).origin;
+    const safeRedirectOrigin = /^https?:\/\/[A-Za-z0-9.\-:[\]]+$/.test(rawRedirectOrigin)
+      ? rawRedirectOrigin
+      : "";
+    const formActionDirective = safeRedirectOrigin
+      ? `form-action 'self' ${safeRedirectOrigin}`
+      : "form-action 'self'";
     reply.code(statusCode);
     reply.header("Cache-Control", "no-store");
     reply.header("X-Frame-Options", "DENY");
     reply.header(
       "Content-Security-Policy",
-      `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${CONSENT_SUBMIT_SCRIPT_HASH}'; form-action 'self'`,
+      `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${CONSENT_SUBMIT_SCRIPT_HASH}'; ${formActionDirective}`,
     );
     reply.type("text/html; charset=utf-8");
     return renderConsentHtml({
