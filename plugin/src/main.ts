@@ -1,24 +1,41 @@
 import { Notice, Platform, Plugin, TFile, TextFileView } from "obsidian";
+import { promptAiWriteApproval } from "./ai/approval-modal";
+import { AiCommandHandler, type IncomingAiCommand } from "./ai/command-handler";
+import { AiLocalExecutor } from "./ai/executor";
+import { ObsidianAiVaultBackend } from "./ai/obsidian-backend";
 import {
   SynoraApiError,
   checkServerCompatibility,
   completePairing,
+  createAiApprovalCode,
   createSyncTransport,
   createVault,
   enableVaultE2ee,
   fetchMyKeyEnvelopes,
   getServerStatus,
+  listAiAuditEvents,
+  listAiClients,
+  listAiCommands,
+  listAiDevices,
   listAuditEvents,
   listDevices,
   registerDeviceKeys,
+  revokeAiClient,
   revokeDevice,
   rotateVaultE2ee,
   startPairing,
+  updateAiClientPermissions,
   upgradeVaultE2eeToPqc,
   uploadKeyEnvelopes,
   validatePairing,
   verifyDevice,
   verifySelfWithRecovery,
+  type AiApprovalCodeResponse,
+  type AiAuditEventInfo,
+  type AiClientInfo,
+  type AiCommandInfo,
+  type AiDeviceStatusSummary,
+  type AiProviderId,
   type AuditEventInfo,
   type DeviceInfo,
   type DeviceListResponse,
@@ -128,6 +145,7 @@ export default class SynoraPlugin extends Plugin {
   private ws: WebSocket | null = null;
   private wsReconnectTimer: number | null = null;
   private wsReconnectDelayMs = WS_RECONNECT_MIN_MS;
+  private aiHandler: AiCommandHandler | null = null;
   private unloading = false;
   private uiListeners = new Set<() => void>();
 
@@ -151,6 +169,43 @@ export default class SynoraPlugin extends Plugin {
   async onload(): Promise<void> {
     this.unloading = false;
     await this.loadSettings();
+
+    const aiExecutor = new AiLocalExecutor({
+      backend: new ObsidianAiVaultBackend(this.app),
+      getExcludePatterns: () => this.settings.syncState.excludePatterns,
+      getSyncStatus: () => ({
+        vaultId: this.settings.vaultId,
+        vaultName: this.settings.vaultName,
+        syncEnabled: this.settings.syncEnabled,
+        phase: this.currentPhase,
+        phaseLabel: this.getSyncPhaseLabel(),
+        lastSyncAt: this.settings.syncState.lastSyncAt,
+        pendingQueueCount: this.settings.syncState.pendingQueue.length,
+        trackedFileCount: Object.keys(this.settings.syncState.syncedFiles).length,
+        e2eeEnabled: Boolean(this.settings.vaultE2ee?.enabled),
+        e2eeLocked: this.isE2eeLocked(),
+        platform: this.getPlatform(),
+      }),
+      onNoteMutated: () => {
+        if (this.settings.syncEnabled && !this.isE2eeLocked()) {
+          this.scheduleDebouncedSync();
+        }
+      },
+    });
+
+    this.aiHandler = new AiCommandHandler({
+      executor: aiExecutor,
+      getVaultId: () => this.settings.vaultId,
+      getPolicy: () => ({
+        aiExecutorEnabled: this.settings.aiExecutorEnabled,
+        aiAllowWrites: this.settings.aiAllowWrites,
+        aiRequireWriteApprovalModal: this.settings.aiRequireWriteApprovalModal,
+      }),
+      isE2eeLocked: () => this.isE2eeLocked(),
+      sendWs: (payload) => this.sendWsMessage(payload),
+      confirmWrite: (req) => promptAiWriteApproval(this.app, req),
+      onActivity: () => this.notifyUiStateChange(),
+    });
 
     this.addSettingTab(new SynoraSettingTab(this.app, this));
     this.statusEl = this.addStatusBarItem();
@@ -302,6 +357,15 @@ export default class SynoraPlugin extends Plugin {
       deviceKeyPair: (raw?.deviceKeyPair as DeviceKeyPair | null) ?? null,
       pqcEnabled: typeof raw?.pqcEnabled === "boolean" ? raw.pqcEnabled : true,
       syncEnabled: typeof raw?.syncEnabled === "boolean" ? raw.syncEnabled : true,
+      aiExecutorEnabled:
+        typeof raw?.aiExecutorEnabled === "boolean" ? raw.aiExecutorEnabled : true,
+      aiAllowWrites: typeof raw?.aiAllowWrites === "boolean" ? raw.aiAllowWrites : false,
+      aiRequireWriteApprovalModal:
+        typeof raw?.aiRequireWriteApprovalModal === "boolean"
+          ? raw.aiRequireWriteApprovalModal
+          : false,
+      aiLastKnownServerUrl:
+        typeof raw?.aiLastKnownServerUrl === "string" ? raw.aiLastKnownServerUrl : "",
       syncState: {
         lastSeq: typeof rawSync.lastSeq === "number" ? rawSync.lastSeq : defaults.lastSeq,
         syncedFiles:
@@ -1264,6 +1328,131 @@ export default class SynoraPlugin extends Plugin {
     }
   }
 
+  getAiPendingCommandCount(): number {
+    return this.aiHandler?.getPendingCount() ?? 0;
+  }
+
+  isWsConnected(): boolean {
+    return Boolean(this.ws && this.ws.readyState === WebSocket.OPEN);
+  }
+
+  sendWsMessage(payload: Record<string, unknown>): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    try {
+      this.ws.send(JSON.stringify(payload));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  sendAiDeviceStatus(): void {
+    if (!this.isConnected() || !this.isWsConnected()) return;
+    this.sendWsMessage({
+      type: "ai_device_status",
+      aiEnabled: this.settings.aiExecutorEnabled,
+      e2eeUnlocked: !this.isE2eeLocked(),
+      allowWrites: this.settings.aiAllowWrites,
+      foreground: typeof document === "undefined" ? true : document.visibilityState === "visible",
+      platform: this.getPlatform(),
+    });
+  }
+
+  async generateAiApprovalCode(params: {
+    provider: AiProviderId;
+    allowedScopes: string[];
+    allowWrites: boolean;
+  }): Promise<AiApprovalCodeResponse> {
+    const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+    if (!urlCheck.ok || !this.settings.deviceToken) {
+      throw new Error("Connect this device to a Synora server first.");
+    }
+    try {
+      if (this.settings.aiLastKnownServerUrl !== urlCheck.url) {
+        this.settings.aiLastKnownServerUrl = urlCheck.url;
+        await this.saveSettings();
+      }
+      return await createAiApprovalCode(urlCheck.url, this.settings.deviceToken, params);
+    } catch (error) {
+      this.handleAuthFailureIfRevoked(error);
+      throw new Error(this.describeError(error, "Could not generate AI approval code."));
+    }
+  }
+
+  async fetchAiClients(): Promise<{ vaultId: string; clients: AiClientInfo[] }> {
+    const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+    if (!urlCheck.ok || !this.settings.deviceToken) {
+      throw new Error("Connect this device to a Synora server first.");
+    }
+    try {
+      return await listAiClients(urlCheck.url, this.settings.deviceToken);
+    } catch (error) {
+      this.handleAuthFailureIfRevoked(error);
+      throw new Error(this.describeError(error, "Could not load connected AI clients."));
+    }
+  }
+
+  async updateAiPermissions(
+    authorizationId: string,
+    scopes: string[],
+    allowWrites: boolean,
+  ): Promise<void> {
+    const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+    if (!urlCheck.ok || !this.settings.deviceToken) {
+      throw new Error("Connect this device first.");
+    }
+    try {
+      await updateAiClientPermissions(urlCheck.url, this.settings.deviceToken, authorizationId, {
+        scopes,
+        allowWrites,
+      });
+      this.notifyUiStateChange();
+    } catch (error) {
+      this.handleAuthFailureIfRevoked(error);
+      throw new Error(this.describeError(error, "Could not update AI permissions."));
+    }
+  }
+
+  async revokeAiClientAccess(clientId: string): Promise<void> {
+    const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+    if (!urlCheck.ok || !this.settings.deviceToken) {
+      throw new Error("Connect this device first.");
+    }
+    try {
+      await revokeAiClient(urlCheck.url, this.settings.deviceToken, clientId);
+      this.notifyUiStateChange();
+    } catch (error) {
+      this.handleAuthFailureIfRevoked(error);
+      throw new Error(this.describeError(error, "Could not revoke AI client access."));
+    }
+  }
+
+  async fetchAiDevices(): Promise<AiDeviceStatusSummary> {
+    const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+    if (!urlCheck.ok || !this.settings.deviceToken) {
+      throw new Error("Connect this device first.");
+    }
+    return listAiDevices(urlCheck.url, this.settings.deviceToken);
+  }
+
+  async fetchAiCommands(limit = 20): Promise<{ vaultId: string; commands: AiCommandInfo[] }> {
+    const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+    if (!urlCheck.ok || !this.settings.deviceToken) {
+      throw new Error("Connect this device first.");
+    }
+    return listAiCommands(urlCheck.url, this.settings.deviceToken, limit);
+  }
+
+  async fetchAiAuditEvents(limit = 25): Promise<{ vaultId: string; events: AiAuditEventInfo[] }> {
+    const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+    if (!urlCheck.ok || !this.settings.deviceToken) {
+      throw new Error("Connect this device first.");
+    }
+    return listAiAuditEvents(urlCheck.url, this.settings.deviceToken, limit);
+  }
+
   async testConnection(showNotice = false): Promise<boolean> {
     const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
     const token = this.settings.deviceToken.trim();
@@ -1371,9 +1560,11 @@ export default class SynoraPlugin extends Plugin {
     const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
     if (!urlCheck.ok || !this.settings.deviceToken || this.isE2eeLocked()) {
       this.syncEngine = null;
+      this.sendAiDeviceStatus();
       return;
     }
 
+    this.sendAiDeviceStatus();
     this.syncEngine = new VaultSyncEngine({
       vault: new ObsidianVaultAdapter(this.app),
       transport: createSyncTransport(urlCheck.url, this.settings.deviceToken),
@@ -1589,6 +1780,8 @@ export default class SynoraPlugin extends Plugin {
         this.startPollTimer();
         if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
           this.connectWebSocket();
+        } else {
+          this.sendAiDeviceStatus();
         }
         void this.syncNow(false);
       }
@@ -1635,11 +1828,20 @@ export default class SynoraPlugin extends Plugin {
       try {
         const msg = JSON.parse(String(event.data)) as Record<string, unknown>;
         if (msg.type === "welcome") {
+          this.sendAiDeviceStatus();
           if (this.isE2eeLocked() && this.settings.vaultE2ee?.version === 2) {
             void this.tryUnlockFromEnvelopes(false);
           } else {
             void this.syncNow(false);
           }
+          return;
+        }
+        if (msg.type === "ai_command_available" && msg.command && typeof msg.command === "object") {
+          void this.aiHandler?.handleCommand(msg.command as IncomingAiCommand);
+          return;
+        }
+        if (msg.type === "ai_command_cancelled" && typeof msg.commandId === "string") {
+          this.aiHandler?.handleCancel(msg.commandId);
           return;
         }
         if (

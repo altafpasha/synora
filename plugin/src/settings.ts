@@ -49,6 +49,10 @@ export interface SynoraSettings {
   deviceKeyPair: DeviceKeyPair | null;
   pqcEnabled: boolean;
   syncEnabled: boolean;
+  aiExecutorEnabled: boolean;
+  aiAllowWrites: boolean;
+  aiRequireWriteApprovalModal: boolean;
+  aiLastKnownServerUrl: string;
   syncState: SyncStateSnapshot;
 }
 
@@ -76,6 +80,10 @@ export const DEFAULT_SETTINGS: SynoraSettings = {
   deviceKeyPair: null,
   pqcEnabled: true,
   syncEnabled: true,
+  aiExecutorEnabled: true,
+  aiAllowWrites: false,
+  aiRequireWriteApprovalModal: false,
+  aiLastKnownServerUrl: "",
   syncState: createDefaultSyncState(),
 };
 
