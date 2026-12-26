@@ -37,6 +37,12 @@ const VALID_PROVIDERS = new Set(["chatgpt", "claude", "mcp", "unknown"]);
 const VALID_AUTH_METHODS = new Set(["none", "client_secret_post", "client_secret_basic"]);
 const CSRF_TTL_MS = 30 * 60 * 1000;
 const MAX_CSRF_SESSIONS = 2000;
+const CONSENT_SUBMIT_SCRIPT =
+  "document.querySelector('form')?.addEventListener('submit',function(e){if(this.dataset.submitting){e.preventDefault();return;}this.dataset.submitting='1';var s=e.submitter;if(s&&s.name){var h=document.createElement('input');h.type='hidden';h.name=s.name;h.value=s.value;this.appendChild(h);}document.querySelectorAll('.actions button').forEach(function(b){b.disabled=true;});if(s){s.textContent=s.value==='deny'?'Denying...':'Authorizing...';}});";
+const CONSENT_SUBMIT_SCRIPT_HASH = crypto
+  .createHash("sha256")
+  .update(CONSENT_SUBMIT_SCRIPT, "utf8")
+  .digest("base64");
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -538,6 +544,7 @@ function renderConsentHtml({
       transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
     }
     button:active { transform: scale(0.99); }
+    button:disabled { opacity: 0.72; cursor: wait; transform: none; }
     .btn-primary {
       background: var(--lime);
       color: var(--text-dark);
@@ -672,6 +679,7 @@ function renderConsentHtml({
       <p class="footer-note">Zero-knowledge sync &amp; local MCP execution &middot; You can revoke access anytime in Synora settings.</p>
     </main>
   </div>
+  <script>${CONSENT_SUBMIT_SCRIPT}</script>
 </body>
 </html>`;
 }
@@ -699,6 +707,8 @@ export function registerOAuthRoutes(app, ctx) {
   const csrfHmacKey = crypto.createHmac("sha256", "synora-oauth-csrf-v1").update(csrfSecretSeed).digest();
   /** @type {Set<string>} */
   const spentCsrfNonces = new Set();
+  /** @type {Map<string, Promise<any>>} */
+  const inFlightCsrfRequests = new Map();
 
   function computeCsrfBindingHash({ clientId, redirectUri, state, codeChallenge }) {
     return sha256Hex(JSON.stringify([clientId, redirectUri, state, codeChallenge])).slice(0, 32);
@@ -759,7 +769,10 @@ export function registerOAuthRoutes(app, ctx) {
     reply.code(statusCode);
     reply.header("Cache-Control", "no-store");
     reply.header("X-Frame-Options", "DENY");
-    reply.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'");
+    reply.header(
+      "Content-Security-Policy",
+      `default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-${CONSENT_SUBMIT_SCRIPT_HASH}'; form-action 'self'`,
+    );
     reply.type("text/html; charset=utf-8");
     return renderConsentHtml({
       client: params.client,
@@ -1046,158 +1059,224 @@ export function registerOAuthRoutes(app, ctx) {
       csrfNonce = csrfCheck.nonce;
     }
 
-    const decision = typeof body.decision === "string" ? body.decision : "approve";
-    if (decision === "deny") {
-      markCsrfNonceSpent(csrfNonce);
-      const redirectUrl = new URL(validation.redirectUri);
-      redirectUrl.searchParams.set("error", "access_denied");
-      redirectUrl.searchParams.set("state", validation.state);
+    async function respondWithOutcome(outcome) {
+      if (outcome.kind === "error") {
+        return sendConsentError(outcome.statusCode, outcome.errorCode, outcome.errorDescription);
+      }
       if (wantsJson) {
-        return sendNoStoreJson(reply, 200, { ok: false, redirectTo: redirectUrl.toString() });
+        return sendNoStoreJson(reply, 200, outcome.jsonPayload);
       }
-      return reply.redirect(redirectUrl.toString(), 302);
+      return reply.redirect(outcome.redirectTo, 302);
     }
 
-    // Parse user-selected scopes (defaulting to read-only if omitted)
-    const rawScopes = body.scopes !== undefined ? body.scopes : body.scope;
-    const scopeCheck =
-      rawScopes !== undefined
-        ? parseRequestedScopes(rawScopes)
-        : { ok: true, scopes: intersectScopes(validation.requestedScopes, [...READ_ONLY_AI_SCOPES]) };
-    if (!scopeCheck.ok || scopeCheck.scopes.length === 0) {
-      return sendConsentError(
-        400,
-        "invalid_scope",
-        scopeCheck.ok ? "At least one valid scope must be selected." : scopeCheck.message,
-      );
+    if (csrfNonce && inFlightCsrfRequests.has(csrfNonce)) {
+      const sharedOutcome = await inFlightCsrfRequests.get(csrfNonce);
+      return respondWithOutcome(sharedOutcome);
     }
 
-    const approvalCode = typeof body.approvalCode === "string" ? body.approvalCode.trim() : "";
-    const adminKey = typeof body.adminKey === "string" ? body.adminKey.trim() : "";
+    async function executeAuthorizeSubmission() {
+      const decision = typeof body.decision === "string" ? body.decision : "approve";
+      if (decision === "deny") {
+        markCsrfNonceSpent(csrfNonce);
+        const redirectUrl = new URL(validation.redirectUri);
+        redirectUrl.searchParams.set("error", "access_denied");
+        redirectUrl.searchParams.set("state", validation.state);
+        const redirectTo = redirectUrl.toString();
+        return {
+          kind: "redirect",
+          redirectTo,
+          jsonPayload: { ok: false, redirectTo },
+        };
+      }
 
-    let grantedVaultIds = [];
-    let grantedScopes = scopeCheck.scopes;
-    let grantedByDeviceId = null;
+      // Parse user-selected scopes (defaulting to read-only if omitted)
+      const rawScopes = body.scopes !== undefined ? body.scopes : body.scope;
+      const scopeCheck =
+        rawScopes !== undefined
+          ? parseRequestedScopes(rawScopes)
+          : { ok: true, scopes: intersectScopes(validation.requestedScopes, [...READ_ONLY_AI_SCOPES]) };
+      if (!scopeCheck.ok || scopeCheck.scopes.length === 0) {
+        return {
+          kind: "error",
+          statusCode: 400,
+          errorCode: "invalid_scope",
+          errorDescription: scopeCheck.ok ? "At least one valid scope must be selected." : scopeCheck.message,
+        };
+      }
 
-    if (approvalCode) {
-      const normalized = normalizeApprovalCode(approvalCode);
-      if (normalized.length < 8) {
-        rateLimiter.recordFailure(rateKey);
-        return sendConsentError(401, "invalid_approval_code", "Invalid AI approval code.");
-      }
-      const redeemed = await store.redeemOAuthApprovalSession({
-        codeHash: sha256Hex(normalized),
-        nowMs: now(),
-      });
-      if (!redeemed.ok) {
-        rateLimiter.recordFailure(rateKey);
-        return sendConsentError(
-          401,
-          "invalid_approval_code",
-          `AI approval code ${redeemed.reason}. Generate a fresh code in Obsidian → Synora → AI Connections.`,
-        );
-      }
-      grantedVaultIds = [redeemed.vault.id];
-      grantedScopes = intersectScopes(scopeCheck.scopes, redeemed.session.allowedScopes);
-      if (grantedScopes.length === 0) {
-        grantedScopes = intersectScopes([...READ_ONLY_AI_SCOPES], redeemed.session.allowedScopes);
-      }
-      if (grantedScopes.length === 0) {
-        return sendConsentError(
-          400,
-          "invalid_scope",
-          "No requested scopes are permitted by this approval code.",
-        );
-      }
-      grantedByDeviceId = redeemed.session.createdByDeviceId;
-    } else if (adminKey) {
-      if (!constantTimeEqual(adminKey, apiKey)) {
-        rateLimiter.recordFailure(rateKey);
-        return sendConsentError(401, "unauthorized", "Invalid server setup key.");
-      }
-      const rawVaultIds = Array.isArray(body.vaultIds)
-        ? body.vaultIds
-        : typeof body.vaultIds === "string" && body.vaultIds.trim()
-          ? [body.vaultIds.trim()]
-          : [];
-      const uniqueVaultIds = [...new Set(rawVaultIds.filter((v) => typeof v === "string" && v.trim()))];
-      if (uniqueVaultIds.length === 0) {
-        return sendConsentError(400, "invalid_request", "At least one vaultId must be selected.");
-      }
-      for (const vid of uniqueVaultIds) {
-        const vault = await store.getVaultById(vid);
-        if (!vault) {
-          return sendConsentError(404, "vault_not_found", `Vault ${vid} does not exist.`);
+      const approvalCode = typeof body.approvalCode === "string" ? body.approvalCode.trim() : "";
+      const adminKey = typeof body.adminKey === "string" ? body.adminKey.trim() : "";
+
+      let grantedVaultIds = [];
+      let grantedScopes = scopeCheck.scopes;
+      let grantedByDeviceId = null;
+
+      if (approvalCode) {
+        const normalized = normalizeApprovalCode(approvalCode);
+        if (normalized.length < 8) {
+          rateLimiter.recordFailure(rateKey);
+          return {
+            kind: "error",
+            statusCode: 401,
+            errorCode: "invalid_approval_code",
+            errorDescription: "Invalid AI approval code.",
+          };
         }
+        const redeemed = await store.redeemOAuthApprovalSession({
+          codeHash: sha256Hex(normalized),
+          nowMs: now(),
+        });
+        if (!redeemed.ok) {
+          rateLimiter.recordFailure(rateKey);
+          const errorDescription =
+            redeemed.reason === "used"
+              ? "This single-use AI approval code was already used. Open Obsidian → Synora → AI Connections to generate a new code, paste it below, and click Authorize Connection once."
+              : `AI approval code ${redeemed.reason}. Generate a fresh code in Obsidian → Synora → AI Connections.`;
+          return {
+            kind: "error",
+            statusCode: 401,
+            errorCode: "invalid_approval_code",
+            errorDescription,
+          };
+        }
+        grantedVaultIds = [redeemed.vault.id];
+        grantedScopes = intersectScopes(scopeCheck.scopes, redeemed.session.allowedScopes);
+        if (grantedScopes.length === 0) {
+          grantedScopes = intersectScopes([...READ_ONLY_AI_SCOPES], redeemed.session.allowedScopes);
+        }
+        if (grantedScopes.length === 0) {
+          return {
+            kind: "error",
+            statusCode: 400,
+            errorCode: "invalid_scope",
+            errorDescription: "No requested scopes are permitted by this approval code.",
+          };
+        }
+        grantedByDeviceId = redeemed.session.createdByDeviceId;
+      } else if (adminKey) {
+        if (!constantTimeEqual(adminKey, apiKey)) {
+          rateLimiter.recordFailure(rateKey);
+          return {
+            kind: "error",
+            statusCode: 401,
+            errorCode: "unauthorized",
+            errorDescription: "Invalid server setup key.",
+          };
+        }
+        const rawVaultIds = Array.isArray(body.vaultIds)
+          ? body.vaultIds
+          : typeof body.vaultIds === "string" && body.vaultIds.trim()
+            ? [body.vaultIds.trim()]
+            : [];
+        const uniqueVaultIds = [...new Set(rawVaultIds.filter((v) => typeof v === "string" && v.trim()))];
+        if (uniqueVaultIds.length === 0) {
+          return {
+            kind: "error",
+            statusCode: 400,
+            errorCode: "invalid_request",
+            errorDescription: "At least one vaultId must be selected.",
+          };
+        }
+        for (const vid of uniqueVaultIds) {
+          const vault = await store.getVaultById(vid);
+          if (!vault) {
+            return {
+              kind: "error",
+              statusCode: 404,
+              errorCode: "vault_not_found",
+              errorDescription: `Vault ${vid} does not exist.`,
+            };
+          }
+        }
+        grantedVaultIds = uniqueVaultIds;
+      } else {
+        rateLimiter.recordFailure(rateKey);
+        return {
+          kind: "error",
+          statusCode: 401,
+          errorCode: "unauthorized",
+          errorDescription: "Provide an AI Approval Code or Server Setup Key.",
+        };
       }
-      grantedVaultIds = uniqueVaultIds;
-    } else {
-      rateLimiter.recordFailure(rateKey);
-      return sendConsentError(401, "unauthorized", "Provide an AI Approval Code or Server Setup Key.");
-    }
 
-    markCsrfNonceSpent(csrfNonce);
+      markCsrfNonceSpent(csrfNonce);
 
-    const currentMs = now();
-    const createdAt = new Date(currentMs).toISOString();
-    const authorizationId = generateOAuthAuthorizationId();
-    await store.createOAuthAuthorization({
-      id: authorizationId,
-      clientId: validation.client.id,
-      vaultIds: grantedVaultIds,
-      scopes: grantedScopes,
-      grantedByDeviceId,
-      createdAt,
-      updatedAt: createdAt,
-      revokedAt: null,
-    });
-
-    const rawCode = generateAuthorizationCode();
-    await store.createOAuthAuthCode({
-      codeHash: sha256Hex(rawCode),
-      clientId: validation.client.id,
-      authorizationId,
-      redirectUri: validation.redirectUri,
-      codeChallenge: validation.codeChallenge,
-      codeChallengeMethod: validation.codeChallengeMethod,
-      scopes: grantedScopes,
-      vaultIds: grantedVaultIds,
-      createdAt,
-      expiresAt: new Date(currentMs + AUTH_CODE_TTL_MS).toISOString(),
-      usedAt: null,
-    });
-
-    for (const vid of grantedVaultIds) {
-      await recordAudit(vid, "ai_oauth_authorized", {
-        actorDeviceId: grantedByDeviceId,
-        targetId: validation.client.id,
-        detail: `${validation.client.name} (${grantedScopes.join(",")})`,
-      });
-      await recordAiAudit({
-        vaultId: vid,
+      const currentMs = now();
+      const createdAt = new Date(currentMs).toISOString();
+      const authorizationId = generateOAuthAuthorizationId();
+      await store.createOAuthAuthorization({
+        id: authorizationId,
         clientId: validation.client.id,
-        actorDeviceId: grantedByDeviceId,
-        eventType: "ai_oauth_authorized",
-        detail: `scopes=${grantedScopes.join(",")}`,
-      });
-    }
-
-    const redirectUrl = new URL(validation.redirectUri);
-    redirectUrl.searchParams.set("code", rawCode);
-    redirectUrl.searchParams.set("state", validation.state);
-
-    if (wantsJson) {
-      return sendNoStoreJson(reply, 200, {
-        ok: true,
-        redirectTo: redirectUrl.toString(),
-        code: rawCode,
-        state: validation.state,
-        authorizationId,
         vaultIds: grantedVaultIds,
         scopes: grantedScopes,
+        grantedByDeviceId,
+        createdAt,
+        updatedAt: createdAt,
+        revokedAt: null,
       });
+
+      const rawCode = generateAuthorizationCode();
+      await store.createOAuthAuthCode({
+        codeHash: sha256Hex(rawCode),
+        clientId: validation.client.id,
+        authorizationId,
+        redirectUri: validation.redirectUri,
+        codeChallenge: validation.codeChallenge,
+        codeChallengeMethod: validation.codeChallengeMethod,
+        scopes: grantedScopes,
+        vaultIds: grantedVaultIds,
+        createdAt,
+        expiresAt: new Date(currentMs + AUTH_CODE_TTL_MS).toISOString(),
+        usedAt: null,
+      });
+
+      for (const vid of grantedVaultIds) {
+        await recordAudit(vid, "ai_oauth_authorized", {
+          actorDeviceId: grantedByDeviceId,
+          targetId: validation.client.id,
+          detail: `${validation.client.name} (${grantedScopes.join(",")})`,
+        });
+        await recordAiAudit({
+          vaultId: vid,
+          clientId: validation.client.id,
+          actorDeviceId: grantedByDeviceId,
+          eventType: "ai_oauth_authorized",
+          detail: `scopes=${grantedScopes.join(",")}`,
+        });
+      }
+
+      const redirectUrl = new URL(validation.redirectUri);
+      redirectUrl.searchParams.set("code", rawCode);
+      redirectUrl.searchParams.set("state", validation.state);
+      const redirectTo = redirectUrl.toString();
+
+      return {
+        kind: "redirect",
+        redirectTo,
+        jsonPayload: {
+          ok: true,
+          redirectTo,
+          code: rawCode,
+          state: validation.state,
+          authorizationId,
+          vaultIds: grantedVaultIds,
+          scopes: grantedScopes,
+        },
+      };
     }
-    return reply.redirect(redirectUrl.toString(), 302);
+
+    const submissionPromise = executeAuthorizeSubmission();
+    if (csrfNonce) {
+      inFlightCsrfRequests.set(csrfNonce, submissionPromise);
+    }
+    try {
+      const outcome = await submissionPromise;
+      return respondWithOutcome(outcome);
+    } finally {
+      if (csrfNonce && inFlightCsrfRequests.get(csrfNonce) === submissionPromise) {
+        inFlightCsrfRequests.delete(csrfNonce);
+      }
+    }
   });
 
   // --- Token Endpoint (Authorization Code + PKCE S256 & Refresh Rotation) ---
@@ -1215,6 +1294,9 @@ export function registerOAuthRoutes(app, ctx) {
     if (client.tokenEndpointAuthMethod === "none") {
       if (creds.clientSecret) {
         return { ok: false, error: "invalid_client", message: "Public clients must not send client_secret." };
+      }
+      if (creds.method === "client_secret_basic" && body.client_id && body.client_id !== creds.clientId) {
+        return { ok: false, error: "invalid_client", message: "Conflicting client_id values." };
       }
       return { ok: true, client };
     }

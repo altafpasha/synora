@@ -263,6 +263,7 @@ describe("Synora AI Connect — Phase 1 OAuth 2.1 Foundation", () => {
     assert.match(authGet.body, /backdrop-filter:\s*blur/);
     assert.match(authGet.body, /@media \(max-width: 560px\)/);
     assert.match(authGet.body, /viewport-fit=cover/);
+    assert.match(authGet.headers["content-security-policy"], /script-src 'sha256-[^']+'/);
     const csrfToken = extractCsrfFromHtml(authGet.body);
 
     // Reject form POST with missing/bad CSRF token
@@ -731,5 +732,106 @@ describe("Synora AI Connect — Phase 1 OAuth 2.1 Foundation", () => {
       }).toString(),
     });
     assert.equal(replayPost.statusCode, 403);
+  });
+
+  it("coalesces concurrent double-clicks on POST /oauth/authorize and accepts empty-secret Basic auth for public clients", async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "synora-oauth-dbl-"));
+    cleanups.push(() => fs.rm(tmpDir, { recursive: true, force: true }));
+    const slowStore = new SqliteStore({ dataDir: tmpDir });
+    const origRedeem = slowStore.redeemOAuthApprovalSession.bind(slowStore);
+    slowStore.redeemOAuthApprovalSession = async (args) => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      return origRedeem(args);
+    };
+    const app = await buildApp({
+      apiKey: TEST_API_KEY,
+      dataDir: tmpDir,
+      store: slowStore,
+      logger: false,
+    });
+    cleanups.push(() => app.close());
+
+    const { deviceToken } = await createVault(app, "Double Click Vault");
+
+    const regRes = await app.inject({
+      method: "POST",
+      url: "/oauth/register",
+      payload: {
+        client_name: "ChatGPT",
+        redirect_uris: ["https://chatgpt.com/connector_platform_oauth_redirect"],
+        token_endpoint_auth_method: "none",
+      },
+    });
+    assert.equal(regRes.statusCode, 201);
+    const client = regRes.json();
+
+    const approvalRes = await app.inject({
+      method: "POST",
+      url: "/api/ai/oauth/approval-codes",
+      headers: { authorization: `Bearer ${deviceToken}` },
+      payload: { provider: "chatgpt" },
+    });
+    assert.equal(approvalRes.statusCode, 201);
+    const { approvalCode } = approvalRes.json();
+
+    const pkce = createPkcePair();
+    const redirectUri = "https://chatgpt.com/connector_platform_oauth_redirect";
+    const state = "double-click-state";
+    const consentRes = await app.inject({
+      method: "GET",
+      url: `/oauth/authorize?client_id=${encodeURIComponent(client.client_id)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&code_challenge=${encodeURIComponent(pkce.challenge)}&code_challenge_method=S256&state=${encodeURIComponent(state)}`,
+    });
+    assert.equal(consentRes.statusCode, 200);
+    const csrfToken = extractCsrfFromHtml(consentRes.body);
+
+    const payload = new URLSearchParams({
+      csrfToken,
+      client_id: client.client_id,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      code_challenge: pkce.challenge,
+      code_challenge_method: "S256",
+      state,
+      approvalCode,
+      decision: "approve",
+    }).toString();
+
+    const [first, second] = await Promise.all([
+      app.inject({
+        method: "POST",
+        url: "/oauth/authorize",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        payload,
+      }),
+      app.inject({
+        method: "POST",
+        url: "/oauth/authorize",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        payload,
+      }),
+    ]);
+
+    assert.equal(first.statusCode, 302);
+    assert.equal(second.statusCode, 302);
+    assert.equal(first.headers.location, second.headers.location);
+
+    const code = new URL(first.headers.location).searchParams.get("code");
+    const basicHeader = Buffer.from(`${encodeURIComponent(client.client_id)}:`, "utf8").toString("base64");
+    const tokRes = await app.inject({
+      method: "POST",
+      url: "/oauth/token",
+      headers: {
+        authorization: `Basic ${basicHeader}`,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      payload: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: pkce.verifier,
+      }).toString(),
+    });
+    assert.equal(tokRes.statusCode, 200);
+    assert.ok(tokRes.json().access_token.startsWith("syn_at_"));
   });
 });
