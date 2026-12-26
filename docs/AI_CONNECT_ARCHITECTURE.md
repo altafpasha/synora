@@ -1,6 +1,6 @@
 # Synora AI Connect — Architecture & Phase 0 Repository Audit
 
-> **Status:** Phase 0 (Repository Audit & Architecture Specification)  
+> **Status:** Implemented across Phases 0–8 on `feature/ai-connect`  
 > **Branch:** `feature/ai-connect`  
 > **Scope:** Extending the existing Synora self-hosted Obsidian sync platform (`server/` + `plugin/`) with authenticated remote MCP access and local E2EE-safe command execution.
 

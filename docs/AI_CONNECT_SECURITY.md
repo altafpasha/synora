@@ -23,7 +23,7 @@
 ### 2.1 How Encrypted Vaults Work with AI Connect
 - **At rest & in transit within Synora:** Notes remain `SYN1` / `SYN2` (`AES-256-GCM`) encrypted with `HMAC-SHA-256` blinded paths (`e2ee/<digest>`).
 - **Command execution:** When an authorized AI client invokes `synora_search_notes` or `synora_read_note`, the server creates an encrypted-blind command envelope targeting the vault's online, unlocked Obsidian plugin. The plugin searches/reads locally using its in-memory decrypted vault keys and returns **only the requested note subset** back through the authenticated `/ws` channel to fulfill that MCP tool response.
-- **Zero plaintext retention:** The server must never persist note plaintext, search query excerpts, or note bodies in SQLite, CouchDB, `audit_events`, or Fastify structured logs.
+- **Zero plaintext retention:** The server never persists note plaintext, search query excerpts, or note bodies in SQLite, CouchDB, `ai_commands`, `ai_audit_events`, or Fastify structured logs. Active command payloads (`content`, `query`, raw `path`) are held strictly in memory (`inMemoryPayloads`) for the brief command TTL and evicted on completion, while persisted command rows retain only SHA-256 path hashes and byte/count summaries (`sanitizePayloadForStorage` / `summarizeResultMetadata`).
 
 ### 2.2 Explicit User Privacy Disclosure
 E2EE protects vault data at rest on the Synora server and in transit between Synora components, **but cannot prevent disclosure to an external AI provider once the user authorizes that AI client and asks it to read or write notes**. The AI Connections UI and OAuth consent screen must display this disclosure clearly before granting access.
