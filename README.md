@@ -18,7 +18,7 @@ Synora lets you run your own private Obsidian sync server on an Ubuntu VPS in on
 curl -fsSL https://synora.codesec.me/install.sh | sudo bash
 ```
 
-Pinned by default to verified release tag `0.4.5` (override with `-s -- --version <tag>` or `SYNORA_VERSION=<tag>`). See the [Server Installation Guide](https://synora.codesec.me/docs/server-installation/) for options and manual verification.
+Pinned by default to verified release tags (override with `-s -- --version <tag|main>` or `SYNORA_VERSION=<tag|main>`). See the [Server Installation Guide](https://synora.codesec.me/docs/server-installation/) for options and manual verification.
 
 ---
 
@@ -43,11 +43,12 @@ Existing self-hosted sync setups often require configuring databases, reverse pr
 - **QR-code device pairing** that uses short-lived, single-use enrollment codes (`obsidian://synora-pair?...`) and never embeds permanent credentials or encryption keys in QR codes.
 - **Bidirectional incremental sync** for Markdown notes and binary attachments, with an offline queue and non-destructive `.conflict-...` copies instead of silent overwrites.
 - **Optional client-side Quantum-Safe E2EE (`SYN2`):** Uses **ML-KEM-768 (FIPS 203)** + **X25519** hybrid key establishment (`@noble/post-quantum` & `@noble/curves`), **HKDF-SHA-256** domain-separated key derivation, **Argon2id** recovery wrapping, **AES-256-GCM** file/metadata encryption, and **HMAC-SHA-256** blinded paths (`e2ee/<digest>`). Backward-compatible with legacy `v1` (`PBKDF2-SHA256` + `SYN1`) vaults.
+- **Synora AI Connect (`v0.5.0` — Remote MCP + OAuth 2.1):** Connect **ChatGPT**, **Claude**, or any compatible MCP client to your Obsidian vault over `/mcp` (Streamable HTTP) with OAuth 2.1 + PKCE `S256`, Dynamic Client Registration, single-use plugin approval codes, per-vault read-only defaults, and E2EE-safe local execution inside the Obsidian plugin.
 - **Desktop & mobile compatibility** — built purely with Obsidian APIs and audited pure-JS/Web Crypto primitives (no Node.js or Electron dependencies inside the plugin).
 
 > **Important notes & current status**
 > - **Mobile background limits:** Android and iOS suspend background apps and WebViews, so Synora focuses on fast foreground sync, real-time WebSocket updates + 15s active-window polling fallback, and reliable reconnect/resume sync rather than continuous background syncing.
-> - **Testing scope:** Automated unit and integration suites pass locally (`24` server tests including PQC envelope/rotation/upgrade & two-vault HTTP + server-restart E2E tests, `17` plugin tests including ML-KEM-768 + X25519 hybrid E2EE, nonce uniqueness, key rotation, v1→v2 upgrade, and encrypted attachment/conflict sync). Physical Android/iOS device QA ([docs/MOBILE_QA.md](docs/MOBILE_QA.md)) and live Ubuntu VPS container runs should still be validated on your target hardware.
+> - **Testing scope:** Automated unit and integration suites pass locally (`51` server tests including OAuth 2.1, MCP Gateway, command routing, zero-knowledge E2EE AI Connect, PQC envelope/rotation/upgrade & two-vault HTTP + server-restart E2E tests; `34` plugin tests including local AI executor, ML-KEM-768 + X25519 hybrid E2EE, nonce uniqueness, key rotation, v1→v2 upgrade, and encrypted attachment/conflict sync). Physical Android/iOS device QA ([docs/MOBILE_QA.md](docs/MOBILE_QA.md)) and live Ubuntu VPS container runs should still be validated on your target hardware.
 
 ---
 
@@ -113,7 +114,7 @@ Or install manually from Git:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
-git clone --branch 0.4.5 https://github.com/altafpasha/synora.git
+git clone --branch 0.5.0 https://github.com/altafpasha/synora.git
 cd synora
 sudo bash installer/install.sh
 ```
@@ -126,7 +127,7 @@ The installer detects your CPU, RAM, disk, architecture, OS, Docker, ports, and 
   Open Obsidian → **Settings → Community plugins → Turn on community plugins → Browse**, search for **"Synora"** (or open [`obsidian://show-plugin?id=synora`](obsidian://show-plugin?id=synora) / [community.obsidian.md/plugins/synora](https://community.obsidian.md/plugins/synora)), then click **Install** and **Enable**.
 
 - **Option B — Manual GitHub Release:**
-  Download `main.js`, `manifest.json`, and `styles.css` from the tagged [GitHub Release (`0.4.5`)](https://github.com/altafpasha/synora/releases) into `<YourVault>/.obsidian/plugins/synora/`.
+  Download `main.js`, `manifest.json`, and `styles.css` from the tagged [GitHub Release (`0.5.0`)](https://github.com/altafpasha/synora/releases) into `<YourVault>/.obsidian/plugins/synora/`.
 
 - **Option C — Build locally from source (requires Node.js 22+ and npm):**
 
@@ -165,18 +166,28 @@ Then in Obsidian: **Settings → Community plugins → Turn on community plugins
    - Paste the `obsidian://synora-pair?...` link or 12-character code (`XXXX-XXXX-XXXX`) under **Pair existing vault (QR / code)**.
 3. If your vault uses E2EE, enter your **Vault passphrase** when prompted to unlock decryption and sync.
 
+### Step 5: Connect AI Assistants via Synora AI Connect (Optional)
+
+1. Open **Obsidian → Settings → Synora → AI Connections**.
+2. Copy your **MCP Endpoint** (`https://<your-synora-host>/mcp` — works with Cloudflare Quick Tunnel, Permanent Cloudflare Tunnel, or your own HTTPS domain).
+3. Click **Connect with ChatGPT**, **Connect with Claude**, or **Authorize MCP Client**, choose read-only (default) or explicit write permissions, and click **Generate OAuth Approval Code**.
+4. Paste the MCP Endpoint into your AI client and enter the one-time `AI-XXXX-YYYY-ZZZZ` approval code on the OAuth consent page. AI requests execute locally inside Obsidian without exposing E2EE keys to the server.
+
 ---
 
 ## Operations: Upgrade, Backup & Restore
 
-- **Upgrade existing server installation to newest release & rebuild Docker** (preserves `deployment/<mode>/.env`, vaults, device tokens, E2EE key envelopes, and blobs — required when upgrading pre-`0.4.0` servers to expose Quantum-Safe `/api/devices/keys` routes):
+- **Upgrade existing server installation & rebuild Docker** (preserves `deployment/<mode>/.env`, vaults, device tokens, E2EE key envelopes, OAuth authorizations, and blobs — automatically applies SQLite/CouchDB schema migrations including AI Connect `v0.5.0`):
   ```bash
   curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --upgrade --latest
+  # Or upgrade directly from the latest main branch before a release tag is published:
+  curl -fsSL https://synora.codesec.me/install.sh | sudo bash -s -- --upgrade --version main
   ```
   Or directly from your VPS installation directory:
   ```bash
-  sudo bash /opt/synora/installer/upgrade.sh          # pulls latest release, backs up, builds Docker & deploys
-  sudo bash /opt/synora/installer/upgrade.sh --local  # rebuilds Docker from local files only
+  sudo bash /opt/synora/installer/upgrade.sh                  # pulls latest release, backs up, builds Docker & deploys
+  sudo bash /opt/synora/installer/upgrade.sh --version main   # upgrades directly from main branch
+  sudo bash /opt/synora/installer/upgrade.sh --local          # rebuilds Docker from local files only
   ```
   (Interactive runs of `install.sh` or `installer/install.sh` on an existing `/opt/synora` server also offer downloading the new update, rebuilding Docker, and deploying automatically.)
 - **Upgrade Lite Mode → Standard Mode** (preserves all vaults, devices, tokens, files, blobs, and audit logs):
