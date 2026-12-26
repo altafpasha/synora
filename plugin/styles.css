@@ -796,3 +796,8 @@ input.synora-hidden {
   min-height: 44px;
   width: 100%;
 }
+
+.synora-full-width-input {
+  width: 100%;
+  box-sizing: border-box;
+}

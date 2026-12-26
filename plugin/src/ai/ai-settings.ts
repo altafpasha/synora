@@ -75,7 +75,7 @@ class UpdateServerUrlModal extends Modal {
       .onChange((val) => {
         nextUrl = val.trim();
       });
-    input.inputEl.style.width = "100%";
+    input.inputEl.addClass("synora-full-width-input");
 
     const errEl = contentEl.createDiv({ cls: "synora-text-error" });
     errEl.hidden = true;
@@ -285,6 +285,15 @@ class AiManageClientModal extends Modal {
       );
     }
 
+    const deviceWriteWarn = contentEl.createDiv({ cls: "synora-ai-disclosure" });
+    deviceWriteWarn.setText(
+      "Note: 'Allow AI write operations on this device' is currently OFF in Synora → AI Connections. Enable that toggle as well so this device can execute writes.",
+    );
+    const syncDeviceWriteWarn = () => {
+      deviceWriteWarn.hidden = !allowWrites || this.plugin.settings.aiAllowWrites;
+    };
+    syncDeviceWriteWarn();
+
     new Setting(contentEl)
       .setName("Allow write operations")
       .addToggle((t) =>
@@ -294,6 +303,7 @@ class AiManageClientModal extends Modal {
             for (const w of WRITE_SCOPES) selected.delete(w.id);
           }
           writeHost.hidden = !v;
+          syncDeviceWriteWarn();
         }),
       );
 

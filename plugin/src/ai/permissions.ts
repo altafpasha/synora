@@ -30,7 +30,7 @@ export function isAiWriteOperation(operation: string): boolean {
  */
 export function validateLocalVaultPath(
   rawPath: unknown,
-  options: { allowRoot?: boolean; excludePatterns?: string[] } = {},
+  options: { allowRoot?: boolean; excludePatterns?: string[]; configDir?: string } = {},
 ): { ok: true; value: string } | { ok: false; message: string } {
   if (typeof rawPath !== "string") {
     return { ok: false, message: "path must be a string." };
@@ -54,7 +54,14 @@ export function validateLocalVaultPath(
       return { ok: false, message: "path contains invalid segment." };
     }
   }
-  if (segments[0].toLowerCase() === ".obsidian" || isPathExcluded(trimmed, options.excludePatterns)) {
+  const normalizedConfigDir = (options.configDir ?? "")
+    .replace(/\\/g, "/")
+    .replace(/^\/+|\/+$/g, "");
+  const topConfigSegment = normalizedConfigDir.split("/")[0]?.toLowerCase() ?? "";
+  if (
+    (topConfigSegment && segments[0].toLowerCase() === topConfigSegment) ||
+    isPathExcluded(trimmed, options.excludePatterns)
+  ) {
     return { ok: false, message: `Access to excluded path '${trimmed}' is forbidden.` };
   }
   return { ok: true, value: trimmed };

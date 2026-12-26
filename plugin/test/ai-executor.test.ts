@@ -243,4 +243,21 @@ describe("Synora AI Connect — Phase 4 Local Executor & Command Handler", () =>
     assert.equal(buildMcpEndpointUrl("http://insecure.example.com"), null);
     assert.equal(buildMcpEndpointUrl("https://user:pass@sync.example.com"), null);
   });
+
+  it("blocks access to custom Vault#configDir paths automatically", async () => {
+    const backend = new InMemoryAiNoteBackend();
+    await backend.createText(".obsidian-alt/plugins/synora/data.json", '{"secret":"x"}');
+
+    const executor = new AiLocalExecutor({
+      backend,
+      getExcludePatterns: () => [],
+      getConfigDir: () => ".obsidian-alt",
+      getSyncStatus: () => ({ syncEnabled: true }),
+    });
+
+    await assert.rejects(
+      () => executor.execute("read_note", { path: ".obsidian-alt/plugins/synora/data.json" }),
+      /forbidden/i,
+    );
+  });
 });

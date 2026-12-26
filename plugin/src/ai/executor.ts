@@ -28,6 +28,7 @@ export class AiLocalExecutionError extends Error {
 export interface AiExecutorContext {
   backend: AiNoteBackend;
   getExcludePatterns: () => string[];
+  getConfigDir?: () => string;
   getSyncStatus: () => Record<string, unknown>;
   onNoteMutated?: (path: string) => void;
 }
@@ -56,9 +57,25 @@ export class AiLocalExecutor {
     this.ctx = ctx;
   }
 
+  private activeConfigDir(): string {
+    return this.ctx.getConfigDir?.() ?? "";
+  }
+
   private effectiveExcludes(): string[] {
-    const base = getDefaultExcludePatterns(".obsidian");
+    const base = getDefaultExcludePatterns(this.activeConfigDir());
     return [...new Set([...base, ...this.ctx.getExcludePatterns()])];
+  }
+
+  private validatePath(rawPath: unknown, allowRoot = false): string {
+    const check = validateLocalVaultPath(rawPath, {
+      allowRoot,
+      excludePatterns: this.effectiveExcludes(),
+      configDir: this.activeConfigDir(),
+    });
+    if (!check.ok) {
+      throw new AiLocalExecutionError("invalid_path", check.message);
+    }
+    return check.value;
   }
 
   async execute(operation: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -67,19 +84,13 @@ export class AiLocalExecutor {
     switch (operation) {
       case "list_folders": {
         const rawPath = typeof payload.path === "string" ? payload.path : "";
-        const pathCheck = validateLocalVaultPath(rawPath, {
-          allowRoot: true,
-          excludePatterns: excludes,
-        });
-        if (!pathCheck.ok) {
-          throw new AiLocalExecutionError("invalid_path", pathCheck.message);
-        }
-        const prefix = pathCheck.value ? `${pathCheck.value}/` : "";
+        const validatedPath = this.validatePath(rawPath, true);
+        const prefix = validatedPath ? `${validatedPath}/` : "";
         const allFolders = await this.ctx.backend.listFolders();
         const folders = allFolders.filter((f) => {
           if (isPathExcluded(`${f}/_`, excludes)) return false;
           if (!prefix) return true;
-          return f === pathCheck.value || f.startsWith(prefix);
+          return f === validatedPath || f.startsWith(prefix);
         });
         return { folders };
       }
@@ -90,14 +101,8 @@ export class AiLocalExecutor {
           throw new AiLocalExecutionError("invalid_request", "Search query is required.");
         }
         const folderRaw = typeof payload.folder === "string" ? payload.folder : "";
-        const folderCheck = validateLocalVaultPath(folderRaw, {
-          allowRoot: true,
-          excludePatterns: excludes,
-        });
-        if (!folderCheck.ok) {
-          throw new AiLocalExecutionError("invalid_path", folderCheck.message);
-        }
-        const folderPrefix = folderCheck.value ? `${folderCheck.value}/` : "";
+        const folderValue = this.validatePath(folderRaw, true);
+        const folderPrefix = folderValue ? `${folderValue}/` : "";
         const limit =
           typeof payload.limit === "number" && Number.isInteger(payload.limit)
             ? Math.min(Math.max(payload.limit, 1), 50)
@@ -156,16 +161,13 @@ export class AiLocalExecutor {
       }
 
       case "read_note": {
-        const pathCheck = validateLocalVaultPath(payload.path, { excludePatterns: excludes });
-        if (!pathCheck.ok) {
-          throw new AiLocalExecutionError("invalid_path", pathCheck.message);
-        }
-        const note = await this.ctx.backend.readText(pathCheck.value);
+        const notePath = this.validatePath(payload.path);
+        const note = await this.ctx.backend.readText(notePath);
         if (!note) {
-          throw new AiLocalExecutionError("note_not_found", `Note not found: ${pathCheck.value}`);
+          throw new AiLocalExecutionError("note_not_found", `Note not found: ${notePath}`);
         }
         return {
-          path: pathCheck.value,
+          path: notePath,
           content: note.content,
           size: note.size,
           mtimeMs: note.mtimeMs,
@@ -174,26 +176,23 @@ export class AiLocalExecutor {
       }
 
       case "create_note": {
-        const pathCheck = validateLocalVaultPath(payload.path, { excludePatterns: excludes });
-        if (!pathCheck.ok) {
-          throw new AiLocalExecutionError("invalid_path", pathCheck.message);
-        }
+        const notePath = this.validatePath(payload.path);
         const content = typeof payload.content === "string" ? payload.content : "";
         const overwrite = Boolean(payload.overwrite);
-        const existing = await this.ctx.backend.readText(pathCheck.value);
+        const existing = await this.ctx.backend.readText(notePath);
         if (existing && !overwrite) {
           throw new AiLocalExecutionError(
             "note_already_exists",
-            `Note already exists at ${pathCheck.value}. Use update_note or set overwrite: true.`,
+            `Note already exists at ${notePath}. Use update_note or set overwrite: true.`,
           );
         }
 
         const stat = existing
-          ? await this.ctx.backend.modifyText(pathCheck.value, content)
-          : await this.ctx.backend.createText(pathCheck.value, content);
-        this.ctx.onNoteMutated?.(pathCheck.value);
+          ? await this.ctx.backend.modifyText(notePath, content)
+          : await this.ctx.backend.createText(notePath, content);
+        this.ctx.onNoteMutated?.(notePath);
         return {
-          path: pathCheck.value,
+          path: notePath,
           created: !existing,
           updated: Boolean(existing),
           size: stat.size,
@@ -203,17 +202,14 @@ export class AiLocalExecutor {
       }
 
       case "append_note": {
-        const pathCheck = validateLocalVaultPath(payload.path, { excludePatterns: excludes });
-        if (!pathCheck.ok) {
-          throw new AiLocalExecutionError("invalid_path", pathCheck.message);
-        }
+        const notePath = this.validatePath(payload.path);
         const addition = typeof payload.content === "string" ? payload.content : "";
         if (!addition) {
           throw new AiLocalExecutionError("invalid_request", "Append content must not be empty.");
         }
-        const existing = await this.ctx.backend.readText(pathCheck.value);
+        const existing = await this.ctx.backend.readText(notePath);
         if (!existing) {
-          throw new AiLocalExecutionError("note_not_found", `Note not found: ${pathCheck.value}`);
+          throw new AiLocalExecutionError("note_not_found", `Note not found: ${notePath}`);
         }
         if (
           typeof payload.expectedMtimeMs === "number" &&
@@ -227,10 +223,10 @@ export class AiLocalExecutor {
         const separator =
           existing.content.length === 0 || existing.content.endsWith("\n") ? "" : "\n";
         const nextContent = `${existing.content}${separator}${addition}`;
-        const stat = await this.ctx.backend.modifyText(pathCheck.value, nextContent);
-        this.ctx.onNoteMutated?.(pathCheck.value);
+        const stat = await this.ctx.backend.modifyText(notePath, nextContent);
+        this.ctx.onNoteMutated?.(notePath);
         return {
-          path: pathCheck.value,
+          path: notePath,
           appended: true,
           size: stat.size,
           mtimeMs: stat.mtimeMs,
@@ -239,14 +235,11 @@ export class AiLocalExecutor {
       }
 
       case "update_note": {
-        const pathCheck = validateLocalVaultPath(payload.path, { excludePatterns: excludes });
-        if (!pathCheck.ok) {
-          throw new AiLocalExecutionError("invalid_path", pathCheck.message);
-        }
+        const notePath = this.validatePath(payload.path);
         const content = typeof payload.content === "string" ? payload.content : "";
-        const existing = await this.ctx.backend.readText(pathCheck.value);
+        const existing = await this.ctx.backend.readText(notePath);
         if (!existing) {
-          throw new AiLocalExecutionError("note_not_found", `Note not found: ${pathCheck.value}`);
+          throw new AiLocalExecutionError("note_not_found", `Note not found: ${notePath}`);
         }
         if (
           typeof payload.expectedMtimeMs === "number" &&
@@ -266,10 +259,10 @@ export class AiLocalExecutor {
             );
           }
         }
-        const stat = await this.ctx.backend.modifyText(pathCheck.value, content);
-        this.ctx.onNoteMutated?.(pathCheck.value);
+        const stat = await this.ctx.backend.modifyText(notePath, content);
+        this.ctx.onNoteMutated?.(notePath);
         return {
-          path: pathCheck.value,
+          path: notePath,
           updated: true,
           size: stat.size,
           mtimeMs: stat.mtimeMs,

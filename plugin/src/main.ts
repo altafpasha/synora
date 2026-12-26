@@ -173,6 +173,7 @@ export default class SynoraPlugin extends Plugin {
     const aiExecutor = new AiLocalExecutor({
       backend: new ObsidianAiVaultBackend(this.app),
       getExcludePatterns: () => this.settings.syncState.excludePatterns,
+      getConfigDir: () => this.app.vault.configDir,
       getSyncStatus: () => ({
         vaultId: this.settings.vaultId,
         vaultName: this.settings.vaultName,
