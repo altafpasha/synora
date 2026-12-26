@@ -1523,6 +1523,50 @@ export default class SynoraPlugin extends Plugin {
     }
   }
 
+  async updateServerUrl(rawUrl: string): Promise<string> {
+    const urlCheck = normalizeAndValidateServerUrl(rawUrl);
+    if (!urlCheck.ok) {
+      throw new Error(urlCheck.error);
+    }
+    const token = this.settings.deviceToken.trim();
+    if (!token) {
+      throw new Error("This device is not paired with a vault yet.");
+    }
+
+    const compat = await checkServerCompatibility(urlCheck.url);
+    if (!compat.compatible && compat.message) {
+      throw new Error(compat.message);
+    }
+
+    const status = await getServerStatus(urlCheck.url, token);
+    if (status.vault && this.settings.vaultId && status.vault.id !== this.settings.vaultId) {
+      throw new Error(
+        `This URL points to vault "${status.vault.name}", not your connected vault "${this.settings.vaultName}".`,
+      );
+    }
+
+    const previousUrl = this.settings.serverUrl;
+    this.settings.serverUrl = urlCheck.url;
+    await this.saveSettings();
+    this.disconnectWebSocket();
+    this.rebuildSyncEngine();
+    if (this.settings.syncEnabled && !this.isE2eeLocked()) {
+      this.connectWebSocket();
+      void this.syncNow(false);
+    }
+    this.notifyUiStateChange();
+
+    if (this.settings.aiLastKnownServerUrl && this.settings.aiLastKnownServerUrl !== urlCheck.url) {
+      new Notice(
+        "Server URL updated. Connected AI clients may need to reconnect with the new MCP endpoint.",
+        7000,
+      );
+    } else if (previousUrl !== urlCheck.url) {
+      new Notice(`Synora server URL updated to ${urlCheck.url}.`);
+    }
+    return urlCheck.url;
+  }
+
   private async restoreCryptoAdapter(): Promise<void> {
     if (!this.settings.vaultE2ee?.enabled) {
       this.cryptoAdapter = null;

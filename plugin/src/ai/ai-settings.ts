@@ -1,4 +1,4 @@
-import { App, ButtonComponent, Modal, Notice, Setting } from "obsidian";
+import { App, ButtonComponent, Modal, Notice, Setting, TextComponent } from "obsidian";
 import type {
   AiApprovalCodeResponse,
   AiClientInfo,
@@ -43,6 +43,70 @@ function formatScopeSummary(scopes: string[]): string {
   return hasWrites
     ? `Read + Write (${scopes.length} scopes)`
     : `Read-only (${scopes.length} scopes)`;
+}
+
+/**
+ * Modal allowing users to update their Server URL in place (for example when a Cloudflare Quick Tunnel restarts).
+ */
+class UpdateServerUrlModal extends Modal {
+  private readonly plugin: SynoraPlugin;
+  private readonly onDone: () => void;
+
+  constructor(app: App, plugin: SynoraPlugin, onDone: () => void) {
+    super(app);
+    this.plugin = plugin;
+    this.onDone = onDone;
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h2", { text: "Update Synora Server URL" });
+    contentEl.createEl("p", {
+      text: "Paste your new Cloudflare Quick Tunnel, permanent Cloudflare hostname, or HTTPS server URL. Your vault, device token, and E2EE keys are preserved.",
+      cls: "synora-setting-note",
+    });
+
+    let nextUrl = this.plugin.settings.serverUrl;
+    const input = new TextComponent(contentEl);
+    input
+      .setPlaceholder("https://new-tunnel.trycloudflare.com")
+      .setValue(nextUrl)
+      .onChange((val) => {
+        nextUrl = val.trim();
+      });
+    input.inputEl.style.width = "100%";
+
+    const errEl = contentEl.createDiv({ cls: "synora-text-error" });
+    errEl.hidden = true;
+
+    const actions = contentEl.createDiv({ cls: "synora-modal-actions" });
+    new ButtonComponent(actions).setButtonText("Cancel").onClick(() => this.close());
+    const saveBtn = new ButtonComponent(actions)
+      .setButtonText("Verify & Save URL")
+      .setCta();
+
+    saveBtn.onClick(async () => {
+      errEl.hidden = true;
+      saveBtn.setDisabled(true);
+      saveBtn.setButtonText("Verifying...");
+      try {
+        await this.plugin.updateServerUrl(nextUrl);
+        this.onDone();
+        this.close();
+      } catch (err) {
+        errEl.setText(err instanceof Error ? err.message : "Could not connect to that server URL.");
+        errEl.hidden = false;
+      } finally {
+        saveBtn.setDisabled(false);
+        saveBtn.setButtonText("Verify & Save URL");
+      }
+    });
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
 }
 
 /**
@@ -348,6 +412,13 @@ export function renderAiConnectionsSection(
       .setCta()
       .onClick(() => void copyText(mcpUrl, "MCP Endpoint copied."));
   }
+  new ButtonComponent(copyActions)
+    .setButtonText("Update Server URL")
+    .onClick(() => {
+      new UpdateServerUrlModal(app, plugin, () => {
+        renderAiConnectionsSection(app, plugin, containerEl);
+      }).open();
+    });
 
   // Device executor policy toggles
   new Setting(root)

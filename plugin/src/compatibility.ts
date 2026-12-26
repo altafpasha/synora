@@ -70,6 +70,15 @@ export function evaluateServerCompatibility(
         message: buildServerUpgradeMessage("GET /api/capabilities"),
       };
     }
+    if (options?.statusCode === 530) {
+      return {
+        compatible: false,
+        reason: "server_unavailable",
+        capabilities: null,
+        message:
+          "Cloudflare Tunnel is offline or the Quick Tunnel URL changed (HTTP 530 / error 1033).",
+      };
+    }
     if (options?.statusCode !== undefined && options.statusCode >= 500) {
       return {
         compatible: false,

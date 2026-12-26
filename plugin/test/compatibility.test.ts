@@ -70,4 +70,11 @@ describe("Synora plugin/server API compatibility checks", () => {
     assert.equal(pairingErr.code, "invalid_pairing_code");
     assert.equal(pairingErr.message, "Invalid pairing code.");
   });
+
+  it("returns an actionable Cloudflare Tunnel message on HTTP 530", () => {
+    const res = evaluateServerCompatibility(null, { statusCode: 530 });
+    assert.equal(res.compatible, false);
+    assert.equal(res.reason, "server_unavailable");
+    assert.match(res.message ?? "", /1033|Cloudflare Tunnel/i);
+  });
 });

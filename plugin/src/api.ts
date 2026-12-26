@@ -109,6 +109,51 @@ export class SynoraApiError extends Error {
   }
 }
 
+function safeReadJson(response: { text?: string; json?: unknown }): Record<string, unknown> | undefined {
+  try {
+    if (typeof response.text === "string") {
+      const trimmed = response.text.trim();
+      if (!trimmed) return undefined;
+      const parsed = JSON.parse(trimmed) as unknown;
+      return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : undefined;
+    }
+    const val = response.json;
+    return val && typeof val === "object" ? (val as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function classifyNonJsonHttpError(
+  status: number,
+  text: string | undefined,
+): { code: string; message: string } | null {
+  const raw = (text ?? "").trim();
+  if (status === 530 || /error code:\s*1033/i.test(raw)) {
+    return {
+      code: "tunnel_unavailable",
+      message:
+        "Cloudflare Tunnel is offline or the Quick Tunnel URL changed (error 1033). If you restarted your server with Quick Tunnel, update your Server URL to the new trycloudflare.com address.",
+    };
+  }
+  if (status >= 502 && status <= 504) {
+    return {
+      code: "server_unavailable",
+      message: `Synora server or reverse proxy is temporarily unreachable (HTTP ${status}).`,
+    };
+  }
+  if (raw && !raw.startsWith("{") && !raw.startsWith("[")) {
+    const snippet = raw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+    return {
+      code: "invalid_server_response",
+      message: snippet
+        ? `Server returned non-JSON response (HTTP ${status}): ${snippet}`
+        : `Server returned non-JSON response (HTTP ${status}).`,
+    };
+  }
+  return null;
+}
+
 async function apiRequest<T>(options: {
   serverUrl: string;
   path: string;
@@ -132,13 +177,26 @@ async function apiRequest<T>(options: {
     throw: false,
   });
 
-  const json = response.json as Record<string, unknown> | undefined;
+  const json = safeReadJson(response);
   if (response.status < 200 || response.status >= 300) {
+    const nonJson = !json ? classifyNonJsonHttpError(response.status, response.text) : null;
+    if (nonJson) {
+      throw new SynoraApiError(response.status, nonJson.code, nonJson.message);
+    }
     const classified = classifyApiError(response.status, options.method, options.path, json);
     throw new SynoraApiError(response.status, classified.code, classified.message);
   }
 
-  return response.json as T;
+  if (!json) {
+    const nonJson = classifyNonJsonHttpError(response.status, response.text);
+    throw new SynoraApiError(
+      response.status,
+      nonJson?.code ?? "invalid_server_response",
+      nonJson?.message ?? "Synora server returned an empty or non-JSON response.",
+    );
+  }
+
+  return json as unknown as T;
 }
 
 export async function checkServerCompatibility(serverUrl: string): Promise<CompatibilityCheckResult> {
@@ -148,8 +206,9 @@ export async function checkServerCompatibility(serverUrl: string): Promise<Compa
     throw: false,
   });
 
+  const capJson = safeReadJson(capRes);
   if (capRes.status === 200) {
-    return evaluateServerCompatibility(parseServerCapabilities(capRes.json), {
+    return evaluateServerCompatibility(parseServerCapabilities(capJson), {
       statusCode: 200,
     });
   }
@@ -160,8 +219,9 @@ export async function checkServerCompatibility(serverUrl: string): Promise<Compa
       method: "GET",
       throw: false,
     });
+    const healthJson = safeReadJson(healthRes);
     return evaluateServerCompatibility(
-      healthRes.status === 200 ? parseServerCapabilities(healthRes.json) : null,
+      healthRes.status === 200 ? parseServerCapabilities(healthJson) : null,
       { fromHealthFallback: true, statusCode: healthRes.status },
     );
   }
@@ -586,12 +646,15 @@ export function createSyncTransport(serverUrl: string, deviceToken: string): Syn
         throw: false,
       });
       if (response.status < 200 || response.status >= 300) {
-        const json = response.json as Record<string, unknown> | undefined;
-        const code = typeof json?.error === "string" ? json.error : "upload_failed";
+        const json = safeReadJson(response);
+        const nonJson = !json ? classifyNonJsonHttpError(response.status, response.text) : null;
+        const code =
+          nonJson?.code ?? (typeof json?.error === "string" ? json.error : "upload_failed");
         const message =
-          typeof json?.message === "string"
+          nonJson?.message ??
+          (typeof json?.message === "string"
             ? json.message
-            : `Blob upload failed (${response.status}).`;
+            : `Blob upload failed (${response.status}).`);
         throw new SynoraApiError(response.status, code, message);
       }
     },
@@ -625,7 +688,7 @@ export function createSyncTransport(serverUrl: string, deviceToken: string): Syn
         throw: false,
       });
 
-      const json = (response.json ?? {}) as Record<string, unknown>;
+      const json = safeReadJson(response) ?? {};
       if (response.status >= 200 && response.status < 300) {
         return {
           status: response.status,
@@ -639,13 +702,18 @@ export function createSyncTransport(serverUrl: string, deviceToken: string): Syn
           typeof json.message === "string" ? json.message : "Device credential rejected.";
         throw new SynoraApiError(401, code, message);
       }
+      const nonJson = Object.keys(json).length === 0
+        ? classifyNonJsonHttpError(response.status, response.text)
+        : null;
 
       return {
         status: response.status,
         ok: false,
         serverRecord: (json.serverRecord as CommitResult["serverRecord"]) ?? null,
-        error: typeof json.error === "string" ? json.error : "commit_failed",
-        message: typeof json.message === "string" ? json.message : "Sync commit failed.",
+        error: nonJson?.code ?? (typeof json.error === "string" ? json.error : "commit_failed"),
+        message:
+          nonJson?.message ??
+          (typeof json.message === "string" ? json.message : "Sync commit failed."),
       };
     },
   };
