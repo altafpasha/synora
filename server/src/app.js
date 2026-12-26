@@ -3,6 +3,7 @@ import Fastify from "fastify";
 import { AiCommandRouter } from "./ai/command-router.js";
 import { AiDeviceRegistry } from "./ai/device-registry.js";
 import { registerOAuthRoutes } from "./auth/oauth.js";
+import { buildMcpEndpointUrl, resolvePublicBaseUrl } from "./auth/url.js";
 import { registerMcpGateway } from "./mcp/transport.js";
 import {
   constantTimeEqual,
@@ -643,17 +644,27 @@ export async function buildApp(options) {
     }
   });
 
-  app.get("/api/capabilities", async (_request, reply) => {
+  app.get("/api/capabilities", async (request, reply) => {
+    const base = resolvePublicBaseUrl(request, options.publicUrl);
+    const aiConnect = base.ok
+      ? {
+          mcpEndpoint: buildMcpEndpointUrl(base.baseUrl),
+          oauthProtectedResource: `${base.baseUrl}/.well-known/oauth-protected-resource`,
+          oauthAuthorizationServer: `${base.baseUrl}/.well-known/oauth-authorization-server`,
+        }
+      : null;
     try {
       await store.ping();
       return {
         ok: true,
         ...getServerCapabilitiesPayload(),
+        ...(aiConnect ? { aiConnect } : {}),
       };
     } catch {
       return reply.code(503).send({
         ok: false,
         ...getServerCapabilitiesPayload(),
+        ...(aiConnect ? { aiConnect } : {}),
       });
     }
   });

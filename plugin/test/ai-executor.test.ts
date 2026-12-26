@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AiCommandHandler } from "../src/ai/command-handler.ts";
 import { AiLocalExecutor, type AiNoteBackend } from "../src/ai/executor.ts";
+import {
+  buildMcpEndpointUrl,
+  buildOAuthProtectedResourceUrl,
+  detectServerUrlKind,
+} from "../src/pairing.ts";
 
 class InMemoryAiNoteBackend implements AiNoteBackend {
   files = new Map<string, { content: string; mtimeMs: number }>();
@@ -214,5 +219,28 @@ describe("Synora AI Connect — Phase 4 Local Executor & Command Handler", () =>
       expiresAt: new Date(5000).toISOString(),
     });
     assert.equal(sent.at(-1)?.type, "ai_command_completed");
+  });
+
+  it("derives MCP & OAuth URLs cleanly across Quick Tunnel, Named Tunnel, Custom HTTPS, and Loopback", () => {
+    assert.equal(
+      buildMcpEndpointUrl("https://random-fox.trycloudflare.com/"),
+      "https://random-fox.trycloudflare.com/mcp",
+    );
+    assert.equal(
+      detectServerUrlKind("https://random-fox.trycloudflare.com"),
+      "quick_tunnel",
+    );
+    assert.equal(
+      buildMcpEndpointUrl("https://sync.example.com"),
+      "https://sync.example.com/mcp",
+    );
+    assert.equal(detectServerUrlKind("https://sync.example.com"), "custom_https");
+    assert.equal(
+      buildOAuthProtectedResourceUrl("https://notes.example.org:8443/"),
+      "https://notes.example.org:8443/.well-known/oauth-protected-resource",
+    );
+    assert.equal(detectServerUrlKind("http://127.0.0.1:3000"), "loopback");
+    assert.equal(buildMcpEndpointUrl("http://insecure.example.com"), null);
+    assert.equal(buildMcpEndpointUrl("https://user:pass@sync.example.com"), null);
   });
 });

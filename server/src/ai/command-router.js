@@ -1,15 +1,33 @@
-import { generateId } from "../crypto.js";
+import { generateId, sha256Hex } from "../crypto.js";
 import { recordAiAudit } from "./audit.js";
 
 const DEFAULT_COMMAND_TIMEOUT_MS = 15_000;
 const IDEMPOTENCY_CACHE_TTL_MS = 60_000;
+
+function sanitizePayloadForStorage(operation, payload) {
+  const safe = { operation };
+  if (!payload || typeof payload !== "object") return safe;
+  if (typeof payload.path === "string" && payload.path) {
+    safe.pathSha256 = sha256Hex(payload.path);
+  }
+  if (typeof payload.folder === "string" && payload.folder) {
+    safe.folderSha256 = sha256Hex(payload.folder);
+  }
+  if (typeof payload.content === "string") {
+    safe.contentLength = payload.content.length;
+  }
+  if (typeof payload.query === "string") {
+    safe.queryLength = payload.query.length;
+  }
+  return safe;
+}
 
 function summarizeResultMetadata(operation, result) {
   if (!result || typeof result !== "object") {
     return { ok: true, operation };
   }
   const summary = { ok: true, operation };
-  if (typeof result.path === "string") summary.path = result.path;
+  if (typeof result.path === "string") summary.pathSha256 = sha256Hex(result.path);
   if (typeof result.size === "number") summary.size = result.size;
   if (typeof result.mtimeMs === "number") summary.mtimeMs = result.mtimeMs;
   if (Array.isArray(result.matches)) summary.matchCount = result.matches.length;
@@ -59,6 +77,8 @@ export class AiCommandRouter {
 
     /** @type {Map<string, { resolve: (val: any) => void, reject: (err: any) => void, timer: any }>} */
     this.waiters = new Map();
+    /** @type {Map<string, { payload: Record<string, unknown>, expiresAt: number }>} */
+    this.inMemoryPayloads = new Map();
     /** @type {Map<string, { result: any, expiresAt: number }>} */
     this.resultCache = new Map();
   }
@@ -70,6 +90,11 @@ export class AiCommandRouter {
         this.resultCache.delete(key);
       }
     }
+    for (const [cmdId, entry] of this.inMemoryPayloads.entries()) {
+      if (current >= entry.expiresAt) {
+        this.inMemoryPayloads.delete(cmdId);
+      }
+    }
   }
 
   cacheKey(clientId, idempotencyKey) {
@@ -77,13 +102,14 @@ export class AiCommandRouter {
   }
 
   buildDispatchEnvelope(command) {
+    const memPayload = this.inMemoryPayloads.get(command.id)?.payload ?? command.payload;
     return {
       type: "ai_command_available",
       command: {
         id: command.id,
         vaultId: command.vaultId,
         operation: command.operation,
-        payload: command.payload,
+        payload: memPayload,
         idempotencyKey: command.idempotencyKey,
         createdAt: command.createdAt,
         expiresAt: command.expiresAt,
@@ -126,7 +152,7 @@ export class AiCommandRouter {
       targetDeviceId: selected?.deviceId ?? null,
       claimedByDeviceId: null,
       operation,
-      payload,
+      payload: sanitizePayloadForStorage(operation, payload),
       idempotencyKey: effectiveKey,
       status: "queued",
       resultSummary: null,
@@ -136,6 +162,12 @@ export class AiCommandRouter {
       expiresAt,
       updatedAt: createdAt,
     });
+    if (created || !this.inMemoryPayloads.has(command.id)) {
+      this.inMemoryPayloads.set(command.id, {
+        payload,
+        expiresAt: currentMs + timeoutMs,
+      });
+    }
 
     if (!created) {
       if (command.status === "succeeded") {
@@ -214,6 +246,7 @@ export class AiCommandRouter {
           errorMessage,
           updatedAt: new Date(this.now()).toISOString(),
         });
+        this.inMemoryPayloads.delete(dispatchedCommand.id);
         await recordAiAudit(this.store, this.now, {
           vaultId,
           clientId,
@@ -274,6 +307,7 @@ export class AiCommandRouter {
       updatedAt: new Date(this.now()).toISOString(),
     });
     if (!finished.ok) return;
+    this.inMemoryPayloads.delete(commandId);
 
     this.resultCache.set(this.cacheKey(cmd.clientId, cmd.idempotencyKey), {
       commandId: cmd.id,
@@ -318,6 +352,7 @@ export class AiCommandRouter {
       updatedAt: new Date(this.now()).toISOString(),
     });
     if (!finished.ok) return;
+    this.inMemoryPayloads.delete(commandId);
 
     await recordAiAudit(this.store, this.now, {
       vaultId,
@@ -397,6 +432,7 @@ export class AiCommandRouter {
       new Date(this.now()).toISOString(),
     );
     for (const commandId of cancelledIds) {
+      this.inMemoryPayloads.delete(commandId);
       const waiter = this.waiters.get(commandId);
       if (waiter) {
         clearTimeout(waiter.timer);
@@ -416,5 +452,6 @@ export class AiCommandRouter {
       waiter.reject(new AiCommandError("server_shutting_down", "Synora server closed."));
     }
     this.waiters.clear();
+    this.inMemoryPayloads.clear();
   }
 }
