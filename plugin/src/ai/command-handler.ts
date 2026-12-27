@@ -28,7 +28,13 @@ export interface AiCommandHandlerOptions {
   isE2eeLocked: () => boolean;
   sendWs: (payload: Record<string, unknown>) => boolean;
   reportResultHttp?: (commandId: string, body: Record<string, unknown>) => Promise<void>;
-  confirmWrite?: (req: { operation: string; path: string; contentLength: number }) => Promise<boolean>;
+  confirmWrite?: (req: {
+    operation: string;
+    path: string;
+    contentLength: number;
+    expiresAt?: string;
+    signal?: AbortSignal;
+  }) => Promise<boolean>;
   now?: () => number;
   onActivity?: () => void;
 }
@@ -44,6 +50,7 @@ export class AiCommandHandler {
   private readonly seenCommandIds = new Set<string>();
   private readonly cancelledCommandIds = new Set<string>();
   private readonly inFlightCommandIds = new Set<string>();
+  private readonly activeApprovalControllers = new Map<string, AbortController>();
 
   constructor(options: AiCommandHandlerOptions) {
     this.options = options;
@@ -57,6 +64,11 @@ export class AiCommandHandler {
     if (!commandId) return;
     this.cancelledCommandIds.add(commandId);
     this.inFlightCommandIds.delete(commandId);
+    const controller = this.activeApprovalControllers.get(commandId);
+    if (controller) {
+      controller.abort();
+      this.activeApprovalControllers.delete(commandId);
+    }
     this.options.onActivity?.();
   }
 
@@ -147,11 +159,31 @@ export class AiCommandHandler {
         const targetPath = typeof command.payload?.path === "string" ? command.payload.path : "";
         const contentLen =
           typeof command.payload?.content === "string" ? command.payload.content.length : 0;
-        const approved = await this.options.confirmWrite({
-          operation: command.operation,
-          path: targetPath,
-          contentLength: contentLen,
-        });
+        const controller = new AbortController();
+        this.activeApprovalControllers.set(command.id, controller);
+        let approved = false;
+        try {
+          approved = await this.options.confirmWrite({
+            operation: command.operation,
+            path: targetPath,
+            contentLength: contentLen,
+            expiresAt: command.expiresAt,
+            signal: controller.signal,
+          });
+        } finally {
+          this.activeApprovalControllers.delete(command.id);
+        }
+        const postApprovalNow = (this.options.now ?? (() => Date.now()))();
+        if (command.expiresAt && postApprovalNow >= Date.parse(command.expiresAt)) {
+          const msg = "AI write command expired before approval was completed.";
+          const sent = sendAiCommandFailure(this.options.sendWs, command.id, "expired", msg);
+          await this.emitResult(sent, command.id, {
+            status: "failed",
+            errorCode: "expired",
+            errorMessage: msg,
+          });
+          return;
+        }
         if (!approved || this.cancelledCommandIds.has(command.id)) {
           const msg = "Write command was rejected or cancelled on the Obsidian device.";
           const sent = sendAiCommandFailure(this.options.sendWs, command.id, "user_rejected", msg);

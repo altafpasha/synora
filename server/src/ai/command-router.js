@@ -247,6 +247,13 @@ export class AiCommandRouter {
           updatedAt: new Date(this.now()).toISOString(),
         });
         this.inMemoryPayloads.delete(dispatchedCommand.id);
+        if (dispatchedCommand.targetDeviceId) {
+          this.wsHub.sendToDevice(vaultId, dispatchedCommand.targetDeviceId, {
+            type: "ai_command_cancelled",
+            commandId: dispatchedCommand.id,
+            reason: "expired",
+          });
+        }
         await recordAiAudit(this.store, this.now, {
           vaultId,
           clientId,

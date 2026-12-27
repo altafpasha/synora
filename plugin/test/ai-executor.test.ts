@@ -300,4 +300,53 @@ describe("Synora AI Connect — Phase 4 Local Executor & Command Handler", () =>
     assert.equal(httpReports[1].body.status, "completed");
     assert.equal((httpReports[1].body.result as { path: string }).path, "Notes/HttpFallback.md");
   });
+
+  it("never writes a note if approval resolves after command expiration or cancellation", async () => {
+    const backend = new InMemoryAiNoteBackend();
+    const executor = new AiLocalExecutor({
+      backend,
+      getExcludePatterns: () => [],
+      getConfigDir: () => ".obsidian",
+      getSyncStatus: () => ({ syncEnabled: true }),
+    });
+
+    let currentNow = 1000;
+    const sent: Array<Record<string, unknown>> = [];
+    let aborted = false;
+    const handler = new AiCommandHandler({
+      executor,
+      getVaultId: () => "vault-exp",
+      getPolicy: () => ({
+        aiExecutorEnabled: true,
+        aiAllowWrites: true,
+        aiRequireWriteApprovalModal: true,
+      }),
+      isE2eeLocked: () => false,
+      sendWs: (msg) => {
+        sent.push(msg);
+        return true;
+      },
+      confirmWrite: async (req) => {
+        req.signal?.addEventListener("abort", () => {
+          aborted = true;
+        });
+        currentNow = 10_000; // Past expiresAt (5000)
+        return true;
+      },
+      now: () => currentNow,
+    });
+
+    await handler.handleCommand({
+      id: "cmd-exp-1",
+      vaultId: "vault-exp",
+      operation: "create_note",
+      payload: { path: "Notes/LateWrite.md", content: "Should never write" },
+      expiresAt: new Date(5000).toISOString(),
+    });
+
+    assert.equal(await backend.readText("Notes/LateWrite.md"), null);
+    assert.equal(sent.at(-1)?.type, "ai_command_failed");
+    assert.equal(sent.at(-1)?.errorCode, "expired");
+    assert.equal(aborted, false);
+  });
 });

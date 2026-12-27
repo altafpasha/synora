@@ -4,6 +4,8 @@ export interface WriteApprovalRequest {
   operation: string;
   path: string;
   contentLength: number;
+  expiresAt?: string;
+  signal?: AbortSignal;
 }
 
 /**
@@ -38,6 +40,10 @@ export class AiWriteApprovalModal extends Modal {
     box.createDiv({ text: `Operation: ${this.request.operation}` });
     box.createDiv({ text: `Target path: ${this.request.path}` });
     box.createDiv({ text: `Payload size: ${this.request.contentLength} characters` });
+    contentEl.createEl("p", {
+      text: "Tip: Disable 'Confirm AI note writes with prompt' in Synora → AI Connections for hands-free multi-note writes.",
+      cls: "synora-setting-note",
+    });
 
     const actions = contentEl.createDiv({ cls: "synora-modal-actions" });
     new ButtonComponent(actions)
@@ -73,7 +79,37 @@ export function promptAiWriteApproval(
   app: App,
   request: WriteApprovalRequest,
 ): Promise<boolean> {
+  if (request.signal?.aborted) {
+    return Promise.resolve(false);
+  }
   return new Promise((resolve) => {
-    new AiWriteApprovalModal(app, request, resolve).open();
+    let settled = false;
+    let expiryTimer: number | null = null;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      if (expiryTimer !== null) window.clearTimeout(expiryTimer);
+      modal.close();
+      resolve(false);
+    };
+    const modal = new AiWriteApprovalModal(app, request, (approved) => {
+      if (settled) return;
+      settled = true;
+      if (expiryTimer !== null) window.clearTimeout(expiryTimer);
+      request.signal?.removeEventListener("abort", onAbort);
+      resolve(approved);
+    });
+    if (request.signal) {
+      request.signal.addEventListener("abort", onAbort, { once: true });
+    }
+    if (request.expiresAt) {
+      const remainingMs = Date.parse(request.expiresAt) - Date.now();
+      if (remainingMs <= 0) {
+        onAbort();
+        return;
+      }
+      expiryTimer = window.setTimeout(onAbort, remainingMs);
+    }
+    modal.open();
   });
 }
