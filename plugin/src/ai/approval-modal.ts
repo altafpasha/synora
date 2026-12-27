@@ -1,4 +1,4 @@
-import { App, ButtonComponent, Modal } from "obsidian";
+import { App, ButtonComponent, Modal, Notice } from "obsidian";
 
 export interface WriteApprovalRequest {
   operation: string;
@@ -6,6 +6,7 @@ export interface WriteApprovalRequest {
   contentLength: number;
   expiresAt?: string;
   signal?: AbortSignal;
+  onAlwaysAllow?: () => Promise<void> | void;
 }
 
 /**
@@ -57,6 +58,20 @@ export class AiWriteApprovalModal extends Modal {
       .onClick(() => {
         this.finish(true);
       });
+    if (this.request.onAlwaysAllow) {
+      const alwaysBtn = new ButtonComponent(actions).setButtonText("Always allow");
+      alwaysBtn.onClick(async () => {
+        alwaysBtn.setDisabled(true);
+        alwaysBtn.setButtonText("Saving...");
+        try {
+          await this.request.onAlwaysAllow?.();
+          new Notice("AI note writes set to Always allow (re-enable prompts in Synora → AI Connections).");
+        } catch {
+          // Proceed with current approval even if persisting preference fails.
+        }
+        this.finish(true);
+      });
+    }
   }
 
   private finish(approved: boolean): void {

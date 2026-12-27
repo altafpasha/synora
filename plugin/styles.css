@@ -801,3 +801,16 @@ input.synora-hidden {
   width: 100%;
   box-sizing: border-box;
 }
+
+.synora-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  justify-content: flex-end;
+}
+
+.is-mobile .synora-modal-actions button {
+  flex: 1 1 120px;
+  min-height: 44px;
+}

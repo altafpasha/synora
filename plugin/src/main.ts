@@ -216,7 +216,15 @@ export default class SynoraPlugin extends Plugin {
         if (!urlCheck.ok || !this.settings.deviceToken) return;
         await reportAiCommandResult(urlCheck.url, this.settings.deviceToken, commandId, body);
       },
-      confirmWrite: (req) => promptAiWriteApproval(this.app, req),
+      confirmWrite: (req) =>
+        promptAiWriteApproval(this.app, {
+          ...req,
+          onAlwaysAllow: async () => {
+            this.settings.aiRequireWriteApprovalModal = false;
+            await this.saveSettings();
+            this.notifyUiStateChange();
+          },
+        }),
       onActivity: () => this.notifyUiStateChange(),
     });
 
