@@ -260,4 +260,44 @@ describe("Synora AI Connect — Phase 4 Local Executor & Command Handler", () =>
       /forbidden/i,
     );
   });
+
+  it("falls back to HTTP result reporting if WebSocket disconnects during execution", async () => {
+    const backend = new InMemoryAiNoteBackend();
+    const executor = new AiLocalExecutor({
+      backend,
+      getExcludePatterns: () => [],
+      getConfigDir: () => ".obsidian",
+      getSyncStatus: () => ({ syncEnabled: true }),
+    });
+
+    const httpReports: Array<{ id: string; body: Record<string, unknown> }> = [];
+    const handler = new AiCommandHandler({
+      executor,
+      getVaultId: () => "vault-http",
+      getPolicy: () => ({
+        aiExecutorEnabled: true,
+        aiAllowWrites: true,
+        aiRequireWriteApprovalModal: false,
+      }),
+      isE2eeLocked: () => false,
+      sendWs: () => false,
+      reportResultHttp: async (id, body) => {
+        httpReports.push({ id, body });
+      },
+      now: () => 1000,
+    });
+
+    await handler.handleCommand({
+      id: "cmd-http-1",
+      vaultId: "vault-http",
+      operation: "create_note",
+      payload: { path: "Notes/HttpFallback.md", content: "Saved via HTTP fallback" },
+      expiresAt: new Date(5000).toISOString(),
+    });
+
+    assert.equal(httpReports.length, 2);
+    assert.equal(httpReports[0].body.status, "started");
+    assert.equal(httpReports[1].body.status, "completed");
+    assert.equal((httpReports[1].body.result as { path: string }).path, "Notes/HttpFallback.md");
+  });
 });

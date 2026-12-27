@@ -1749,4 +1749,66 @@ export function registerOAuthRoutes(app, ctx) {
       events,
     };
   });
+
+  app.get("/api/ai/commands/pending", async (request, reply) => {
+    const auth = await requireDeviceAuth(request, reply);
+    if (!auth) return;
+
+    const commands = commandRouter
+      ? await commandRouter.listPendingCommandsForDevice(auth.vault.id, auth.device.id)
+      : [];
+    return {
+      vaultId: auth.vault.id,
+      commands,
+    };
+  });
+
+  app.post("/api/ai/commands/:commandId/result", async (request, reply) => {
+    const auth = await requireDeviceAuth(request, reply);
+    if (!auth) return;
+
+    if (!commandRouter) {
+      return reply.code(503).send({
+        error: "ai_router_unavailable",
+        message: "AI command router is unavailable.",
+      });
+    }
+
+    const { commandId } = /** @type {{ commandId: string }} */ (request.params);
+    const body = /** @type {Record<string, unknown>} */ (
+      request.body && typeof request.body === "object" ? request.body : {}
+    );
+    const status = typeof body.status === "string" ? body.status : "";
+
+    if (status === "started") {
+      await commandRouter.handleStarted(auth.vault.id, auth.device.id, commandId);
+      return { ok: true };
+    }
+    if (status === "completed") {
+      await commandRouter.handleCompleted(
+        auth.vault.id,
+        auth.device.id,
+        commandId,
+        body.result && typeof body.result === "object" ? body.result : {},
+      );
+      return { ok: true };
+    }
+    if (status === "failed") {
+      await commandRouter.handleFailed(
+        auth.vault.id,
+        auth.device.id,
+        commandId,
+        typeof body.errorCode === "string" ? body.errorCode : "execution_failed",
+        typeof body.errorMessage === "string"
+          ? body.errorMessage
+          : "Local executor failed to run the AI command.",
+      );
+      return { ok: true };
+    }
+
+    return reply.code(400).send({
+      error: "invalid_request",
+      message: "status must be 'started', 'completed', or 'failed'.",
+    });
+  });
 }

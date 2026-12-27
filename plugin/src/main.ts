@@ -12,6 +12,7 @@ import {
   createVault,
   enableVaultE2ee,
   fetchMyKeyEnvelopes,
+  fetchPendingAiCommands,
   getServerStatus,
   listAiAuditEvents,
   listAiClients,
@@ -20,6 +21,7 @@ import {
   listAuditEvents,
   listDevices,
   registerDeviceKeys,
+  reportAiCommandResult,
   revokeAiClient,
   revokeDevice,
   rotateVaultE2ee,
@@ -102,6 +104,8 @@ const RETRY_SYNC_MIN_MS = 5000;
 const RETRY_SYNC_MAX_MS = 60000;
 const WS_RECONNECT_MIN_MS = 2000;
 const WS_RECONNECT_MAX_MS = 30000;
+const WS_HEARTBEAT_INTERVAL_MS = 25000;
+const WS_PONG_TIMEOUT_MS = 6000;
 const CONFLICT_FILE_RE = /\.conflict-\d{8}-\d{6}-[a-z0-9-]+(?:-\d+)?(?:\.[^./]+)?$/;
 
 const PHASE_LABELS: Record<SyncPhase, string> = {
@@ -145,6 +149,9 @@ export default class SynoraPlugin extends Plugin {
   private ws: WebSocket | null = null;
   private wsReconnectTimer: number | null = null;
   private wsReconnectDelayMs = WS_RECONNECT_MIN_MS;
+  private wsHeartbeatTimer: number | null = null;
+  private wsPongTimer: number | null = null;
+  private aiPollInFlight = false;
   private aiHandler: AiCommandHandler | null = null;
   private unloading = false;
   private uiListeners = new Set<() => void>();
@@ -204,6 +211,11 @@ export default class SynoraPlugin extends Plugin {
       }),
       isE2eeLocked: () => this.isE2eeLocked(),
       sendWs: (payload) => this.sendWsMessage(payload),
+      reportResultHttp: async (commandId, body) => {
+        const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+        if (!urlCheck.ok || !this.settings.deviceToken) return;
+        await reportAiCommandResult(urlCheck.url, this.settings.deviceToken, commandId, body);
+      },
       confirmWrite: (req) => promptAiWriteApproval(this.app, req),
       onActivity: () => this.notifyUiStateChange(),
     });
@@ -1784,13 +1796,16 @@ export default class SynoraPlugin extends Plugin {
   private startPollTimer(): void {
     if (this.pollSyncTimer !== null) return;
     this.pollSyncTimer = window.setInterval(() => {
-      if (
-        !this.unloading &&
-        document.visibilityState === "visible" &&
-        this.isConnected() &&
-        this.settings.syncEnabled &&
-        !this.isE2eeLocked()
-      ) {
+      if (this.unloading || !this.isConnected() || !this.settings.syncEnabled || this.isE2eeLocked()) {
+        return;
+      }
+      if (!this.ws || (this.ws.readyState !== WebSocket.OPEN && this.ws.readyState !== WebSocket.CONNECTING)) {
+        this.connectWebSocket();
+      }
+      if (this.settings.aiExecutorEnabled && !this.isWsConnected()) {
+        void this.pollPendingAiCommands();
+      }
+      if (document.visibilityState === "visible") {
         void this.syncNow(false);
       }
     }, POLL_SYNC_INTERVAL_MS);
@@ -1870,10 +1885,18 @@ export default class SynoraPlugin extends Plugin {
     });
 
     socket.addEventListener("message", (event) => {
+      this.clearWsPongTimeout();
       try {
         const msg = JSON.parse(String(event.data)) as Record<string, unknown>;
+        if (msg.type === "pong") {
+          return;
+        }
         if (msg.type === "welcome") {
+          this.startWsHeartbeat();
           this.sendAiDeviceStatus();
+          if (this.settings.aiExecutorEnabled && !this.isE2eeLocked()) {
+            void this.pollPendingAiCommands();
+          }
           if (this.isE2eeLocked() && this.settings.vaultE2ee?.version === 2) {
             void this.tryUnlockFromEnvelopes(false);
           } else {
@@ -1923,6 +1946,7 @@ export default class SynoraPlugin extends Plugin {
 
     socket.addEventListener("close", (event) => {
       if (this.ws === socket) {
+        this.stopWsHeartbeat();
         this.ws = null;
       }
       if (event.code === 4001) {
@@ -1934,6 +1958,80 @@ export default class SynoraPlugin extends Plugin {
     socket.addEventListener("error", () => {
       socket.close();
     });
+  }
+
+  private clearWsPongTimeout(): void {
+    if (this.wsPongTimer !== null) {
+      window.clearTimeout(this.wsPongTimer);
+      this.wsPongTimer = null;
+    }
+  }
+
+  private stopWsHeartbeat(): void {
+    this.clearWsPongTimeout();
+    if (this.wsHeartbeatTimer !== null) {
+      window.clearInterval(this.wsHeartbeatTimer);
+      this.wsHeartbeatTimer = null;
+    }
+  }
+
+  private startWsHeartbeat(): void {
+    this.stopWsHeartbeat();
+    this.wsHeartbeatTimer = window.setInterval(() => {
+      if (this.unloading || !this.isConnected() || !this.settings.syncEnabled) {
+        this.stopWsHeartbeat();
+        return;
+      }
+      const activeSocket = this.ws;
+      if (!activeSocket || activeSocket.readyState !== WebSocket.OPEN) {
+        return;
+      }
+      try {
+        activeSocket.send(JSON.stringify({ type: "ping" }));
+      } catch {
+        activeSocket.close();
+        return;
+      }
+      this.clearWsPongTimeout();
+      this.wsPongTimer = window.setTimeout(() => {
+        if (this.ws === activeSocket) {
+          this.diagnostics.log("retry", "WebSocket pong timeout; reconnecting", {});
+          try {
+            activeSocket.close();
+          } catch {
+            // Ignore close failures on stale sockets.
+          }
+          this.ws = null;
+          this.scheduleWsReconnect();
+        }
+      }, WS_PONG_TIMEOUT_MS);
+    }, WS_HEARTBEAT_INTERVAL_MS);
+  }
+
+  private async pollPendingAiCommands(): Promise<void> {
+    if (
+      this.aiPollInFlight ||
+      this.unloading ||
+      !this.isConnected() ||
+      !this.settings.aiExecutorEnabled ||
+      this.isE2eeLocked() ||
+      !this.aiHandler
+    ) {
+      return;
+    }
+    const urlCheck = normalizeAndValidateServerUrl(this.settings.serverUrl);
+    if (!urlCheck.ok || !this.settings.deviceToken) return;
+    this.aiPollInFlight = true;
+    try {
+      const res = await fetchPendingAiCommands(urlCheck.url, this.settings.deviceToken);
+      for (const cmd of res.commands) {
+        void this.aiHandler.handleCommand(cmd as unknown as IncomingAiCommand);
+      }
+    } catch {
+      // Ignore transient HTTP poll errors; next WS reconnect or poll retries.
+    } finally {
+      this.aiPollInFlight = false;
+    }
   }
 
   private scheduleWsReconnect(): void {
@@ -1951,6 +2049,7 @@ export default class SynoraPlugin extends Plugin {
   }
 
   private disconnectWebSocket(): void {
+    this.stopWsHeartbeat();
     if (this.wsReconnectTimer !== null) {
       window.clearTimeout(this.wsReconnectTimer);
       this.wsReconnectTimer = null;

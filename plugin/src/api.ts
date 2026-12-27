@@ -610,6 +610,33 @@ export function listAiCommands(
   });
 }
 
+export function fetchPendingAiCommands(
+  serverUrl: string,
+  deviceToken: string,
+): Promise<{ vaultId: string; commands: Array<Record<string, unknown>> }> {
+  return apiRequest({
+    serverUrl,
+    path: "/api/ai/commands/pending",
+    method: "GET",
+    bearerToken: deviceToken,
+  });
+}
+
+export function reportAiCommandResult(
+  serverUrl: string,
+  deviceToken: string,
+  commandId: string,
+  body: Record<string, unknown>,
+): Promise<{ ok: boolean }> {
+  return apiRequest({
+    serverUrl,
+    path: `/api/ai/commands/${encodeURIComponent(commandId)}/result`,
+    method: "POST",
+    bearerToken: deviceToken,
+    body,
+  });
+}
+
 export function listAiAuditEvents(
   serverUrl: string,
   deviceToken: string,

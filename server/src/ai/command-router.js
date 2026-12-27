@@ -1,7 +1,7 @@
 import { generateId, sha256Hex } from "../crypto.js";
 import { recordAiAudit } from "./audit.js";
 
-const DEFAULT_COMMAND_TIMEOUT_MS = 15_000;
+const DEFAULT_COMMAND_TIMEOUT_MS = 30_000;
 const IDEMPOTENCY_CACHE_TTL_MS = 60_000;
 
 function sanitizePayloadForStorage(operation, payload) {
@@ -384,7 +384,7 @@ export class AiCommandRouter {
         cmd.operation === "append_note" ||
         cmd.operation === "update_note";
       if (requiresWrite && !cap.allowWrites) continue;
-      if (cmd.status === "queued" || (cmd.status === "dispatched" && cmd.targetDeviceId === deviceId)) {
+      if (cmd.status === "queued" || (cmd.status === "dispatched" && (!cmd.targetDeviceId || cmd.targetDeviceId === deviceId))) {
         const sent = this.wsHub.sendToDevice(vaultId, deviceId, this.buildDispatchEnvelope(cmd));
         if (sent && cmd.status === "queued") {
           await this.store.markAiCommandDispatched(
@@ -395,6 +395,42 @@ export class AiCommandRouter {
         }
       }
     }
+  }
+
+  async listPendingCommandsForDevice(vaultId, deviceId) {
+    let cap = this.deviceRegistry
+      .getLiveDevicesForVault(vaultId)
+      .find((d) => d.deviceId === deviceId);
+    if (!cap) {
+      const persisted = await this.store.listAiDeviceCapabilitiesForVault(vaultId);
+      cap = persisted.find((d) => d.deviceId === deviceId);
+    }
+    if (!cap || !cap.aiEnabled || !cap.e2eeUnlocked) {
+      return [];
+    }
+
+    const pending = await this.store.listPendingAiCommandsForVault(vaultId, this.now());
+    const deliverable = [];
+    for (const cmd of pending) {
+      if (cmd.claimedByDeviceId) continue;
+      const requiresWrite =
+        cmd.operation === "create_note" ||
+        cmd.operation === "append_note" ||
+        cmd.operation === "update_note";
+      if (requiresWrite && !cap.allowWrites) continue;
+      if (!this.inMemoryPayloads.has(cmd.id)) continue;
+      if (cmd.status === "queued" || (cmd.status === "dispatched" && (!cmd.targetDeviceId || cmd.targetDeviceId === deviceId))) {
+        if (cmd.status === "queued") {
+          await this.store.markAiCommandDispatched(
+            cmd.id,
+            deviceId,
+            new Date(this.now()).toISOString(),
+          );
+        }
+        deliverable.push(this.buildDispatchEnvelope(cmd).command);
+      }
+    }
+    return deliverable;
   }
 
   async handleDeviceDisconnect(vaultId, deviceId) {

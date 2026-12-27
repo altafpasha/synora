@@ -497,4 +497,70 @@ describe("Synora AI Connect — Phase 2 & 3 MCP Gateway & Command Router", () =>
     assert.ok(cancelledOnB, "Expected second claiming device to receive ai_command_cancelled");
     assert.equal(cancelledOnB.reason, "already_claimed");
   });
+
+  it("delivers and completes write commands via HTTP fallback when WebSocket drops mid-flight", async () => {
+    const { app, address } = await startLiveServer({ aiCommandTimeoutMs: 2500 });
+    const { vault, deviceToken } = await createVault(app, "HTTP Fallback Vault");
+
+    // Register device write readiness via WS then close WS cleanly before the write starts
+    const ws = await connectMockExecutorWs(
+      address,
+      deviceToken,
+      { aiEnabled: true, e2eeUnlocked: true, allowWrites: true, foreground: true },
+      () => {},
+    );
+    await new Promise((r) => setTimeout(r, 30));
+    ws.close();
+    await new Promise((r) => setTimeout(r, 30));
+
+    const { accessToken } = await issueOAuthAccessToken(app, {
+      vaultIds: [vault.id],
+      scopes: ["ai:vault:read", "ai:notes:create"],
+    });
+
+    // Fire MCP create_note call while device WS is temporarily disconnected
+    const mcpPromise = mcpRpc(app, accessToken, {
+      jsonrpc: "2.0",
+      id: 41,
+      method: "tools/call",
+      params: {
+        name: "synora_create_note",
+        arguments: { vaultId: vault.id, path: "Fallback.md", content: "# Hello" },
+      },
+    });
+
+    await new Promise((r) => setTimeout(r, 60));
+
+    const pendingRes = await app.inject({
+      method: "GET",
+      url: "/api/ai/commands/pending",
+      headers: { authorization: `Bearer ${deviceToken}` },
+    });
+    assert.equal(pendingRes.statusCode, 200);
+    const cmds = pendingRes.json().commands;
+    assert.equal(cmds.length, 1);
+    assert.equal(cmds[0].operation, "create_note");
+    assert.equal(cmds[0].payload.path, "Fallback.md");
+
+    const startedRes = await app.inject({
+      method: "POST",
+      url: `/api/ai/commands/${cmds[0].id}/result`,
+      headers: { authorization: `Bearer ${deviceToken}` },
+      payload: { status: "started" },
+    });
+    assert.equal(startedRes.statusCode, 200);
+
+    const completeRes = await app.inject({
+      method: "POST",
+      url: `/api/ai/commands/${cmds[0].id}/result`,
+      headers: { authorization: `Bearer ${deviceToken}` },
+      payload: { status: "completed", result: { path: "Fallback.md", created: true, size: 7 } },
+    });
+    assert.equal(completeRes.statusCode, 200);
+
+    const mcpRes = await mcpPromise;
+    assert.equal(mcpRes.statusCode, 200);
+    assert.equal(mcpRes.json().result.structuredContent.ok, true);
+    assert.equal(mcpRes.json().result.structuredContent.created, true);
+  });
 });

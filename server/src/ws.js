@@ -2,6 +2,7 @@ import fastifyWebsocket from "@fastify/websocket";
 import { sha256Hex } from "./crypto.js";
 
 const AUTH_TIMEOUT_MS = 5000;
+const WS_HEARTBEAT_INTERVAL_MS = 25_000;
 
 /**
  * Register authenticated WebSocket support (/ws) for real-time vault events and M5 readiness.
@@ -54,6 +55,43 @@ export async function registerWebsocket(app, ctx) {
     return { ok: true, device, vault };
   }
 
+  const heartbeatTimer = setInterval(() => {
+    for (const set of vaultSockets.values()) {
+      for (const entry of set) {
+        const sock = entry.socket;
+        if (sock.readyState !== 1) continue;
+        if (sock.isAlive === false) {
+          try {
+            sock.terminate();
+          } catch {
+            sock.close(4002, "heartbeat_timeout");
+          }
+          continue;
+        }
+        sock.isAlive = false;
+        try {
+          if (typeof sock.ping === "function") {
+            sock.ping();
+          }
+        } catch {
+          // Ignore transient ping errors; next tick terminates dead sockets.
+        }
+      }
+    }
+  }, WS_HEARTBEAT_INTERVAL_MS);
+  if (typeof heartbeatTimer.unref === "function") {
+    heartbeatTimer.unref();
+  }
+  app.addHook("onClose", async () => {
+    clearInterval(heartbeatTimer);
+  });
+
+  const runAiHandler = (promise) => {
+    void Promise.resolve(promise).catch((err) => {
+      app.log?.warn?.({ err }, "Synora AI WebSocket handler error");
+    });
+  };
+
   app.get("/ws", { websocket: true }, async (socket, request) => {
     let authenticated = null;
 
@@ -65,6 +103,10 @@ export async function registerWebsocket(app, ctx) {
 
     const activateSession = (auth) => {
       authenticated = auth;
+      socket.isAlive = true;
+      socket.on("pong", () => {
+        socket.isAlive = true;
+      });
       addClient(auth.vault.id, auth.device.id, socket);
       sendJson({
         type: "welcome",
@@ -101,6 +143,7 @@ export async function registerWebsocket(app, ctx) {
     });
 
     socket.on("message", async (raw) => {
+      socket.isAlive = true;
       let msg;
       try {
         msg = JSON.parse(raw.toString("utf8"));
@@ -135,34 +178,28 @@ export async function registerWebsocket(app, ctx) {
         const vaultId = authenticated.vault.id;
         const deviceId = authenticated.device.id;
         if (msg.type === "ai_device_status" && aiHandlers.onDeviceStatus) {
-          void Promise.resolve(
+          runAiHandler(
             aiHandlers.onDeviceStatus(vaultId, deviceId, {
               ...msg,
               platform: msg.platform ?? authenticated.device.platform,
             }),
-          ).catch(() => undefined);
-          return;
-        }
-        if (msg.type === "ai_command_ack" && aiHandlers.onCommandAck) {
-          void Promise.resolve(aiHandlers.onCommandAck(vaultId, deviceId, msg.commandId)).catch(
-            () => undefined,
           );
           return;
         }
+        if (msg.type === "ai_command_ack" && aiHandlers.onCommandAck) {
+          runAiHandler(aiHandlers.onCommandAck(vaultId, deviceId, msg.commandId));
+          return;
+        }
         if (msg.type === "ai_command_started" && aiHandlers.onCommandStarted) {
-          void Promise.resolve(
-            aiHandlers.onCommandStarted(vaultId, deviceId, msg.commandId),
-          ).catch(() => undefined);
+          runAiHandler(aiHandlers.onCommandStarted(vaultId, deviceId, msg.commandId));
           return;
         }
         if (msg.type === "ai_command_completed" && aiHandlers.onCommandCompleted) {
-          void Promise.resolve(
-            aiHandlers.onCommandCompleted(vaultId, deviceId, msg.commandId, msg.result),
-          ).catch(() => undefined);
+          runAiHandler(aiHandlers.onCommandCompleted(vaultId, deviceId, msg.commandId, msg.result));
           return;
         }
         if (msg.type === "ai_command_failed" && aiHandlers.onCommandFailed) {
-          void Promise.resolve(
+          runAiHandler(
             aiHandlers.onCommandFailed(
               vaultId,
               deviceId,
@@ -170,7 +207,7 @@ export async function registerWebsocket(app, ctx) {
               msg.errorCode,
               msg.errorMessage,
             ),
-          ).catch(() => undefined);
+          );
         }
       }
     });
